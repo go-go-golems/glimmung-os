@@ -36,17 +36,19 @@ enum call {
 
     CALL_MEMORY_MORE, /* address, bytes: new pages for the program itself. If
                        * they are more than its limit allows, it gets none */
-    /* These three are for the first program only. */
-    CALL_MEMORY_KEEP, /* address, bytes: new pages that never go away, so they can
-                       * be lent */
-    CALL_DEVICE_OPEN, /* kind, as PCI numbers them -> handle */
+    /* The next three are for the first program only. */
+    CALL_MEMORY_KEEP,   /* address, bytes: new pages that never go away, so
+                         * they can be lent */
+    CALL_DEVICE_OPEN,   /* kind, as PCI numbers them -> handle */
     CALL_SIGNAL_CREATE, /* -> handle. It is waited for like an interrupt */
+
     CALL_SIGNAL,           /* signal: whoever has a handle hears of it */
     CALL_DEVICE_REGISTERS, /* device, address: shows them there -> bytes */
-    CALL_DEVICE_MEMORY,    /* device, address, bytes: new pages that the device can
-                            * reach, too, at the same address. Below 512 GiB */
-    CALL_MEMORY_LEND, /* process, address there, address here, bytes. Only memory
-                       * that was lent to this program and never goes away */
+    CALL_DEVICE_MEMORY, /* device, address, bytes: new pages that the device
+                         * can reach, too, at the same address. Below 512 GiB */
+    CALL_MEMORY_LEND,   /* process, address there, address here, bytes. Only
+                         * memory that was lent to this program and never goes
+                         * away */
     CALLS
 };
 
@@ -110,6 +112,7 @@ enum { PROGRAM_STACK_PAGES = 16 }; /* and below them nothing is mapped */
  * settings are lines "key=value", with a 0 at the end. */
 #define PROGRAM_BUNDLE 0x0000100000000000ull
 #define PROGRAM_SETTINGS (PROGRAM_BUNDLE - PAGE)
-/* the network card (ring.h), if there is one, and its interrupt is this handle */
+/* the network card (ring.h), if there is one, and its interrupt is this handle
+ * */
 #define PROGRAM_NET 0x0000080000000000ull
 enum { PROGRAM_NET_INTERRUPT = 1 << 8 | 1 };

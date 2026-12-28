@@ -1,8 +1,8 @@
 /* system.c — what SQLite asks an operating system for: files, the time, chance
  * and rest. The files are in files.c. */
 #include "../../arch/x86_64/cpu.h"
+#include "../../lib/store/files.h"
 #include "../../out/sqlite/sqlite3.h"
-#include "files.h"
 #include "history.h"
 
 static const struct boot_info *boot;

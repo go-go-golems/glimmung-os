@@ -1,9 +1,9 @@
 /* supervisor.c — see supervisor.h.
  *
- * It never waits for a service. What it has asked is written in a list, and when
- * an answer comes, finished() goes on from there. */
+ * It never waits for a service. What it has asked is written in a list, and
+ * when an answer comes, finished() goes on from there. */
 #include "supervisor.h"
-#include "../../abi/ring.h"
+#include "../../abi/blocks.h"
 #include "../../lib/program/bundle.h"
 #include "../../runtimes/quickjs/js.h"
 
@@ -22,6 +22,11 @@ static struct service {
     u32 version, failures;
     u64 failed_at; /* the first of these failures */
     struct instance now, next;
+    /* Somebody has installed this version, and it is not in the store yet. */
+    int unsaved;
+    int has_kept; /* the next one has got its settings from the store */
+    /* The store has a version, but another one was just coming. */
+    int look_again;
     u64 wanted_by; /* the request to which the end of an installation answers */
     /* the state that the old one has handed over */
     char state[INFO];
@@ -38,6 +43,12 @@ static struct client { /* who may ask us */
     int may_change;
 } http;
 static i64 usb; /* the driver, if it is ours */
+static struct {
+    i64 process, desk; /* desk: the endpoint at which it hears us */
+    int works; /* it has a card. Without, all else goes on */
+} store;
+static void begin_store(void);
+static i64 card_signal = PROGRAM_NET_INTERRUPT;
 static void begin_usb(void);
 
 /* ---- answers ---- */
@@ -56,7 +67,9 @@ static void refuse(u64 request, const char *why) {
 }
 
 /* ---- what we have asked services ---- */
-enum step { LOADED, COMPARED, STOPPED, STARTED, PASSED_ON };
+enum step { LOADED, COMPARED, STOPPED, STARTED, PASSED_ON,
+            /* and the store */
+            OPENED, KEPT, SETTINGS, INSTALLED, SOURCE_CAME, SAVED };
 static struct work {
     i64 request; /* 0: this place is free */
     enum step step;
@@ -65,6 +78,7 @@ static struct work {
     int is_json;     /* it has no + in front */
 } work[REQUESTS_EACH];
 
+/* ms: how long it may take, or 0: there is no limit */
 static int tell(i64 endpoint, enum step step, struct service *s,
                 u64 for_request, const char *line, const char *text, u32 bytes,
                 u32 ms) {
@@ -73,8 +87,8 @@ static int tell(i64 endpoint, enum step step, struct service *s,
     for (u32 i = 0; i < COUNT(work) && t.length + bytes <= MESSAGE; i++) {
         if (work[i].request) continue;
         memcpy(message + t.length, text, bytes);
-        i64 r = send(endpoint, message, t.length + bytes, now() + ms * (u64)MS,
-                     MESSAGE);
+        i64 r = send(endpoint, message, t.length + bytes,
+                     ms ? now() + ms * (u64)MS : FOR_EVER, MESSAGE);
         if (r < 0) return 0;
         work[i] = (struct work){ r, step, s, for_request, !*line };
         return 1;
@@ -115,6 +129,7 @@ static void forget(struct service *s) {
     handle_close(s->public);
     s->name[0] = 0;
     s->version = s->failures = 0;
+    s->unsaved = s->look_again = 0;
 }
 
 /* The new one is not going to serve. The old one goes on, if there is one. */
@@ -139,11 +154,33 @@ static void give_up_text(struct service *s, const char *why) {
     give_up(s, why, (u32)strlen(why));
 }
 
-static void start_next(struct service *s) {
-    if (!tell(s->next.control, STARTED, s, 0, "start\n",
-              s->state_bytes ? s->state : "null",
-              s->state_bytes ? s->state_bytes : 4, 5 * SECOND))
+/* a line for the store about this service */
+static int tell_store(enum step step, struct service *s, u64 for_request,
+                      const char *verb, const char *name, const char *text,
+                      u32 bytes) {
+    char line[60];
+    struct text t = { line, sizeof line, 0 };
+    put(&t, "%s %s\n", verb, name);
+    return store.works && tell(store.desk, step, s, for_request, line, text,
+                               bytes, 15 * SECOND);
+}
+
+/* kept: its settings from the store as JSON, or nothing */
+static void start_with(struct service *s, const char *kept, u32 bytes) {
+    static char both[INFO + MESSAGE];
+    u32 n = s->state_bytes;
+    memcpy(both, n ? s->state : "null", n ? n : 4);
+    if (!n) n = 4;
+    both[n++] = '\n';
+    if (n + bytes > MESSAGE - 100) bytes = 0;
+    memcpy(both + n, kept, bytes);
+    s->has_kept = bytes != 0;
+    if (!tell(s->next.control, STARTED, s, 0, "start\n", both, n + bytes,
+              5 * SECOND))
         give_up_text(s, "it could not be asked to start");
+}
+static void start_next(struct service *s) {
+    if (!tell_store(KEPT, s, 0, "kept", s->name, "", 0)) start_with(s, "", 0);
 }
 static void stop_now(struct service *s) {
     s->state_bytes = 0;
@@ -200,6 +237,12 @@ static void install(const char *name, const char *source, u32 bytes,
     if (wrong) give_up_text(s, wrong);
 }
 
+/* 1 if the store has been asked */
+static int save(struct service *s, u64 request) {
+    return tell_store(SAVED, s, request, "install", s->name, s->now.source,
+                      s->now.source_bytes);
+}
+
 /* ---- an answer of a service ---- */
 static void serves_now(struct service *s) {
     char line[80];
@@ -210,19 +253,107 @@ static void serves_now(struct service *s) {
     s->next = (struct instance){ 0 };
     s->version++;
     s->why[0] = 0;
+    s->unsaved |= s->wanted_by != 0;
+    /* the store has opened while this one was starting */
+    if (!s->has_kept) tell_store(SETTINGS, s, 0, "kept", s->name, "", 0);
+    if (s->look_again)
+        tell_store(SOURCE_CAME, 0, 0, "source", s->name, "", 0);
+    s->look_again = 0;
     put(&t, "%s: version %u serves", s->name, s->version);
     say("service %s", line);
-    answer(s->wanted_by, line, (u32)t.length, "+");
+    /* Whoever installs it hears of it when it is safe. */
+    if (!s->unsaved || !save(s, s->wanted_by))
+        answer(s->wanted_by, line, (u32)t.length, "+");
     s->wanted_by = 0;
 }
 
+/* ---- an answer of the store ---- */
+static void store_has_opened(void) {
+    store.works = 1;
+    for (u32 i = 0; i < SERVICES; i++) {
+        struct service *s = &services[i];
+        if (!*s->name || !s->now.process) continue;
+        tell_store(SETTINGS, s, 0, "kept", s->name, "", 0);
+        /* somebody has installed it meanwhile, and that is newer */
+        if (s->unsaved) save(s, 0);
+    }
+    tell_store(INSTALLED, 0, 0, "installed", "", "", 0);
+}
+/* names in lines: each of them takes the place of the one in the bundle */
+static void ask_for_sources(char *names, char *end) {
+    while (names < end) {
+        char *next = names;
+        while (next < end && *next != '\n') next++;
+        *next = 0;
+        tell_store(SOURCE_CAME, 0, 0, "source", names, "", 0);
+        names = next + 1;
+    }
+}
+static void source_came(char *name, u32 bytes) {
+    char *source = name;
+    while (*source && *source != '\n') source++;
+    if (!*source) return;
+    *source++ = 0;
+    u32 n = (u32)(name + bytes - source);
+    struct service *s = find(name);
+    if (s && (s->next.process || s->unsaved)) {
+        s->look_again = !s->unsaved;
+        return;
+    }
+    if (s && s->now.process && s->now.source_bytes == n &&
+        !memcmp(s->now.source, source, n))
+        return;
+    install(name, source, n, 0);
+}
+
+static void store_says(const struct work *w, char *text, i64 n) {
+    struct service *s = w->service;
+    int good = n > 0 && text[0] == '+';
+    u32 bytes = n > 0 ? (u32)n - 1 : 0;
+    if (n > 0) text[n] = 0;
+    text++;
+    switch (w->step) {
+    case OPENED:
+        if (good) store_has_opened();
+        return;
+    case KEPT:
+        if (s->next.process) start_with(s, text, good ? bytes : 0);
+        return;
+    case SETTINGS:
+        if (good && s->now.process)
+            tell(s->now.control, PASSED_ON, s, 0, "settings\n", text, bytes,
+                 SECOND);
+        return;
+    case INSTALLED:
+        if (good) ask_for_sources(text, text + bytes);
+        return;
+    case SOURCE_CAME:
+        if (good) source_came(text, bytes);
+        return;
+    case SAVED: {
+        char line[80];
+        struct text t = { line, sizeof line, 0 };
+        if (good) s->unsaved = 0;
+        put(&t, "%s: version %u serves%s", s->name, s->version,
+            good ? "" : ", but it is not kept");
+        answer(w->for_request, line, (u32)t.length, "+");
+        return;
+    }
+    default: return;
+    }
+}
+
 static void finished(i64 request) {
-    static char got[MESSAGE];
+    static char got[MESSAGE + 1];
     struct work w = { 0 };
-    i64 n = collect(request, got, sizeof got);
+    i64 n = collect(request, got, MESSAGE);
     for (u32 i = 0; i < COUNT(work); i++)
         if (work[i].request == request) w = work[i], work[i].request = 0;
     if (!w.request) return;
+    if (w.step >= OPENED) {
+        store_says(&w, got, n);
+        return;
+    }
     struct service *s = w.service;
     int good = n > 0 && got[0] == '+';
     u32 bytes = n > 0 ? (u32)n - 1 : 0;
@@ -294,6 +425,15 @@ static void ended(i64 process) {
         begin_usb();
         return;
     }
+    if (process == store.process) {
+        say("the store has ended (%u, trap %llu at %llx) and begins again",
+            r.state, r.trap, r.at);
+        store.works = 0;
+        handle_close(store.process);
+        handle_close(store.desk);
+        begin_store();
+        return;
+    }
     for (u32 i = 0; i < SERVICES; i++) {
         struct service *s = &services[i];
         if (!*s->name) continue;
@@ -330,8 +470,9 @@ static void put_services(struct text *t) {
         if (!*s->name) continue;
         /* "why" is a sentence that may have come from a service */
         put(t, "%s\n  {\"name\": \"%s\", \"version\": %u, \"serves\": %s, "
-               "\"why\": \"", first ? "" : ",", s->name, s->version,
-            s->now.process ? "true" : "false");
+               "\"kept\": %s, \"why\": \"", first ? "" : ",", s->name, s->version,
+            s->now.process ? "true" : "false",
+            store.works && !s->unsaved ? "true" : "false");
         for (const char *c = s->why; *c; c++)
             put(t, "%c", *c < ' ' || *c > '~' || *c == '"' || *c == '\\' ? '\''
                                                                         : *c);
@@ -339,6 +480,19 @@ static void put_services(struct text *t) {
         first = 0;
     }
     put(t, "\n]\n");
+}
+
+/* A service of ours, by the number of its process. */
+static struct service *service_with(u32 number) {
+    struct process_report r;
+    for (u32 i = 0; i < SERVICES; i++) {
+        struct service *s = &services[i];
+        for (int k = 0; *s->name && k < 2; k++) {
+            i64 p = k ? s->next.process : s->now.process;
+            if (p && !process_ask(p, &r) && r.number == number) return s;
+        }
+    }
+    return 0;
 }
 
 static i64 process_with(u32 number, int *may_change) {
@@ -384,6 +538,14 @@ static void asked(void) {
         install(name, rest, bytes, t.request);
         return;
     }
+    if (same_text(line, "keep")) {
+        /* It cannot say who it is. We know it. */
+        struct service *s = service_with(t.client);
+        if (!s || !tell_store(PASSED_ON, s, t.request, "keep", s->name, rest,
+                              bytes))
+            refuse(t.request, "nothing is kept");
+        return;
+    }
     struct service *s = find(name);
     if (!s) {
         refuse(t.request, "there is no such service");
@@ -392,8 +554,9 @@ static void asked(void) {
     if (same_text(line, "source") && may_change)
         answer(t.request, s->now.source, s->now.source_bytes, "+");
     else if (same_text(line, "remove") && may_change) {
+        int told = tell_store(PASSED_ON, 0, t.request, "forget", name, "", 0);
         forget(s);
-        answer(t.request, "removed", 7, "+");
+        if (!told) answer(t.request, "", 0, "+");
     } else if (!s->now.process)
         refuse(t.request, *s->why ? s->why : "it does not serve yet");
     else if (same_text(line, "info"))
@@ -428,7 +591,20 @@ static void asked(void) {
 /* The network card is memory that is shared with http. With a monitor, that one
  * drives it, and the nucleus has shown it to us. Otherwise we make it, and the
  * program usb drives it. It never goes away, so usb can end and begin again. */
-static i64 card_signal = PROGRAM_NET_INTERRUPT;
+static void begin_store(void) {
+    u64 entry;
+    enum { PAGES = 4096, STACK = 64 };
+    store.process = prepare_with("store", PAGES, STACK, &entry);
+    store.desk = endpoint_create();
+    i64 h = grant(store.process, store.desk, MAY_TAKE);
+    if (h < 0 || grant(store.process, card_signal, MAY_TAKE) < 0 ||
+        memory_lend(store.process, PROGRAM_BLOCKS, (void *)PROGRAM_BLOCKS,
+                    sizeof(struct block_desk)) ||
+        endpoint_bind(store.desk, store.process) ||
+        process_start(store.process, entry, PROGRAM_STACK_TOP - 8, (u64)h) ||
+        !tell(store.desk, OPENED, 0, 0, "open\n", "", 0, 0))
+        say("FAILED: the store does not start");
+}
 
 static void begin_usb(void) {
     enum { USB_CONTROLLER = 0x0c0330 };
@@ -443,8 +619,7 @@ static void begin_usb(void) {
     i64 d = grant(usb, device, MAY_TAKE), s = grant(usb, card_signal, MAY_SEND);
     handle_close(device);
     if (usb < 0 || d < 0 || s < 0 ||
-        memory_lend(usb, PROGRAM_NET, (void *)PROGRAM_NET,
-                    sizeof(struct net_ring)) ||
+        memory_lend(usb, PROGRAM_NET, (void *)PROGRAM_NET, SHARED_BYTES) ||
         memory_lend(usb, PROGRAM_SETTINGS, (void *)PROGRAM_SETTINGS, PAGE) ||
         process_start(usb, entry, PROGRAM_STACK_TOP - 8, (u64)s << 32 | (u64)d))
         say("FAILED: the USB driver does not start (%d)", ++failures);
@@ -453,7 +628,7 @@ static void begin_usb(void) {
 static void begin_http(void) {
     u64 entry;
     struct process_report r;
-    int ours = !call(CALL_MEMORY_KEEP, PROGRAM_NET, sizeof(struct net_ring), 0, 0);
+    int ours = !call(CALL_MEMORY_KEEP, PROGRAM_NET, SHARED_BYTES, 0, 0);
     if (ours) card_signal = call(CALL_SIGNAL_CREATE, 0, 0, 0, 0);
     http.process = prepare_with("http", 2048, PROGRAM_STACK_PAGES, &entry);
     i64 h = grant(http.process, system_, MAY_SEND);
@@ -476,6 +651,7 @@ _Noreturn void supervise(u64 bytes) {
     bundle_bytes = bytes;
     system_ = endpoint_create();
     begin_http();
+    begin_store();
     for (u64 i = 0; (e = bundle_at(bundle, bytes, i)); i++)
         if (!memcmp(e->name, prefix, sizeof prefix - 1))
             install(e->name + sizeof prefix - 1,

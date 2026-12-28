@@ -1,7 +1,7 @@
 /* storage.c — see storage.h. The section numbers are from "USB Mass Storage
- * Class, Bulk-Only Transport", revision 1.0. The commands inside of it are those
- * of SCSI. Their fields are described in Seagate's "SCSI Commands Reference
- * Manual", 100293068, revision J. */
+ * Class, Bulk-Only Transport", revision 1.0. The commands inside of it are
+ * those of SCSI. Their fields are described in Seagate's "SCSI Commands
+ * Reference Manual", 100293068, revision J. */
 #include "storage.h"
 
 enum { PIECE = 64 << 10, MOST = STORAGE_MOST * PAGE, PATIENCE = 3000 };
@@ -172,7 +172,9 @@ const char *storage_start(void) {
 }
 
 /* ---- the card ---- */
+static u32 cards;
 u64 storage_blocks(void) { return reader.blocks; }
+u32 storage_number(void) { return cards; }
 u32 storage_sector(void) { return reader.sector; }
 
 const char *storage_card(void) {
@@ -180,6 +182,7 @@ const char *storage_card(void) {
     const u8 ready[6] = { IS_READY }, size[10] = { SIZE };
     const u8 what[6] = { WHAT, 0, 0, 0, 36, 0 };
     const u8 *answer = reader.buffer;
+    int another = !reader.blocks;
     reader.blocks = 0;
     if (!reader.device) return "there is no card reader";
     /* It tells the news once, for example that this is another card. */
@@ -188,6 +191,7 @@ const char *storage_card(void) {
         if (reader.reason == NO_CARD) return "there is no card in the reader";
         if (i == 5 || (reader.key != NEWS && reader.reason != NOT_YET))
             return "the card does not get ready";
+        another = 1;
         if (reader.reason == NOT_YET) usb_wait(100);
     }
     if (!order(what, sizeof what, 1, 36) || answer[0] & 31)
@@ -198,6 +202,7 @@ const char *storage_card(void) {
     if (reader.sector < 512 || PAGE % reader.sector || sectors > ~0u)
         return "the card has a size that we do not support";
     reader.blocks = sectors / (PAGE / reader.sector);
+    cards += (u32)another;
     return 0;
 }
 

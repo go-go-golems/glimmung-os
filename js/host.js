@@ -1,7 +1,8 @@
-// host.js — runs one service. It is the first text that the program js evaluates,
-// and it stays in charge: it hears what init says at the control endpoint
-// (programs/init/supervisor.h) and answers everybody else's calls. The service
-// itself is a description in the words of grammar.js, with functions in it.
+// host.js — runs one service. It is the first text that the program js
+// evaluates, and it stays in charge: it hears what init says at the control
+// endpoint (programs/init/supervisor.h) and answers everybody else's calls. The
+// service itself is a description in the words of grammar.js, with functions in
+// it.
 (function (native) {
   'use strict';
   // init grants them in this order before it starts us
@@ -18,7 +19,43 @@
   let words, node, functions, state, source;
   let serves = false;
 
-  // ---- asking others ---------------------------------------------------------
+  // ---- settings: variables with { until: 'changed' }
+  // ------------------------- The store keeps them. A call is answered after
+  // its changes are safe.
+  const seen = new Map(), touched = new Set(); // what each was, who has changed
+  let last = { text: '{}', done: Promise.resolve() }; // what was sent last
+  const settings = () => Object.fromEntries(
+    (node.settings ?? []).map(k => [k, state[k]]));
+  function look() {
+    for (const [k, v] of Object.entries(settings())) {
+      const text = JSON.stringify(v);
+      if (seen.has(k) && seen.get(k) !== text) touched.add(k);
+      seen.set(k, text);
+    }
+  }
+  function keep() {
+    look();
+    const text = JSON.stringify(settings());
+    // The same text again: it is safe when the first one is.
+    if (text !== last.text) {
+      const mine = last = { text, done: init(`keep\n${text}`).catch(() => {
+        // Without a store nothing is kept, and the list of services says so.
+        // When it opens, orders.settings goes on from there.
+        if (last === mine) last = { text: '', done: Promise.resolve() };
+      }) };
+    }
+    return last.done;
+  }
+  // What the store has. Only somebody's change since we began is newer.
+  function take(kept) {
+    look();
+    for (const k of node.settings ?? [])
+      if (k in kept && !touched.has(k)) state[k] = kept[k];
+    for (const k of node.settings ?? []) seen.set(k, JSON.stringify(state[k]));
+  }
+
+  // ---- asking others
+  // ---------------------------------------------------------
   const waiting = new Map(); // number of a request -> what to do with its answer
   function question(handle, text, ms) {
     return new Promise((yes, no) => {
@@ -55,7 +92,8 @@
       [c.name, (...args) => ask(service, c.name, args)])));
   }
 
-  // ---- the description -------------------------------------------------------
+  // ---- the description
+  // -------------------------------------------------------
   function load(name, text) {
     source = `${name}.js`;
     words = grammar({ file: source });
@@ -80,7 +118,8 @@
     }
   }
 
-  // ---- calls -----------------------------------------------------------------
+  // ---- calls
+  // -----------------------------------------------------------------
   function check(shape, value, what) {
     const wrong = shape && words.misfit(words.shape(shape), value, what);
     if (wrong) throw plain(wrong);
@@ -107,7 +146,11 @@
     const { call, args = [] } = JSON.parse(text);
     const c = (node.calls ?? []).find(x => x.name === call);
     if (!c) throw plain(`${node.name} has no call "${call}"`);
-    return (await answer(c, args)) ?? null;
+    try {
+      return (await answer(c, args)) ?? null;
+    } finally {
+      await keep();
+    }
   }
 
   // A line inside of the service. Its value is that of its last expression.
@@ -133,17 +176,26 @@
     return (await f(names)) ?? null;
   }
 
-  // ---- what init says --------------------------------------------------------
+  // ---- what init says
+  // --------------------------------------------------------
   const orders = {
     load,
     compare: (_, text) => (compare(JSON.parse(text)), ''),
     async start(_, text) {
-      state = JSON.parse(text) ?? JSON.parse(JSON.stringify(node.state ?? {}));
-      /* a state that is new in this version */
-      for (const [k, v] of Object.entries(node.state ?? {})) state[k] ??= v;
+      const [before, kept] = text.split('\n');
+      state = JSON.parse(before) ?? {};
+      // What the version before has handed over is the newest. What is new in
+      // this one comes from the store, or else from the description.
+      const first = JSON.parse(JSON.stringify(node.state ?? {}));
+      for (const [k, v] of Object.entries(first))
+        if (state[k] === undefined || state[k] === null) state[k] = v;
+        else if (JSON.stringify(state[k]) !== JSON.stringify(v)) touched.add(k);
+      take(kept ? JSON.parse(kept) : {});
+      last.text = kept ? '' : JSON.stringify(settings());
       native.limit(PATIENCE);
       if (node.start) await functions(node.start)(scope({}));
       serves = true;
+      if (kept) await keep();
       return '';
     },
     async stop() {
@@ -152,7 +204,19 @@
       if (node.stop) await functions(node.stop)(scope({}));
       return JSON.stringify(state);
     },
-    eval: async (_, text) => JSON.stringify(await line(text)),
+    async settings(_, text) {
+      take(JSON.parse(text));
+      last.text = '';
+      await keep();
+      return '';
+    },
+    async eval(_, text) {
+      try {
+        return JSON.stringify(await line(text));
+      } finally {
+        await keep();
+      }
+    },
     make(what) {
       const live = node.doc?.live ? functions(node.doc.live)(scope({})) : '';
       const texts = { 'import/src': () => make.importSource(node),
@@ -169,7 +233,8 @@
     return orders[verb](name, text.slice(end + 1));
   }
 
-  // ---- the loop --------------------------------------------------------------
+  // ---- the loop
+  // --------------------------------------------------------------
   function message(from) {
     const got = native.take(from);
     if (!Array.isArray(got)) return; // it is empty, or not ours at the moment

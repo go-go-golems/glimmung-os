@@ -1,9 +1,9 @@
 /* files.c — see files.h. A port of devloop's user/db/vfs.c at dd3cf2d, where it
  * has survived 20,000 losses of power. SQLite asks for files through a table of
- * functions (https://sqlite.org/vfs.html). We have none, but we have blocks, and
- * divide them in this way:
+ * functions (https://sqlite.org/vfs.html). We have none, but we have blocks,
+ * and divide them in this way:
  *
- *   block 0           the mark (card.c). Never written
+ *   block 0           the mark (lib/usb/part.c). Never written
  *   blocks 1 and 2    the size of the database, two copies written in turn
  *   from block 3 on   the log
  *   after the log     the database, to the end
@@ -132,8 +132,8 @@ static int write_area(struct area *a, const u8 *from, i64 n, i64 to,
         }
         u64 i = k - a->at;
         if (some < PAGE && !a->have[i]) {
-            /* The rest of this block has to stay as it is. But behind the end of
-             * the file there is nothing to keep. */
+            /* The rest of this block has to stay as it is. But behind the end
+             * of the file there is nothing to keep. */
             if ((i64)k * PAGE >= bytes)
                 memset(a->waiting[i], 0, PAGE);
             else if (!card_read(a->first + k, 1, a->waiting[i]))
@@ -157,7 +157,8 @@ struct file {
     u8 *memory;
     i64 bytes, room;
 };
-_Static_assert(sizeof(struct file) <= FILE_BYTES, "system.c says the size");
+_Static_assert(sizeof(struct file) <= FILE_BYTES,
+               "whoever registers them says the size");
 
 static i64 *bytes_of(struct file *f) {
     return f->kind == DATABASE ? &database_bytes
@@ -316,7 +317,8 @@ int files_start(u64 blocks, u64 log) {
     log_area.blocks = log;
     int there = read_size() ? log_is_there() : -1;
     /* Nobody has written down how long the log is. All of its area is a safe
-     * answer, because SQLite stops at the first page whose checksum is wrong. */
+     * answer, because SQLite stops at the first page whose checksum is wrong.
+     * */
     log_bytes = there > 0 ? (i64)log * PAGE : 0;
     if (there < 0) return 0;
     database_area.first = LOG_FIRST + log;

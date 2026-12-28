@@ -16,7 +16,7 @@ warnings="-Wall -Wextra -Werror -Wno-unused-parameter"
 # The path of this folder must not be in the result: the same source gives the
 # same file everywhere, with the same build number.
 common="-std=c11 -O2 -g -ffreestanding -fno-stack-protector -mno-red-zone
-    -fshort-wchar -ffile-prefix-map=$PWD=. $warnings"
+    -fshort-wchar -ffile-prefix-map=$PWD=. -gno-record-command-line $warnings"
 # the loader is a Windows program, as the firmware wants it
 loader="--target=x86_64-pc-windows-msvc -mno-stack-arg-probe $common"
 # No SSE: a kernel that never touches those registers need not save them. The
@@ -30,7 +30,7 @@ layout=$(clang $kernel -DLAYOUT=0 -E -P lib/kernel/layout.c | sha1sum |
     cut -c 1-16)
 kernel="$kernel -DLAYOUT=0x${layout}ull"
 
-# SQLite, which only the monitor contains. It is compiled when something in
+# SQLite, for the monitor and for the program store. It is compiled when something in
 # vendor/sqlite has changed, because that takes 13 seconds. It needs fractions,
 # so this part may use SSE.
 sql=out/sqlite
@@ -102,7 +102,7 @@ nucleus_objects=$(compile kernel nucleus/*.c nucleus/*/*.c lib/program/*.c)
 program_objects=$(compile program programs/lib/*.c lib/program/*.c lib/base/base.c)
 runtime_objects=$(compile runtime runtimes/quickjs/*.c)
 monitor_objects="$(compile kernel monitor/*.c monitor/*/*.c monitor/*/*.S \
-    lib/net/*.c lib/usb/*.c \
+    lib/net/*.c lib/usb/*.c lib/store/*.c \
     boot/image.c boot/symbols.c) $sql/sqlite3.o"
 
 lld-link /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib \
@@ -133,6 +133,8 @@ objects=$(compile program services/http/*.c lib/net/*.c)
 link_program http $objects
 objects=$(compile program services/usb/*.c lib/usb/*.c boot/image.c)
 link_program usb $objects
+objects=$(compile program services/store/*.c lib/store/*.c)
+link_program store $objects $sql/sqlite3.o
 ld.lld -static --gc-sections -T programs/program.ld -z max-page-size=4096 \
     -o out/programs/js.elf $runtime_objects $js/*.o $program_objects
 llvm-objcopy --strip-all out/programs/js.elf out/obj/js.elf

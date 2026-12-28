@@ -7,7 +7,8 @@
 
 enum { /* chapter 11 */
     CAN = 0x08, MORE = 0x10, COMMAND = 0x18, STATUS = 0x1c, ROOT = 0x20,
-    FAULTS = 0x34, FAULT_INTERRUPT = 0x38, PROTECTED = 0x64, QUEUE_TAIL = 0x88, QUEUE = 0x90
+    FAULTS = 0x34, FAULT_INTERRUPT = 0x38, PROTECTED = 0x64,
+    QUEUE_TAIL = 0x88, QUEUE = 0x90
 };
 #define TRANSLATE (1u << 31)
 enum { SET_ROOT = 1 << 30, USE_QUEUE = 1 << 26 };
@@ -42,7 +43,8 @@ static int becomes(u32 bit, u32 value) {
         if ((get(STATUS) & bit) == value) return 1;
     return 0;
 }
-/* What somebody before us has left on: first the translation, then the queue. */
+/* What somebody before us has left on: first the translation, then the queue.
+ * */
 static int all_off(void) {
     command = get(STATUS) & (TRANSLATE | USE_QUEUE);
     for (u32 bit = TRANSLATE; bit; bit = bit == TRANSLATE ? USE_QUEUE : 0) {
@@ -60,9 +62,9 @@ static void order(u64 low, u64 high) {
     queue[2 * tail + 1] = high;
     tail = (tail + 1) % ORDERS;
 }
-/* Everything that it remembers of its tables is forgotten, and what devices have
- * begun is finished. 1 if it has said so. It is asked for the state of its own
- * memory, so no interrupt is needed. */
+/* Everything that it remembers of its tables is forgotten, and what devices
+ * have begun is finished. 1 if it has said so. It is asked for the state of its
+ * own memory, so no interrupt is needed. */
 static int forget_all(void) {
     enum { CONTEXTS = 1, PAGES = 2, SAY = 5, ALL = 1 << 4, FINISH = 3 << 6,
            WRITE_IT = 1 << 5, IN_ORDER = 1 << 6 };

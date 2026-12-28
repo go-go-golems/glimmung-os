@@ -5,6 +5,7 @@
 #include "../monitor/history/ring.h"
 #include <pthread.h>
 #include <stdio.h>
+#include <unistd.h>
 #include <string.h>
 
 enum { WRITERS = 4, EACH = 3000000 };
@@ -32,7 +33,7 @@ int main(void) {
     struct ring_reader r = { copy, &the_events, 0, 0 };
     static struct event got[1024];
     u64 count = 0, torn = 0, disorder = 0, last[WRITERS + 1] = { 0 },
-        number = 0;
+        number = 0, pause = 1000000;
     pthread_t t[WRITERS];
     for (u64 i = 0; i < WRITERS; i++)
         pthread_create(&t[i], 0, write_events, (void *)(i + 1));
@@ -50,6 +51,8 @@ int main(void) {
             last[who] = e->a;
         }
         count += n;
+        /* A fast reader misses nothing, and we want to see that, too. */
+        if (count >= pause) usleep(5000), pause += 1000000;
         if (done && !n && r.next == the_events.begun) break;
         done = !__atomic_load_n(&running, __ATOMIC_ACQUIRE);
     }

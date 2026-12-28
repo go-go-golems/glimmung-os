@@ -1,6 +1,7 @@
-/* interrupt.h — something outside of the programs calls. Whoever has a handle for
- * it can wait for that like for a message. Several calls before anybody has looked
- * are one: so after each, look at the device until there is nothing new. */
+/* interrupt.h — something outside of the programs calls. Whoever has a handle
+ * for it can wait for that like for a message. Several calls before anybody has
+ * looked are one: so after each, look at the device until there is nothing new.
+ * */
 #pragma once
 #include "../execution/process.h"
 

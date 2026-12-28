@@ -56,18 +56,18 @@ extern struct process the_processes[PROCESSES];
 const char *process_first(const struct boot_info *boot);
 /* The other processors come here, one after the other. */
 void processors_start(const struct boot_info *boot);
-/* Leaves the nucleus and goes on with a program, or sleeps. The processor has to
- * hold the lock. */
+/* Leaves the nucleus and goes on with a program, or sleeps. The processor has
+ * to hold the lock. */
 _Noreturn void processes_run(void);
 
-/* One lock for the whole nucleus: every way in takes it, and every way out gives
- * it back. Nobody waits for another processor while holding it. */
+/* One lock for the whole nucleus: every way in takes it, and every way out
+ * gives it back. Nobody waits for another processor while holding it. */
 void nucleus_lock(void);
 void nucleus_unlock(void);
 
-/* It does not run any more, and everything that it had is given back. If another
- * processor runs it at this moment, that one is told to do it, very soon. how is one
- * of the last three states of a report. */
+/* It does not run any more, and everything that it had is given back. If
+ * another processor runs it at this moment, that one is told to do it, very
+ * soon. how is one of the last three states of a report. */
 void process_end(struct process *p, u32 how, i64 result);
 
 /* the time of the machine in nanoseconds, and back in ticks */

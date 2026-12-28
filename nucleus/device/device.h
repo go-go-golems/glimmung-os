@@ -11,9 +11,9 @@ i64 device_open(struct process *p, u32 kind);
 i64 device_registers(struct process *p, struct object *device, u64 at);
 i64 device_memory(struct process *p, struct object *device, u64 at, u64 bytes);
 
-/* The process has got one of these devices, and is ending. Afterwards the device
- * cannot reach its pages any more. 0: that is not certain, so the pages must stay
- * where they are for ever. */
+/* The process has got one of these devices, and is ending. Afterwards the
+ * device cannot reach its pages any more. 0: that is not certain, so the pages
+ * must stay where they are for ever. */
 int devices_release(struct process *p);
 /* the last handle is closed */
 void device_unused(struct object *o);

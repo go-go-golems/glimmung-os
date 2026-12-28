@@ -2,7 +2,7 @@
  * database "card" and its log "card-wal". */
 #pragma once
 #include "../../out/sqlite/sqlite3.h"
-#include "../../lib/base/base.h"
+#include "../base/base.h"
 
 /* Looks at the blocks afresh. Call it before the database is opened. log: how
  * many blocks the log gets. 0 if they cannot be read. */

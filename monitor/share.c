@@ -1,16 +1,18 @@
 /* share.c — see share.h */
 #include "share.h"
-#include "../abi/ring.h"
+#include "../abi/blocks.h"
 #include "../arch/x86_64/apic.h"
 #include "../lib/net/frames.h"
+#include "../lib/usb/blocks.h"
 
 static struct net_ring *ring;
+static struct block_desk *desk;
 static const struct nucleus *nucleus;
 const u32 http_port = 80;
 
 u64 share_start(struct region *r) {
-    u64 pages = take_pages(r, sizeof *ring / PAGE);
-    if (pages) ring = at(r, pages);
+    u64 pages = take_pages(r, SHARED_BYTES / PAGE);
+    if (pages) ring = at(r, pages), desk = (void *)(ring + 1);
     return pages;
 }
 
@@ -18,6 +20,7 @@ void share_begin(const struct nucleus *n) {
     nucleus = n;
     if (!ring) return;
     memset(ring, 0, PAGE);
+    memset(desk, 0, PAGE);
     memcpy(ring->hardware, ethernet_address, sizeof ring->hardware);
 }
 
@@ -50,4 +53,7 @@ void share_look(void) {
         }
         ring_read(&ring->out);
     }
+    if (desk && nucleus && nucleus->boot &&
+        blocks_look(desk) & BLOCKS_CARD)
+        send_interrupt(nucleus->boot->processors[0], TRAP_DEVICE);
 }

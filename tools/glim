@@ -251,7 +251,8 @@ def main(command="", *words):
     elif command == "services":
         for s in json.loads(ask("GET", "/services", web=True)[0]):
             print(f"{s['name']:16} version {s['version']}  "
-                  + ("serves" if s["serves"] else s["why"]))
+                  + ("serves" if s["serves"] else s["why"])
+                  + ("" if s["kept"] else ", nothing is kept"))
     elif command == "service" and len(words) == 2:
         with open(words[1], "rb") as f:
             print(ask("POST", f"/services/{words[0]}", f.read(),

@@ -10,7 +10,7 @@
 #include "../../arch/x86_64/cpu.h"
 #include "../../arch/x86_64/paging.h"
 #include "../../arch/x86_64/processor.h"
-#include "../../abi/ring.h"
+#include "../../abi/blocks.h"
 #include "../device/device.h"
 #include "../device/interrupt.h"
 #include "../../lib/kernel/events.h"
@@ -144,7 +144,7 @@ static const char *load(struct process *p, const void *file, u64 bytes) {
         return "there is too little memory to show it the bundle";
     if (boot->net && (interrupt_open(p, 0) != PROGRAM_NET_INTERRUPT ||
                       !space_lend(&p->space, PROGRAM_NET, boot->net,
-                                  sizeof(struct net_ring), MAP_WRITE)))
+                                  SHARED_BYTES, MAP_WRITE)))
         return "it cannot get the network card";
     /* as after a call: a function expects a multiple of 16, less 8 */
     process_starts(p, entry, PROGRAM_STACK_TOP - 8, boot->bundle_bytes);
@@ -225,8 +225,8 @@ static struct process *choose(void) {
 }
 
 /* An alarm that comes too early does no harm: we look at the time and go on. So
- * one that is set for an earlier time can stay. This matters, because each change
- * takes a microsecond or more in a simulator. */
+ * one that is set for an earlier time can stay. This matters, because each
+ * change takes a microsecond or more in a simulator. */
 static void alarm_before(struct processor_local *l, u64 time, u64 now) {
     if (l->alarm > now && l->alarm <= time) return;
     alarm_at(l->alarm = time);
@@ -248,8 +248,8 @@ static u64 look_at_waiting(u64 now) {
     return next;
 }
 
-/* The program that ran here gives the processor away. Its fractions are still in
- * the registers, and another processor may run it next. */
+/* The program that ran here gives the processor away. Its fractions are still
+ * in the registers, and another processor may run it next. */
 static void put_aside(struct processor_local *l) {
     if (!l->current) return;
     fractions_save(l->current->fractions);

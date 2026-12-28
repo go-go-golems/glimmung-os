@@ -384,14 +384,15 @@ test_full() {
 # the test notice a card that lies, or a file that knows only one size?
 test_powercut() {
     clang -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter -no-pie \
-        -o "$out/powercut" tests/powercut.c monitor/history/files.c \
+        -o "$out/powercut" tests/powercut.c lib/store/files.c \
         monitor/history/system.c lib/base/base.c out/sqlite/sqlite3.o &&
         "$out/powercut" 500 && "$out/powercut" 100 1 && "$out/powercut" 100 2
 }
 # is our part of a card found, and every damaged card refused?
 test_marks() {
     clang -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter \
-        -o "$out/marks" tests/marks.c monitor/history/card.c lib/base/base.c &&
+        -o "$out/marks" tests/marks.c monitor/history/card.c \
+        lib/usb/part.c lib/base/base.c &&
         rm -f "$out/marks.img" && tools/make-card "$out/marks.img" &&
         "$out/marks" "$out/marks.img"
 }
@@ -620,6 +621,14 @@ test_driver_ends() {
     python3 tests/driver-ends.py "$(cat "out/run/test-$name/web-address")" \
         "out/run/test-$name/serial.txt"
 }
+# settings and installed services on the card, with the power taken away
+keeps() {
+    rm -f "$out/$name.img"
+    tools/make-card "$out/$name.img" || return 1
+    python3 tests/keeps.py "$out/$name.img" "test-$name" "$@"
+}
+test_keeps() { keeps; }
+test_keeps_monitor() { keeps monitor; }
 # two processors that run programs are held at the same time, again and again
 test_hold_two() {
     PROCESSORS=3 serves demo=stay

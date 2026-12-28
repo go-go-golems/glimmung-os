@@ -1,6 +1,6 @@
 /* library.c — the functions of the C library that SQLite calls and that
  * lib/base/base.c does not have. */
-#include "../../lib/base/base.h"
+#include "../base/base.h"
 
 void *memmove(void *to, const void *from, size_t n) {
     u8 *t = to;

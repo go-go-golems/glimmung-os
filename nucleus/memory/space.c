@@ -81,8 +81,8 @@ int space_show_kernel(u64 physical, u64 bytes) {
         for (int shift = FIRST_SHIFT; shift > LAST_SHIFT; shift -= SHIFT_STEP) {
             u64 *entry = &table[address >> shift & (TABLE_ENTRIES - 1)];
             if (!*entry) {
-                /* The first table is copied into each space, so a new entry there
-                 * would be missing in those that exist. */
+                /* The first table is copied into each space, so a new entry
+                 * there would be missing in those that exist. */
                 u64 next = shift == FIRST_SHIFT ? 0 : frame_take(&the_frames);
                 if (!next) return 0;
                 memset(seen(next), 0, PAGE);

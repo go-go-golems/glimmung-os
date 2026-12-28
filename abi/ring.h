@@ -1,13 +1,13 @@
 /* ring.h — a network card made of memory. Whoever drives the real adapter and a
  * program that wants to use the network share these pages. Each direction is a
- * ring of frames with one writer and one reader, and both only count upwards. The
- * counters are read and written as a whole, and after the frame that they are
- * about.
+ * ring of frames with one writer and one reader, and both only count upwards.
+ * The counters are read and written as a whole, and after the frame that they
+ * are about.
  *
- * After it has written, the driver interrupts the program. In the other direction
- * it looks by itself. */
+ * After it has written, the driver interrupts the program. In the other
+ * direction it looks by itself. */
 #pragma once
-#include "../lib/base/base.h"
+#include "calls.h"
 
 enum { RING_FRAMES = 64, RING_FRAME = 2048 - 8 };
 struct ring_frame {

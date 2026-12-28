@@ -5,12 +5,13 @@
   sudo tools/make-card /dev/sdX        a card. EVERYTHING ON IT IS LOST
   tools/make-card --check /dev/sdX     only say whether it would be accepted
 
-A card gets a partition table (GPT) with two partitions:
+A card gets a partition table (GPT) with three partitions:
 
   boot    1 GiB, FAT32: the loader, the kernels and glimmung.cfg with the
           key from out/key
   debug   8 GiB, no file system: where the monitor keeps its history. Its first
           block has a mark, and the monitor writes nowhere without it
+  store   512 MiB, the same for what the services keep
 
 HISTORY_MIB=64 makes the second one smaller, for a test of what happens when it
 is full. The rest stays free. A disk is refused if it is not a removable card, if
@@ -20,13 +21,16 @@ import os, re, stat, struct, subprocess, sys, uuid, zlib
 
 SECTOR, BLOCK, MIB, GIB = 512, 4096, 1 << 20, 1 << 30
 BOOT_AT, BOOT_SIZE = MIB, GIB
+STORE_SIZE = 512 * MIB
 DEBUG_SIZE = int(os.environ.get("HISTORY_MIB", 8 << 10)) * MIB
 SMALLEST, LARGEST = 10 * GIB, 600 * 10**9
 # the first is the standard's number for a partition that firmware starts from,
-# the second is ours, from uuidgen
+# the others are ours, from uuidgen
 BOOT_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
 DEBUG_TYPE = "23dbfd18-fb41-48e2-a1f4-08e8a1621d7f"
+STORE_TYPE = "1e4b4e1c-080b-41e9-8421-5b9805b64f33"
 MARK = b"GLIMDEBUG 1\n".ljust(16, b"\0")
+STORE_MARK = b"GLIMSTORE 1\n".ljust(16, b"\0")
 os.environ["PATH"] += ":/usr/sbin:/sbin"
 here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 
@@ -102,6 +106,7 @@ def write(path):
     table = f"""label: gpt
 start={BOOT_AT // SECTOR}, size={BOOT_SIZE // SECTOR}, type={BOOT_TYPE}, name="GLIMMUNG BOOT"
 size={DEBUG_SIZE // SECTOR}, type={DEBUG_TYPE}, name="GLIMMUNG DEBUG"
+size={STORE_SIZE // SECTOR}, type={STORE_TYPE}, name="GLIMMUNG STORE"
 """
     # Linux learns about the new partitions only at the end. Otherwise a desktop
     # would mount them while we write.
@@ -120,15 +125,18 @@ size={DEBUG_SIZE // SECTOR}, type={DEBUG_TYPE}, name="GLIMMUNG DEBUG"
 
     parts = re.findall(r"start= *(\d+), size= *(\d+), .*?uuid=([0-9A-F-]+)",
                        run("sfdisk", "--dump", path))
-    start, sectors, unique = parts[1]
     # The mark repeats the partition's own number and size. A copy of it at
     # another place, or on another card, does not fit.
-    mark = (MARK + uuid.UUID(unique).bytes_le +
-            struct.pack("<Q", int(sectors) * SECTOR))
-    mark += struct.pack("<I", zlib.crc32(mark))
     with open(path, "r+b") as f:
-        f.seek(int(start) * SECTOR)
-        f.write(mark.ljust(BLOCK, b"\0"))
+        for (start, sectors, unique), mark in zip(parts[1:],
+                                                  (MARK, STORE_MARK)):
+            mark += (uuid.UUID(unique).bytes_le +
+                     struct.pack("<Q", int(sectors) * SECTOR))
+            mark += struct.pack("<I", zlib.crc32(mark))
+            f.seek(int(start) * SECTOR)
+            f.write(mark.ljust(BLOCK, b"\0"))
+            # an older card can have a database here
+            f.write(bytes(4 * BLOCK))
         f.flush()
         os.fsync(f.fileno())
 

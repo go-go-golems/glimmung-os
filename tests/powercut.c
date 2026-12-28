@@ -14,8 +14,8 @@
  *   3. Is there no half change?
  *
  * MISTAKE plants a mistake in the card, to see whether the questions find it. */
-#include "../monitor/history/card.h"
-#include "../monitor/history/files.h"
+#include "../lib/store/card.h"
+#include "../lib/store/files.h"
 #include "../monitor/history/history.h"
 #include <stdio.h>
 #include <stdlib.h>

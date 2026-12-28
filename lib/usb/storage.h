@@ -17,6 +17,8 @@ void storage_forget(void);
  * cannot be used. */
 const char *storage_card(void);
 u64 storage_blocks(void);
+/* Counts the cards. Another number: it may be another card, or it was away. */
+u32 storage_number(void);
 u32 storage_sector(void); /* bytes */
 
 /* 1 if it has worked. After a failure nothing works until storage_card() has

@@ -27,18 +27,21 @@ static void command(struct device *d, u32 bits) {
     (void)read(d->configuration, COMMAND); /* and it has arrived there */
 }
 
+static u16 number_of(const struct kept_device *k) {
+    return (u16)(k->bus << 8 | k->device << 3 | k->function);
+}
 static int is_kept(u32 number) {
     for (u32 i = 0; i < boot->kept_device_count; i++) {
         const struct kept_device *k = &boot->kept_devices[i];
-        if ((k->bus << 8 | k->device << 3 | k->function) == (int)number) return 1;
+        if (number_of(k) == number) return 1;
     }
     return 0;
 }
 
-/* After a crash the devices of the nucleus before us can still be at work. While
- * the unit is off they would reach our memory. So they stop first. The display
- * goes on: it only reads the picture. A bridge that stops also stops what is
- * behind it. */
+/* After a crash the devices of the nucleus before us can still be at work.
+ * While the unit is off they would reach our memory. So they stop first. The
+ * display goes on: it only reads the picture. A bridge that stops also stops
+ * what is behind it. */
 static void all_quiet(void) {
     enum { DISPLAY = 3, BRIDGE = 6 };
     int behind = 0;
@@ -63,7 +66,7 @@ static const char *limit_devices(void) {
     const char *wrong = iommu_start((void *)(DIRECT + boot->iommu));
     for (u32 i = 0; !wrong && i < boot->kept_device_count; i++) {
         const struct kept_device *k = &boot->kept_devices[i];
-        if (!iommu_let_pass((u16)(k->bus << 8 | k->device << 3 | k->function)))
+        if (!iommu_let_pass(number_of(k)))
             wrong = "the monitor would lose its device";
     }
     return wrong ? wrong : iommu_on();
@@ -127,7 +130,8 @@ i64 device_memory(struct process *p, struct object *o, u64 at, u64 bytes) {
     if (d->driver && d->driver != p) return NOT_ALLOWED;
     if ((at + bytes) >> DOMAIN_BITS) return BAD_ADDRESS;
     if (!d->driver) {
-        if (!domain_start(&d->domain, d->number, (u16)(d - devices + 1))) return NO_ROOM;
+        if (!domain_start(&d->domain, d->number, (u16)(d - devices + 1)))
+            return NO_ROOM;
         d->driver = p;
     }
     for (u64 i = 0; i < bytes; i += PAGE) {
@@ -139,8 +143,8 @@ i64 device_memory(struct process *p, struct object *o, u64 at, u64 bytes) {
     return 0;
 }
 
-/* The order is what matters: it begins nothing new, then what it has begun comes
- * to its end, and then its pages belong to somebody else. */
+/* The order is what matters: it begins nothing new, then what it has begun
+ * comes to its end, and then its pages belong to somebody else. */
 int devices_release(struct process *p) {
     int certain = 1;
     for (u32 i = 0; i < DEVICES; i++) {

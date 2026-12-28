@@ -1,12 +1,14 @@
-/* main.c — the USB driver as a program. The files in lib/usb are the same as in the
- * monitor. It serves the network card of abi/ring.h, so http does not know the
- * difference.
+/* main.c — the USB driver as a program. The files in lib/usb are the same as in
+ * the monitor. It serves the network card of abi/ring.h, so http does not know
+ * the difference.
  *
- * Its argument has the handles that init gave it: the controller, and the signal
- * for whoever reads the ring. Both counters of the ring are in shared memory. So
- * if this program ends, the next one goes on where it was. */
-#include "../../abi/ring.h"
+ * Its argument has the handles that init gave it: the controller, and the
+ * signal for whoever reads the ring or waits for a card. Both counters of the
+ * ring are in shared memory. So if this program ends, the next one goes on
+ * where it was. */
+#include "../../abi/blocks.h"
 #include "../../arch/x86_64/cpu.h"
+#include "../../lib/usb/blocks.h"
 #include "../../lib/usb/ethernet.h"
 #include "../../lib/usb/storage.h"
 #include "../../programs/lib/program.h"
@@ -15,6 +17,7 @@ enum { ROOM = 4 << 20 };
 #define REGISTERS ((void *)0x50000000)
 #define MEMORY ((void *)0x40000000)
 static struct net_ring *const card = (void *)PROGRAM_NET;
+static struct block_desk *const desk = (void *)PROGRAM_BLOCKS;
 static i64 signal_;
 
 /* Moves frames both ways. How many. */
@@ -44,9 +47,9 @@ static u32 pass_on(void) {
     return in + out;
 }
 
-/* For tests, the settings can ask for a driver that is wrong. usb=foreign: it gives
- * the controller addresses that are not its own. usb=short: it ends by itself again
- * and again, whatever is on its way. */
+/* For tests, the settings can ask for a driver that is wrong. usb=foreign: it
+ * gives the controller addresses that are not its own. usb=short: it ends by
+ * itself again and again, whatever is on its way. */
 static int foreign, short_life;
 
 static const char *begin(u64 ticks_per_ms) {
@@ -81,19 +84,34 @@ i64 program(u64 argument) {
     u64 each = (ticks() - t) * MS / (now() - n);
     const char *said = 0;
     for (;;) {
+        enum { SECOND = 1000, WITH_A_CARD = 30 };
         const char *wrong = begin(each);
         if (wrong && wrong != said) say("no network: %s", wrong);
         if (!wrong) say("the network is there");
         said = wrong;
-        u64 busy = now(), checked = now();
-        while (!wrong && !ethernet_lost()) {
+        int reader = !storage_start();
+        u64 begun = now(), busy = begun, checked = 0;
+        for (;;) {
             u64 time = now();
             if (short_life && time - n > 700ull * MS) return 2;
-            if (pass_on()) busy = time;
-            if (time - checked > 1000ull * MS) ethernet_check(), checked = time;
+            int blocks = blocks_look(desk);
+            if (blocks & BLOCKS_CARD) call(CALL_SIGNAL, (u64)signal_, 0, 0, 0);
+            if ((!wrong && pass_on()) || blocks) busy = time;
+            if (time - checked > SECOND * (u64)MS) {
+                if (!wrong) ethernet_check();
+                if (reader && !storage_blocks()) storage_card();
+                checked = time;
+            }
+            if (!wrong && ethernet_lost()) break;
+            /* Without an adapter we look for one by starting the controller
+             * again. That interrupts the store, so with a card we do it less
+             * often. */
+            if (wrong && time - begun > (storage_blocks() ? WITH_A_CARD : 1) *
+                                            SECOND * (u64)MS)
+                break;
             /* While something moves, more of it is likely to come. */
             rest(time - busy < 20 * MS ? 50000 : MS);
         }
-        rest(1000ull * MS);
+        rest(100 * MS);
     }
 }

@@ -87,13 +87,13 @@ else
 fi
 
 [ -e "$run/variables.fd" ] ||
-    cp /usr/share/OVMF/OVMF_VARS_4M.fd "$run/variables.fd"
+    cp "${FIRMWARE:-/usr/share/OVMF}"/OVMF_VARS_4M.fd "$run/variables.fd"
 
 qemu-system-x86_64 -machine $machine -accel kvm -cpu host \
     -smp "${PROCESSORS:-4}" -m "${MEMORY:-512}" -display none \
     -monitor unix:"$run/monitor",server=on,wait=off \
     -global driver=cfi.pflash01,property=secure,value=on \
-    -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
+    -drive if=pflash,format=raw,unit=0,readonly=on,file="${FIRMWARE:-/usr/share/OVMF}/OVMF_CODE_4M.secboot.fd" \
     -drive if=pflash,format=raw,unit=1,file="$run/variables.fd" \
     $iommu $usb $drive $net -serial file:"$log" 2>"$run/qemu.txt" &
 qemu=$!
