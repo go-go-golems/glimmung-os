@@ -179,6 +179,22 @@ test_hang() {
         [ "$(grep -c "stands at .*$(line_of hang)\$" "$says")" = 2 ] &&
         grep "processor 2 of the nucleus: not started" "$says"
 }
+# It has erased its table of traps. An interrupt would restart the machine, so it
+# is refused, and another nucleus can still take its place.
+test_deaf() {
+    PROCESSORS=2 serves trial=deaf
+    for try in $(seq 50); do
+        glim log | grep "the table of traps is empty" && break
+        sleep 0.1
+    done
+    glim freeze 2>&1 | grep "its table of traps is damaged" &&
+        glim start trial=hang | grep "start 2 of boot 1" || return 1
+    for try in $(seq 20); do
+        glim freeze | grep "stands at .*trial_hang" && return
+        glim continue
+    done
+    return 1
+}
 # A hundred times a new nucleus in the place of one that hangs, and is held and
 # asked before. Each start has to report the same free memory.
 test_restart() {

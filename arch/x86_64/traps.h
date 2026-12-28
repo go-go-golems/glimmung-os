@@ -39,3 +39,28 @@ void trap(struct trap *t);
 
 /* Tells the processor about the 256 functions. */
 void traps_start(void);
+
+/* ---- the tables that the processor reads at a trap. The monitor looks at
+ * those of the nucleus before it interrupts it. ---- */
+struct gate { /* an entry of the interrupt descriptor table, "idt" */
+    u16 address_low, segment;
+    u8 own_stack, kind;
+    u16 address_middle;
+    u32 address_high, unused;
+};
+enum { TRAP_ENTRY = 16 }; /* bytes of code for each of the 256 functions */
+/* The entry for this trap, if the functions begin at entries. */
+struct gate trap_gate(u32 trap, u64 entries);
+
+enum { KERNEL_CODE = 0x08, KERNEL_DATA = 0x10, TASK_STATE = 0x18 };
+/* the entry at KERNEL_CODE in the global descriptor table, "gdt". The processor
+ * sets the second constant in it as soon as it uses the segment. */
+#define CODE_SEGMENT 0x00af9a000000ffffull
+#define SEGMENT_USED (1ull << 40)
+
+struct __attribute__((packed)) task_state { /* "tss" */
+    u32 unused;
+    u64 stack_from_user[3], unused2, own_stack[7], unused3;
+    u16 unused4, port_rights;
+};
+enum { OWN_STACK = 8192, NMI_STACK = 2 }; /* its number, from 1 on */

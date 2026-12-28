@@ -76,6 +76,19 @@ static void trial_hang(void) {
     while (!answer) {} /* planted: hang */
 }
 
+/* The same without a table of traps. Every interrupt or fault would now reset
+ * the machine. */
+static void trial_deaf(void) {
+    struct __attribute__((packed)) {
+        u16 last_byte;
+        u64 address;
+    } table;
+    __asm__ volatile("sidt %0" : "=m"(table));
+    memset((void *)table.address, 0, table.last_byte + 1u);
+    log("trial deaf: the table of traps is empty\n");
+    trial_hang();
+}
+
 /* the memory of another kernel, if there is one */
 static void trial_neighbour(void) {
     const struct used_range *other = used_for(boot, USE_KEPT_BACK);
@@ -101,6 +114,7 @@ static const struct {
     { "divide", trial_divide },     { "address", trial_address },
     { "stack", trial_stack },       { "breakpoint", trial_breakpoint },
     { "neighbour", trial_neighbour }, { "hang", trial_hang },
+    { "deaf", trial_deaf },
 };
 
 void trial_start(const char *name, const struct boot_info *b) {

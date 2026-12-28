@@ -81,8 +81,10 @@ header `Glimmung-Key` with the key from `out/key`, except for the page itself.
 - The history of events, in a database that can be asked with SQL, is not built.
 - The key is not encrypted. Use it on a cable between two computers, and on no
   other network.
-- `freeze` restarts the whole machine if the nucleus has emptied its own table of
-  traps. `tools/glim start` without `freeze` before still works then.
+- Before `freeze` it looks whether the nucleus's tables for traps are whole, and
+  refuses if they are not: the interrupt would restart the machine. It cannot see
+  whether the processor still uses these tables. `tools/glim start` works in
+  every case.
 - It finds the nucleus's log, crash record and stop word by their names,
   `the_log`, `the_crash` and `the_stop`, and takes their layout from
   [`lib/kernel/`](../lib/README.md). Nobody checks that both kernels were built

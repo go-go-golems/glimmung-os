@@ -190,8 +190,11 @@ static void symbols(const struct request *q, struct answer *a) {
 }
 
 static void freeze(const struct request *q, struct answer *a) {
-    if (nucleus->boot) nucleus_freeze(nucleus);
-    state(q, a);
+    const char *wrong = nucleus->boot ? nucleus_freeze(nucleus) : 0;
+    if (wrong)
+        complain(a, 409, wrong);
+    else
+        state(q, a);
 }
 static void go_on(const struct request *q, struct answer *a) {
     if (nucleus->boot) nucleus_continue(nucleus);

@@ -53,6 +53,7 @@ Most of the trials break something on purpose:
 | `breakpoint` | stops at a breakpoint, and goes on |
 | `neighbour` | writes to memory that is kept back from it |
 | `hang` | waits forever, with interrupts switched off |
+| `deaf` | the same, and has erased its table of traps before |
 
 ## Rules
 

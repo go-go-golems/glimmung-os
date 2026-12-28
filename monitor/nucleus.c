@@ -108,27 +108,60 @@ static u32 state_of(const struct nucleus *n, u32 i) {
     return state;
 }
 
-/* waits until no processor is in this state any more; how many still are */
-static u32 wait_while(const struct nucleus *n, u32 state) {
+/* waits until no processor is in this state any more, or 10 ms */
+static void wait_while(const struct nucleus *n, u32 state) {
     u64 start = ticks();
     for (;;) {
         u32 still = 0;
         for (u32 i = 0; i < n->boot->processor_count; i++)
             still += state_of(n, i) == state;
-        if (!still || ticks() - start > 10 * n->boot->ticks_per_ms)
-            return still;
+        if (!still || ticks() - start > 10 * n->boot->ticks_per_ms) return;
         relax();
     }
 }
 
-u32 nucleus_freeze(struct nucleus *n) {
-    if (n->held || !n->stop || !poke(n->boot->tables, n->stop, 1)) return 0;
+/* What a processor reads when the interrupt arrives. If it does not find a
+ * function there, that is a fault, for which it looks into the same table. At
+ * the third one it resets the machine, and us with it. So we look before.
+ *
+ * Where the tables are is written in two registers of that processor, which
+ * nobody else can read. We take the place that the nucleus's file says. */
+static int read_part(const struct nucleus *n, const char *name, u64 offset,
+                     void *to, u64 bytes) {
+    u64 at = symbol_address(&n->image, name);
+    return at && look(n->boot->tables, at + offset, to, bytes) == bytes;
+}
+static int can_be_interrupted(const struct nucleus *n) {
+    u64 entries = symbol_address(&n->image, "trap_entries"), code, stack;
+    const struct gate good = trap_gate(TRAP_NMI, entries);
+    struct gate gate;
+    return read_part(n, "idt", TRAP_NMI * sizeof gate, &gate, sizeof gate) &&
+           !memcmp(&gate, &good, sizeof gate) &&
+           read_part(n, "gdt", KERNEL_CODE, &code, sizeof code) &&
+           (code | SEGMENT_USED) == (CODE_SEGMENT | SEGMENT_USED) &&
+           read_part(n, "tss",
+                     offsetof(struct task_state, own_stack[NMI_STACK - 1]),
+                     &stack, sizeof stack) &&
+           stack == symbol_address(&n->image, "stacks") +
+                        NMI_STACK * OWN_STACK &&
+           look_up(n->boot->tables, stack - 8) &&
+           look_up(n->boot->tables, entries + TRAP_NMI * TRAP_ENTRY);
+}
+
+const char *nucleus_freeze(struct nucleus *n) {
+    if (n->held) return 0;
+    if (!n->stop) return "it has nothing called the_stop";
+    if (!can_be_interrupted(n))
+        return "its table of traps is damaged, and an interrupt would restart "
+               "the machine. Another nucleus can still be started";
+    if (!poke(n->boot->tables, n->stop, 1)) return "its memory is damaged";
     n->held = 1;
     /* A processor that is still in the firmware's waiting loop has a table of
      * traps that may be gone. An interrupt would restart the machine. */
     for (u32 i = 0; i < n->boot->processor_count; i++)
         if (state_of(n, i) == RUNNING) send_nmi(n->boot->processors[i]);
-    return wait_while(n, RUNNING);
+    wait_while(n, RUNNING);
+    return 0;
 }
 
 void nucleus_continue(struct nucleus *n) {

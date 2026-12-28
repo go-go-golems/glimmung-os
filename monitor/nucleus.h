@@ -29,9 +29,9 @@ u64 nucleus_log(struct nucleus *n, char *to, u64 room);
 /* 1 if it has crashed since the last call */
 int nucleus_has_crashed(struct nucleus *n);
 
-/* Holds all its processors. How many of them do not answer within 10 ms. If one
- * has emptied its table of traps, this restarts the whole machine. */
-u32 nucleus_freeze(struct nucleus *n);
+/* Holds all its processors, and waits at most 10 ms for their answers. 0, or
+ * why they must not be interrupted. Then nothing has happened. */
+const char *nucleus_freeze(struct nucleus *n);
 void nucleus_continue(struct nucleus *n);
 
 /* The state of its processor number i. If it is STOPPED, *p has its
