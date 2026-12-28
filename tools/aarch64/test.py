@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Offline checks. Pass a complete saved run. ACPI tables are synthetic."""
 import json
+import subprocess
 from pathlib import Path
 import struct
 import sys
@@ -157,6 +158,20 @@ class Evidence(unittest.TestCase):
                 bad[128 + seal] ^= 1
                 with self.assertRaisesRegex(ValueError, "CPU|interrupt ID"):
                     decode(bad, self.symbols, mode)
+
+    def test_view(self):
+        tool = Path(__file__).with_name("view.py")
+        html = subprocess.check_output([sys.executable, "-B", tool, SAVED],
+                                       text=True)
+        trials = ("smp", "masked", "timer", *FAULTS, "hang", "leak", "tidy")
+        for mode in trials:
+            self.assertIn(f'<section id="{mode}">', html)
+            self.assertIn(f'<a href="#{mode}">', html)
+        self.assertEqual(html.count("Interrupted CPU"), 9)
+        self.assertEqual(html.count("Paused CPU"), 14)
+        self.assertEqual(html.count('<td>trap'), 10)
+        self.assertEqual(html.count('class="kept"'), 1)
+        self.assertEqual(html.count('class="returned"'), 199)
 
     def test_torn(self):
         for offset in [0, 8, 16, 24, 32, 40, 42, 88]:
