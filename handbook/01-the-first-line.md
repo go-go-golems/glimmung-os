@@ -128,6 +128,56 @@ The last entry in our example has bit 63 set (`8…`) and bit 1 clear
 (`…021`): the build ID can be neither changed nor executed. Bit 5 is set in all
 four entries. The processor sets it when it uses an entry.
 
+### Where the loader gets both numbers from
+
+An entry in these tables connects a virtual address with a physical one. The
+loader has to know both before the kernel has executed anything.
+
+**The virtual address is in the kernel's file.** We chose it, in the linker
+script `arch/x86_64/kernel.ld`: `. = 0xffffffff80000000;`. The linker used it
+to calculate the address of every function, and wrote it into the ELF file as
+well. At its beginning, the file has a list of its parts, and `llvm-readelf -l
+out/nucleus.elf` prints it:
+
+```text
+        in the file  virtual address     size      rights
+code       0x1000    ffffffff80000000    0xd04     read, run
+constants  0x2000    ffffffff80001000    0x22c     read
+variables  0x3000    ffffffff80002000    0x10030   read, write
+```
+
+So the loader contains no address of the kernel. If you change the number in
+the linker script and nothing else, the loader follows, as long as the address
+stays in the range that `image_check` accepts.
+
+**The physical address comes from the firmware.** The loader asks for so many
+free pages and gets `1c1dc000`. It copies the parts there and keeps the
+distances between them. The constants begin `1000` bytes after the code in
+virtual memory, so they begin `1000` bytes after it in physical memory too, at
+`1c1dd000`.
+
+**The tables are ordinary pages.** The loader takes them from its free memory,
+fills them with 0 and writes numbers into them, like into any other array. This
+is what it does for the first two pages of the kernel. Compare it with the
+table above:
+
+```text
+map ffffffff80000000 to 1c1dc000: indexes 511, 510, 0, 0
+    first table,  entry 511 is 0: take a page, 1bfde000, and enter it
+    second table, entry 510 is 0: take a page, 1bfdf000, and enter it
+    third table,  entry 0   is 0: take a page, 1bfe0000, and enter it
+    fourth table, entry 0 = 1c1dc000 + PRESENT
+map ffffffff80001000 to 1c1dd000: indexes 511, 510, 0, 1
+    the first three tables exist already, so follow them
+    fourth table, entry 1 = 1c1dd000 + PRESENT + MAP_NO_RUN
+```
+
+All this time the processor still uses the firmware's own tables, in which
+every address is translated to itself. That is why the loader can write to a
+physical address without any preparation. Our tables have no effect until the
+loader puts the address of the first one into CR3. The code is `map` in
+`boot/image.c`, and you write it in step 3.
+
 ### What the kernel sees
 
 The boot record's header file `boot/bootinfo.h` fixes what is where for the
