@@ -63,7 +63,7 @@ because the two have opposite needs:
 | Help | Can ask the firmware to read files and print text | Has nobody to ask |
 | Lifetime | A second | Until the machine is switched off |
 
-There is a second reason. In lab 6 a different program will put a kernel into
+There is a second reason. In lab 5 a different program will put a kernel into
 memory, many times without restarting the machine. If the kernel knew about
 the firmware, that program would have to imitate one.
 
@@ -113,8 +113,8 @@ there they are:
 1c1dd218: 0xb0 0xf6 0x7d 0x64 0xb3 0x4b 0x9e 0xd6
 ```
 
-An address of a page always ends in three zeros, so an entry can use its lowest
-12 bits for something else, and its highest bits too. These are the ones that
+An address of a page always ends in three hexadecimal zeros, which are 12 bits.
+So an entry can use its lowest 12 bits for something else, and its highest bits too. These are the ones that
 we set:
 
 | Bit | Name here | Meaning if it is 1 |
@@ -166,9 +166,10 @@ do not contain it, the processor cannot fetch the next instruction.
 
 So the loader builds two sets of tables. Both contain everything the kernel
 sees. The first one, `firmware_tables`, also translates every low address to
-itself, so the jump works. The kernel then changes to the second one,
-`tables`, in which low addresses do not exist. A null pointer in the kernel
-therefore causes an error. In lab 4 the kernel goes back to the first set for a
+itself, so the jump works. The second one, `tables`, has no low addresses
+at all. A kernel that uses it notices a null pointer, because that causes an
+error. Our kernel stays with the first set in this lab and changes to the second
+at the beginning of lab 2. In lab 4 the kernel goes back to the first set for a
 moment, because it needs to call the firmware once more.
 
 ### Leaving the firmware
@@ -189,30 +190,36 @@ attempt failed. So `say()` in our loader falls silent from then on.
 
 ## Building it
 
-**Given:** `lib/base/` (number types, `memcpy`, text output into a buffer),
-`arch/x86_64/cpu.h` (single processor instructions), `arch/x86_64/serial.c`,
-`boot/uefi/efi.h` (the firmware's functions, copied from the specification),
-`tools/` and `tests/`.
+**Given** by `tools/lab 1 FOLDER`: `lib/base/` (number types, `memcpy`, text
+output into a buffer), the serial port, the linker script, all headers, the
+tools and the tests.
 
-```sh
-mkdir glimmung && cd glimmung && git init
-for f in lib/base/base.h lib/base/base.c arch/x86_64/cpu.h \
-    arch/x86_64/serial.h arch/x86_64/serial.c boot/uefi/efi.h \
-    tools/build.sh tools/qemu.sh tools/ask-qemu tests/run.sh; do
-    mkdir -p "$(dirname $f)"
-    git -C PATH/TO/glimmung-os show lab-01:$f >$f
-done
-chmod +x tools/* tests/run.sh
-```
+**You write** six files: `arch/x86_64/entry.S`, `nucleus/main.c`,
+`nucleus/log.c`, `nucleus/build_id.c`, `boot/image.c` and `boot/uefi/main.c`.
+
+Read two headers first. `boot/bootinfo.h` is the agreement between the loader
+and the kernel, and `boot/image.h` the one between the loader and the code that
+prepares a kernel. `boot/uefi/efi.h` has the firmware's functions, copied from
+the specification. Look things up in it when you need them.
+
+This is the state in which the loader hands over, whatever kernel it is:
+
+| What | Value |
+|---|---|
+| RDI | the boot record's **physical** address |
+| RSP | `STACK_TOP`, the end of a stack of 16 pages |
+| CR3 | the first set of page tables, `firmware_tables` |
+| interrupts | off |
+| the instruction to begin with | the entry address in the kernel's file |
 
 ### Step 1: The kernel
 
 Begin at the end, with the program that is to be started. Three files say how
 it is laid out and where it begins.
 
-`arch/x86_64/kernel.ld` tells the linker the address and the order. Give each
-kind of content its own pages, because the rights in a page table hold for a
-whole page:
+`arch/x86_64/kernel.ld` is given. It tells the linker the address and the order.
+Each kind of content gets its own pages, because the rights in a page table hold
+for a whole page:
 
 ```text
 ENTRY(start)
@@ -257,12 +264,14 @@ start:
 
 `nucleus/main.c` is the kernel. Write `kernel_main(u64 record)` so that it
 
-1. calls `serial_start()`,
-2. logs its build ID,
-3. checks `magic`, `version` and `size` of the boot record and stops if one of
-   them is wrong,
-4. logs the boot number and the number of processors, then the words
-   `end of run`, and stops with `stop_here()`.
+1. makes a usable pointer from its argument: `DIRECT + record`,
+2. calls `serial_start()`,
+3. logs its build ID, in the form `nucleus: build b0f67d64b34b9ed6`,
+4. checks `magic`, `version` and `size` of the boot record and, if one of them is
+   wrong, says so and stops,
+5. logs the boot number and the number of processors, then the line
+   `nucleus: end of run`, and stops with `stop_here()`. `tools/qemu.sh` waits
+   for these words.
 
 Why check the record? The loader and the kernel are compiled separately. If you
 change the record and copy only one of the two files to the card, all fields
@@ -294,11 +303,22 @@ ffffffff80001218 b0f67d64 b34b9ed6 b1aa4a8f a067e6cf
 kernel can find out much by itself, for example how fast its processor is.
 What it cannot find out is what others know: where the loader has put it, which
 memory is taken, what the firmware said before it left. That goes into
-`struct boot_info`. Copy the file from `lab-01` and read it; several fields are
-used only in later labs.
+`struct boot_info`. Several fields are used only in later labs.
 
-All addresses in it are physical. The reader adds `DIRECT` once its tables are
-in use.
+All addresses in it are physical, like the address of the record itself. The
+kernel adds `DIRECT` to each of them. The loader does not: while it runs, the
+firmware's own tables translate every address to itself.
+
+Some fields need a source:
+
+| Field | Where the loader gets it |
+|---|---|
+| `boot_number` | 1. Lab 4 counts. |
+| `processor_count`, `processors` | 1, and the number of the processor we are on: `cpuid(1, 0).b >> 24`. Lab 5 finds the others. |
+| `settings` | the file `glimmung.cfg` as it is, in a page of its own with a 0 behind the text. A missing file is an empty text. |
+| `ticks_per_ms` | `ticks()` before and after the firmware's function `stall` |
+| `acpi_root` | the firmware's list of tables, entry `ACPI_ID` |
+| `firmware_services` | the address of the firmware's `runtime` structure |
 
 ### Step 3: From a file to an image
 
@@ -332,7 +352,14 @@ if (p->offset > bytes || p->in_file > bytes - p->offset)
 
 **`take_pages`** hands out pages from a region of memory, one after the other,
 each filled with 0. **`image_copy`** takes as many pages as the image needs and
-copies each part to its place.
+copies each part to its place. The parts keep their distances: if the pages begin
+at physical address `to`, a part with the virtual address `v` goes to
+`to + (v - image->start)`.
+
+Two kinds of addresses meet here. Everything in `struct region` and in page
+tables is physical. To write to a physical address, this code calls
+`at(r, address)`. In the loader that adds 0. In lab 5 another program uses the
+same code and adds `DIRECT`.
 
 **`map`** writes page tables. It is the heart of the lab, so write it yourself
 before you compare:
@@ -352,10 +379,24 @@ machine with 32 GiB would need 8 million entries for the direct map, which is
 
 The rights of a page are the ones in the last entry, limited by every entry on
 the way. So give the entries on the way all rights, and let the last one
-decide.
+decide. An entry on the way is `next | MAP_WRITE | 1`: the address of the next
+table, may be changed, is valid. Without bit 63 it allows running. The last
+entry is `p | rights | 1`.
 
 **`map_image`** calls `map` for each part, with the rights that the file asks
 for.
+
+The loader then fills the two sets of tables:
+
+| Virtual address | Physical | Rights | In `tables` | In `firmware_tables` |
+|---|---|---|---|---|
+| from `IMAGE_BASE` | the image | from the file | yes | yes |
+| 16 pages below `STACK_TOP` | the stack | write | yes | yes |
+| `DIRECT` + each range of memory in the firmware's map | that range | write | yes | yes |
+| 0 to 4 GiB, and all memory above | the same address | write, run | no | yes |
+
+The last row includes the registers of devices, because the firmware's functions
+may use them.
 
 ### Step 4: The loader
 
@@ -455,11 +496,12 @@ a row makes the processor give up and reset the machine.
 
 1. Its functions are called by virtual addresses, which the linker fixed.
    Only the page tables contain the physical ones.
-2. The next push goes to an address without an entry, which is an error that we
-   can report from lab 3 on. If the page were mapped, the stack would overwrite
+2. The next push goes to an address without an entry. In this lab that restarts
+   the machine without a word. From lab 3 on we can report it. If the page were mapped, the stack would overwrite
    whatever lies there, and the damage would show up much later somewhere else.
-3. The hash covers the whole linked file, so code, constants and symbols are
-   the same. In particular, an address from a crash report of one can be looked
+3. The linker computes the hash over everything it writes, so code, constants
+   and symbols are the same. (`tools/build.sh` removes the symbols from the copy
+   for the card afterwards. The number inside stays.) In particular, an address from a crash report of one can be looked
    up in the symbols of the other. Lab 3 uses this.
 4. A table of our own that says which function to call for each kind of error,
    at an address that is always mapped. That is lab 3. But first the kernel

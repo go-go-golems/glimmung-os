@@ -52,7 +52,12 @@ one type added up:
 | tables about the machine, and memory for them | 4,922 | no |
 | reserved | 69,798 | no; most of it is not even memory |
 
-The first three add up to 121,284 frames. The nucleus says that 120,713 are
+The list describes addresses, not only memory chips. That is why it adds up to
+far more than 512 MiB, which are 131,072 frames. The nucleus keeps track of the
+addresses from 0 up to the end of the highest range that it may use, here
+126,816 frames.
+
+The first three rows add up to 121,284 frames. The nucleus says that 120,713 are
 free. Where are the other 571?
 
 ### The line that says "careful"
@@ -107,7 +112,11 @@ itself would always succeed.
 
 ## Building it
 
-**Given:** nothing new.
+**Given** by `tools/lab 2 FOLDER`: the headers and the tests, among them
+`tests/memory.c`, which step 5 explains. **You write** `processor_start()`,
+`nucleus/memory/frames.c`, `nucleus/trials.c`, and the calls in `nucleus/main.c`
+in this order: `processor_start()`, `frames_start()`, `frames_agree()`, and the
+trial if the settings ask for one.
 
 ### Step 1: The processor's own settings
 
@@ -115,12 +124,17 @@ Before the nucleus trusts its memory, it takes over the processor. Write
 `processor_start()` in `arch/x86_64/processor.c`. It writes four registers
 completely, whatever was in them:
 
-| Register | What we set | Why |
+| Register | Bits that are 1 | What they do |
 |---|---|---|
-| EFER | 64-bit mode; bit 63 in page tables is allowed | our tables use that bit |
-| CR3 | the tables *without* the low addresses | a null pointer shall fail |
-| CR4 | page tables with 64-bit entries | nothing else that we do not use yet |
-| CR0 | paging; read-only pages hold for the kernel too; errors of the floating-point unit arrive as an ordinary error | see below |
+| EFER | 8, 10, 11 | 64-bit mode is allowed and is on; bit 63 in page tables may be used |
+| CR3 | the address in `boot->tables` | no low addresses: a null pointer shall fail |
+| CR4 | 5 | page tables have 64-bit entries |
+| CR0 | 0, 31 | page tables are in use |
+| | 16 | read-only pages hold for the kernel, too |
+| | 5 | errors of the floating-point unit arrive like all other errors |
+| | 1, 4 | the manual asks for them |
+
+All other bits are 0. We switch something on when we first use it.
 
 The first version of this code read each register, changed one bit and wrote it
 back. That keeps everything that the firmware had set, and so the kernel can
@@ -133,11 +147,15 @@ address. Use `DIRECT + record` from the start.
 
 ### Step 2: The list of frames
 
-`nucleus/memory/frames.h` has the contracts. The work is in `frames_start`:
+`nucleus/memory/frames.h` has the contracts. The work is in `frames_start`.
+"Free after the start" are the first three rows of the table above, which
+`is_free_after_boot()` recognizes:
 
 ```text
-find the end of the highest range that is free after the start
-find a place for the bits: in a free range, beside everything in the list
+find the end of the highest range that is free after the start:
+    one bit for each frame below it
+find a place for the bits: whole pages, in a range that is free after the
+    start, where they touch nothing in the boot record's list
 set all bits to 1: taken
 for each range that is free after the start:      set its bits to 0
 for each range that is not:                       set its bits to 1 again
@@ -150,6 +168,9 @@ It begins with *everything is taken* and then opens what is known to be free. A
 range that the firmware forgot to mention stays closed. The second loop handles
 a map with two entries for the same place that contradict each other: then the
 careful one counts.
+
+The boot record's list may be in any order. If the place that you try touches one
+of its ranges, continue behind that range and compare with the whole list again.
 
 `frame_take` looks for a word that is not all ones and takes its lowest 0. It
 continues where the last search ended, so it does not pass the full words at
@@ -169,6 +190,11 @@ static int table_agrees(f, table, v, shift, why) {
             its frame must be taken
 }
 ```
+
+`table` is a physical address, so read it at `f->seen_at + table`. `v` is the
+virtual address that the walk has reached. `shift` says how many bits of `v` lie
+below this table's index: 39, 30, 21, 12. Write the first contradiction into
+`why`, as a sentence for a person.
 
 Pages below `IMAGE_BASE` belong to the direct map, which shows all of memory,
 free or not. They say nothing about use.
@@ -190,6 +216,11 @@ for (u64 p; (p = frame_take(f)); last = p) {
 If two addresses led to the same memory, the later one would overwrite the
 earlier, and reading back would show it.
 
+The way back starts at `last`. Check that `words[0]` still is the frame's own
+address and count it, remember `words[1]`, give the frame back with
+`frame_give`, and go on with the remembered one until it is 0. The test expects
+the line that you see at the top of this lab.
+
 ### Step 5: The same code on the workstation
 
 A machine that starts takes a second, and it can only show the case that it
@@ -202,7 +233,8 @@ The test fills the block with the byte `cc` first. Fresh memory from Linux
 contains zeros, and code that forgets to clear something would work there and
 fail on the machine.
 
-Then it removes one entry of the list after the other. Run it:
+Then it removes one entry after the other from the list in the boot record that
+it has built. Run it:
 
 ```sh
 tests/run.sh memory && cat out/tests/memory.txt
