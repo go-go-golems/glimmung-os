@@ -37,7 +37,9 @@ u64 prepare(const u8 *dt) {
     b->magic = BOOT_MAGIC;
     b->version = BOOT_VERSION;
     b->size = sizeof *b;
-    b->boot_number = b->start_number = b->processor_count = 1;
+    b->boot_number = b->start_number = 1;
+    b->processor_count = board.cpus;
+    for (u32 i = 0; i < board.cpus; i++) b->processors[i] = i;
     b->ticks_per_ms = freq / 1000;
     b->serial_port = (u32)board.uart; /* QEMU virt MMIO address below 1 GiB */
     handoff.map = (struct firmware_range){
@@ -90,7 +92,7 @@ __attribute__((noinline)) _Noreturn void wait_here(void) {
 
 _Noreturn void stop_here(void) {
     if (same_text(board.trial, "leak") || same_text(board.trial, "tidy") ||
-        same_text(board.trial, "timer"))
+        same_text(board.trial, "timer") || same_text(board.trial, "smp"))
         wait_here();
     __asm__ volatile("dsb sy; movz x0,#0x8400,lsl #16; movk x0,#8; hvc #0"
                      ::: "x0", "x1", "x2", "x3", "memory");

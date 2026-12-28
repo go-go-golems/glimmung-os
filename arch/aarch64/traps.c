@@ -15,7 +15,7 @@ extern u8 lab_brk[];
 extern u64 check_brk(void);
 
 void exception(struct trap *f) {
-    f->cpu = 0;
+    f->cpu = slot_number();
     last_trap[f->cpu] = *f;
     if (f->vector == 5) {
         handle_irq(f);

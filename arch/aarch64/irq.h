@@ -15,3 +15,7 @@ static inline void irq_on(void) {
 static inline void irq_off(void) {
     __asm__ volatile("msr daifset, #2; isb" ::: "memory");
 }
+
+void signal_cpu(u32 slot);
+int signal_pending(void);
+u32 received(u32 slot);

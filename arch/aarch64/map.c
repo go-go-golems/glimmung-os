@@ -66,10 +66,17 @@ u64 make_tables(void) {
         u64 flags = p < (u64)__ro ? RO : p < (u64)__rw ? RO | PXN : PXN;
         *slot(IMAGE_BASE + p - LOAD, 12) = p | NORMAL | flags | 3;
     }
-    for (u64 p = (u64)__stack_bottom; p < (u64)__stack_top; p += PAGE)
-        *slot(STACK_TOP - ((u64)__stack_top - p), 12) = p | NORMAL | PXN | 3;
+    for (u64 p = (u64)__stack_bottom; p < (u64)__stack_top; p += PAGE) {
+        u64 va = STACK_TOP - ((u64)__stack_top - p);
+        if (p < (u64)__stack1_top) va -= PAGE;
+        *slot(va, 12) = p | NORMAL | PXN | 3;
+    }
     damage();
+    use_tables();
+    return (u64)tables;
+}
 
+void use_tables(void) {
     /* 4 KiB granules, 32-bit PA, inner shareable WB table walks.
      * MAIR[0] Device-nGnRnE, MAIR[1] Normal WB. */
     u64 tcr = 25 | (1 << 8) | (1 << 10) | (3 << 12) | (16 << 16) |
@@ -79,5 +86,4 @@ u64 make_tables(void) {
         "msr ttbr0_el1,%2; msr ttbr1_el1,%3;"
         "isb; tlbi vmalle1; dsb sy; isb"
         :: "r"(0xff00ull), "r"(tcr), "r"(low), "r"(tables) : "memory");
-    return (u64)tables;
 }

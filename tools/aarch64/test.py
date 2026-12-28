@@ -6,6 +6,7 @@ import struct
 import sys
 import unittest
 
+from frames import FAULTS, FRAME, check_fault, check_irq
 from hostcheck import parse
 from run import MODES, check_stopped, decode, outstanding, read_meta
 from run import verify_serial
@@ -91,6 +92,59 @@ class Evidence(unittest.TestCase):
             with self.assertRaises(ValueError):
                 check_stopped(bad, self.symbols)
 
+    def test_faults(self):
+        for mode in FAULTS:
+            folder = SAVED / mode
+            with self.subTest(mode=mode):
+                blob = (folder / "trap.bin").read_bytes()
+                rows = decode((folder / "events.bin").read_bytes(),
+                              self.symbols, mode)
+                frame = check_fault(blob, mode, self.symbols)
+                self.assertEqual(rows[3]["a"], frame["pc"])
+                regs = (folder / "regs.txt").read_text()
+                check_stopped(regs, self.symbols, fault=True)
+                with self.assertRaises(ValueError):
+                    check_fault(blob[:-1], mode, self.symbols)
+
+    def test_fault_not_just_a_pc(self):
+        blob = (SAVED / "stack/trap.bin").read_bytes()
+        for field, bit in [(31, 1), (34, 64), (35, 8), (36, 1)]:
+            bad = bytearray(blob)
+            bad[field * 8] ^= bit  # SP, write bit in ESR, FAR, vector
+            with self.assertRaises(ValueError):
+                check_fault(bad, "stack", self.symbols)
+
+    def test_interrupt_frames(self):
+        for mode in ("timer", "smp"):
+            folder = SAVED / mode
+            rows = decode((folder / "events.bin").read_bytes(),
+                          self.symbols, mode)
+            blob = (folder / "trap.bin").read_bytes()
+            for cpu in range(2 if mode == "smp" else 1):
+                event = rows[4 - cpu]
+                check_irq(blob, cpu, event, self.symbols)
+                path = folder / ("regs-1.txt" if cpu else "regs.txt")
+                regs = path.read_text()
+                check_stopped(regs, self.symbols, cpu)
+                with self.assertRaises(ValueError):
+                    check_stopped(regs, self.symbols, 1 - cpu)
+                for field, bit in ((31, 1), (32, 4), (33, 128), (37, 1)):
+                    bad = bytearray(blob)
+                    bad[cpu * FRAME.size + field * 8] ^= bit
+                    with self.assertRaises(ValueError):
+                        check_irq(bad, cpu, event, self.symbols)
+
+    def test_wrong_irq_with_valid_seal(self):
+        # Change CPU or INTID in the first trap and recompute the seal.
+        for mode in ("smp", "timer"):
+            original = (SAVED / mode / "events.bin").read_bytes()
+            for field, seal in ((34, 4), (24, 0)):
+                bad = bytearray(original)
+                bad[128 + field] ^= 1
+                bad[128 + seal] ^= 1
+                with self.assertRaisesRegex(ValueError, "CPU|interrupt ID"):
+                    decode(bad, self.symbols, mode)
+
     def test_torn(self):
         for offset in [0, 8, 16, 24, 32, 40, 42, 88]:
             bad = bytearray(self.events)
@@ -134,6 +188,9 @@ class PageTables(unittest.TestCase):
         self.assertIsNone(self.page(TOP))
         self.assertIsNone(self.page(TOP - 16 * PAGE - 1))
         self.assertEqual(self.page(TOP - 16 * PAGE)[0],
+                         physical(self.s, "__stack1_top"))
+        self.assertIsNone(self.page(TOP - 34 * PAGE))
+        self.assertEqual(self.page(TOP - 33 * PAGE)[0],
                          physical(self.s, "__stack_bottom"))
         # Last byte of a page, then first and last bytes of a block.
         for p in [0x401fffff, 0x40200000, 0x403fffff]:
@@ -151,6 +208,21 @@ class PageTables(unittest.TestCase):
         self.assertEqual(pa, uart)
         self.assertEqual((e >> 2) & 7, 0)  # MAIR index zero is Device
         self.assertIsNone(self.page(DIRECT + uart + PAGE))
+
+    def test_gic_devices(self):
+        for mode in ("timer", "smp"):
+            pages = (SAVED / mode / "tables.bin").read_bytes()
+            for p in (0x8000000, 0x80a0000, 0x80b0000, 0x80c0000, 0x80d0000):
+                hit = translate(pages, self.root, DIRECT + p)
+                if mode == "timer" and p >= 0x80c0000:
+                    self.assertIsNone(hit)
+                    continue
+                pa, e = hit
+                self.assertEqual(p, pa)
+                self.assertEqual((e >> 2) & 7, 0)
+                self.assertTrue(e & (1 << 53))
+                next_page = DIRECT + p + PAGE
+                self.assertIsNone(translate(pages, self.root, next_page))
 
     def test_bounded_reads(self):
         pc = self.s["kernel_main"]

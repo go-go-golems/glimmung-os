@@ -103,7 +103,7 @@ struct boot_info {
     u32 used_count, kept_device_count;
     struct kept_device kept_devices[8];
 
-    /* Local APIC numbers on x86, slot zero on the single-CPU Arm lab. The one
+    /* Local APIC numbers on x86, dense slots on the Arm lab. The one
      * that executes its first instruction is the first of them. */
     u32 processor_count, unused1;
     u32 processors[64];

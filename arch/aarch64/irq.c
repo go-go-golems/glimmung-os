@@ -73,6 +73,27 @@ int gic_start(u32 cpu) {
     return 1;
 }
 
+static u32 messages[2];
+
+u32 received(u32 slot) {
+    return __atomic_load_n(&messages[slot], __ATOMIC_ACQUIRE);
+}
+
+int signal_pending(void) {
+    u64 rd = redistributor();
+    return rd && (REG(rd + SGI_OFFSET, 0x200) & (1u << MAIL));
+}
+
+void signal_cpu(u32 slot) {
+    /* Aff3, Aff2, INTID, Aff1, TargetList. The two virt CPUs use RS=0. */
+    u64 id = board.mpidr[slot];
+    u64 route = ((id & 0xff00000000ull) << 16) | ((id & 0xff0000) << 16) |
+                ((u64)MAIL << 24) | ((id & 0xff00) << 8) |
+                (1ull << (id & 15));
+    __asm__ volatile("dsb ishst" ::: "memory");
+    WRITE(icc_sgi1r_el1, route);
+}
+
 static u32 delivered;
 static u64 fired[2];
 
@@ -85,6 +106,8 @@ void handle_irq(struct trap *frame) {
         u32 n = __atomic_load_n(&delivered, __ATOMIC_RELAXED);
         if (n < COUNT(fired)) fired[n] = ticks();
         __atomic_store_n(&delivered, n + 1, __ATOMIC_RELEASE);
+    } else if (id == MAIL) {
+        __atomic_fetch_add(&messages[frame->cpu], 1, __ATOMIC_RELEASE);
     } else {
         WRITE(icc_eoir1_el1, id);
         refuse("unexpected interrupt");

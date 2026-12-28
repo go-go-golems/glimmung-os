@@ -44,13 +44,13 @@ def read_meta():
     check(off == 0x80000 and flags == 2 and s["__load"] == off + RAM
           and s["_start"] == 0xffffffff80000000
           and size == s["__image_size"] == s["__stack_bottom"]
-          - s["_start"] + 16 * PAGE, "Image header does not match ELF")
+          - s["_start"] + 32 * PAGE, "Image header does not match ELF")
     for name in ("kernel_main", "kernel_start", "frames_agree"):
         physical(s, name)
     return meta
 
 
-COUNT = {"timer": 6, "hang": 3, "leak": 203, "tidy": 204,
+COUNT = {"timer": 6, "smp": 6, "hang": 3, "leak": 203, "tidy": 204,
          **{mode: 4 for mode in FAULTS}}
 REFUSALS = {
     "missing": "live frame marked free", "badtable": "outside table storage",
@@ -69,7 +69,9 @@ def expected_free(s):
 
 
 def verify_serial(text, mode, s):
-    check("nucleus: build " in text and "nucleus: boot 1, start 1" in text,
+    cpus = 2 if mode == "smp" else 1
+    check("nucleus: build " in text and
+          f"nucleus: boot 1, start 1, {cpus} processor" in text,
           "missing shared startup")
     if mode in REFUSALS:
         reason = "nucleus: arm walk: " + REFUSALS[mode]
@@ -83,6 +85,12 @@ def verify_serial(text, mode, s):
     free = expected_free(s)
     root = physical(s, "tables")
     pages = (END - RAM - BLOCK + s["__image_size"]) // PAGE + 4
+    if mode == "smp":
+        pages += 2  # the second RD and SGI frames
+        check("PSCI CPU_ON target=0x1 status=0" in text and
+              "SGI 1 pending while masked on CPU 1" in text and
+              "CPU 0 -> 1 -> 0, both handlers returned" in text,
+              "incomplete interprocessor exchange")
     check(f"root={root:#x} pages={pages} TTBR0=off guard=absent" in text
           and f"{free} of {HIGH} frames are free" in text
           and "I stop here." not in text, "bad walker or allocator result")
@@ -95,7 +103,8 @@ def verify_serial(text, mode, s):
     if mode == "timer":
         times = re.findall(r"IRQ (\d) deadline=(\d+) fired=(\d+) returned",
                            text)
-        check("pending while masked, count=0" in text and len(times) == 2,
+        check("PPI=27 Hz=" in text and "pending while masked, count=0" in text
+              and len(times) == 2 and "nucleus: end of run" in text,
               "timer did not complete both IRQs")
         last = 0
         for i, row in enumerate(times, 1):
@@ -111,6 +120,7 @@ def verify_serial(text, mode, s):
         "leak": f"trial leak: {free - 1} frames are free",
         "tidy": f"trial tidy: {free} frames are free",
         "hang": "trial hang: interrupts masked",
+        "smp": "nucleus: end of run",
         "normal": "nucleus: end of run",
     }
     check(required[mode] in text, "missing trial result")
@@ -124,7 +134,7 @@ def decode(raw, s, mode="hang"):
     kinds = [1, 2, 5]
     if mode in FAULTS:
         kinds.append(6)
-    elif mode == "timer":
+    elif mode in ("timer", "smp"):
         kinds += [6, 6, 7]
     elif mode != "hang":
         kinds += [3] * 100 + [4] * (count - 104) + [7]
@@ -134,19 +144,26 @@ def decode(raw, s, mode="hang"):
         offset = 8 + i * EVENT.size
         seal, ticks, a, b, kind, cpu, _ = EVENT.unpack_from(raw, offset)
         number = seal ^ ticks ^ a ^ b ^ (kind << 48) ^ (cpu << 32)
-        check(number == i + 1 and kind == expected and cpu == 0,
+        target = 1 if mode == "smp" and i == 3 else 0
+        check(number == i + 1 and kind == expected and cpu == target,
               f"bad seal, kind or CPU at record {i+1}")
         check(ticks >= previous, "clock went backwards")
         previous = ticks
         out.append(dict(number=number, ticks=ticks, a=a, b=b,
                         kind=NAMES[kind], cpu=cpu))
-    values = [(1, 0), (expected_free(s), HIGH), (s["trial_" + mode], 0)]
+    cpus = 2 if mode == "smp" else 1
+    values = [(cpus, 0), (expected_free(s), HIGH), (s["trial_" + mode], 0)]
     check([(r["a"], r["b"]) for r in out[:3]] == values, "bad event payload")
     if mode in FAULTS:
         check((out[3]["a"], out[3]["b"]) ==
               (s["fault_" + mode], FAULTS[mode]), "bad fault event")
-    if mode == "timer":
-        check(all(r["b"] == 0x10000 + 27 for r in out[3:5]), "bad timer ID")
+    if mode in ("timer", "smp"):
+        irq = 1 if mode == "smp" else 27
+        for r in out[3:5]:
+            check(r["b"] == 0x10000 + irq, "bad interrupt ID")
+            check(s["_start"] <= r["a"] < s["__ro"] and r["a"] % 4 == 0,
+                  "bad interrupted PC")
+        check(out[-1]["a"] == out[-1]["b"] == 0, "bad end event")
     return out
 
 
@@ -205,7 +222,7 @@ def request(stream, op, **args):
     return reply["return"]
 
 
-def check_stopped(regs, symbols):
+def check_stopped(regs, symbols, cpu=0, fault=False):
     # HMP is text, not a stable QMP schema. Fail visibly on format changes.
     pattern = r"\b(PC|PSTATE)\s*=\s*(?:0x)?([a-fA-F0-9]+)"
     fields = dict(re.findall(pattern, regs))
@@ -216,6 +233,15 @@ def check_stopped(regs, symbols):
     check(pc in symbols["wait_sites"], f"stopped outside wait_here: {pc}")
     check(state & 0x3cf == 0x3c5,
           f"expected EL1h and DAIF masked, got {state:#x}")
+    reg = re.search(r"\bSP\s*=\s*(?:0x)?([a-fA-F0-9]+)", regs)
+    check(reg and re.search(rf"\bCPU#{cpu}\b", regs),
+          "missing SP or wrong CPU in QEMU register dump")
+    sp_now = int(reg[1], 16)
+    lo = symbols["exception_stacks"] + cpu * 16384
+    hi = TOP - cpu * 17 * PAGE
+    begin, end = (lo, lo + 16384) if fault else (hi - 16 * PAGE, hi)
+    check(begin <= sp_now <= end and sp_now % 16 == 0,
+          "stopped on the wrong stack")
     return f"PC={pc} wait_here at {symbols['wait_sites'][pc]} PSTATE={state:#x}"
 
 
@@ -230,10 +256,12 @@ def inspect(work, s, serial, timeout, proc, mode):
     check(not state["running"] and state["status"] == "paused",
           f"could not pause VM: {state}")
     print("QMP stopped guest; reading log and events by physical address")
-    args = {"command-line": "info registers"}
-    regs = request(stream, "human-monitor-command", **args)
-    (work / "regs.txt").write_text(regs)
-    print(check_stopped(regs, s))
+    cpus = 2 if mode == "smp" else 1
+    for cpu in range(cpus):
+        args = {"command-line": "info registers", "cpu-index": cpu}
+        regs = request(stream, "human-monitor-command", **args)
+        (work / ("regs-1.txt" if cpu else "regs.txt")).write_text(regs)
+        print(f"CPU {cpu}", check_stopped(regs, s, cpu, mode in FAULTS))
     root = physical(s, "tables")
     length = physical(s, "__stack_bottom") - root
     check(length == 11 * PAGE, "unexpected table pool")
@@ -241,7 +269,9 @@ def inspect(work, s, serial, timeout, proc, mode):
     pages = (work / "tables.bin").read_bytes()
     check(len(pages) == length, "short page table dump")
     check_span(pages, s, "kernel_main", 4)
-    check(translate(pages, root, TOP - 17 * PAGE) is None, "mapped guard")
+    for offset in (17, 34):
+        check(translate(pages, root, TOP - offset * PAGE) is None,
+              "mapped guard")
     size = 8 + COUNT[mode] * EVENT.size
     for name, sym, size in [("events.bin", "the_events", size),
                             ("log.bin", "the_log", 8 + len(serial))]:
@@ -252,12 +282,15 @@ def inspect(work, s, serial, timeout, proc, mode):
           "guest memory log differs from UART")
     records = decode((work / "events.bin").read_bytes(), s, mode)
     (work / "events.json").write_text(json.dumps(records, indent=2) + "\n")
-    if mode in FAULTS or mode == "timer":
-        pa = check_span(pages, s, "last_trap", FRAME.size)
-        request(stream, "pmemsave", val=pa, size=FRAME.size,
+    if mode in FAULTS or mode in ("timer", "smp"):
+        length = cpus * FRAME.size
+        pa = check_span(pages, s, "last_trap", length)
+        request(stream, "pmemsave", val=pa, size=length,
                 filename="trap.bin")
         blob = (work / "trap.bin").read_bytes()
-        if mode == "timer":
+        if mode == "smp":
+            snap = [check_irq(blob, i, records[4 - i], s) for i in (0, 1)]
+        elif mode == "timer":
             snap = check_irq(blob, 0, records[4], s)
             fired = re.findall(rb"fired=(\d+)", serial)
             check(all(int(t) <= row["ticks"] for t, row in
@@ -265,7 +298,8 @@ def inspect(work, s, serial, timeout, proc, mode):
         else:
             snap = check_fault(blob, mode, s)
         (work / "trap.json").write_text(json.dumps(snap, indent=2) + "\n")
-        print(f"Interrupted PC={snap['pc']:#x} SP={snap['sp']:#x}")
+        for f in (snap if mode == "smp" else [snap]):
+            print("Interrupted CPU {cpu} PC={pc:#x} SP={sp:#x}".format(**f))
     elif mode == "hang":
         for r in records:
             print("  {number} {kind:6s} cpu={cpu} "
@@ -284,16 +318,19 @@ def trial(mode, accel, meta, timeout, dest):
         uart = work / "serial.log"
         err = work / "qemu.log"
         observe = mode in COUNT
+        cpus = 2 if mode == "smp" else 1
         args = [QEMU, "-machine", "virt,gic-version=3", "-accel", accel,
                 "-cpu", "host" if accel == "kvm" else "cortex-a72",
-                "-m", "256M", "-smp", "1", "-display", "none", "-nodefaults",
+                "-m", "256M", "-smp", str(cpus), "-display", "none",
+                "-nodefaults",
                 "-nic", "none", "-monitor", "none",
                 "-serial", "file:serial.log",
                 "-no-reboot", "-kernel", str(IMAGES / "Image"),
                 "-append", "trial=" + mode]
         if observe:
             args += ["-qmp", "stdio"]
-        print(f"\n[{mode}] QEMU virt / {accel} / 1 vCPU / 256 MiB", flush=True)
+        print(f"\n[{mode}] QEMU virt / {accel} / {cpus} vCPU / 256 MiB",
+              flush=True)
         until = time.monotonic() + timeout
         with err.open("wb") as fp:
             proc = sp.Popen(args, cwd=work, stdin=sp.PIPE,

@@ -31,6 +31,8 @@ SECTIONS {
   .stack (NOLOAD) : {
     __stack_bottom = .;
     . += 65536;
+    __stack1_top = .;
+    . += 65536;
     __stack_top = .;
   }
   __image_size = . - _start;

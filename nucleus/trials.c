@@ -121,7 +121,7 @@ static const struct {
     { "memory", trial_memory },     { "hang", trial_hang },
     { "breakpoint", trial_breakpoint },
 #if defined(__aarch64__)
-    { "timer", trial_timer },
+    { "timer", trial_timer },       { "smp", trial_smp },
     { "double", trial_double },     { "null", trial_null },
     { "constant", trial_constant }, { "stack", trial_stack },
     { "data", trial_data },         { "undefined", trial_undefined },

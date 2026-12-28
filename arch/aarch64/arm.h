@@ -7,11 +7,6 @@ static inline u64 ticks(void) {
     return t;
 }
 
-static inline u64 ticks_and_processor(u32 *id) {
-    *id = 0;   /* one CPU, dense index, not an MPIDR */
-    return ticks();
-}
-
 void serial_write(const char *s, size_t n);
 _Noreturn void wait_here(void);
 _Noreturn void stop_here(void);
@@ -30,10 +25,13 @@ struct board {
 };
 
 int read_virt(const u8 *dt, struct board *board);
-extern u8 _start[], __ro[], __rw[], __stack_bottom[], __stack_top[];
+extern u8 _start[], __ro[], __rw[];
+extern u8 __stack_bottom[], __stack1_top[], __stack_top[];
 extern u64 tables[TABLES][512];
 extern struct board board;
 u64 make_tables(void);
+void use_tables(void);
+void trial_smp(void);
 
 /* The lab accepts one contiguous region of GICv3 redistributors. */
 enum { RD_SIZE = 0x20000, SGI_OFFSET = 0x10000 };
@@ -41,4 +39,13 @@ static inline u64 affinity(void) {
     u64 id;
     __asm__ volatile("mrs %0,mpidr_el1" : "=r"(id));
     return id & 0xff00ffffffull;
+}
+
+static inline u32 slot_number(void) {
+    return affinity() == board.mpidr[0] ? 0 : 1;
+}
+
+static inline u64 ticks_and_processor(u32 *id) {
+    *id = slot_number();
+    return ticks();
 }

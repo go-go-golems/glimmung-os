@@ -19,8 +19,6 @@ static int wrong(struct walk *w, const char *reason, u64 address) {
     return 0;
 }
 
-/* This is the policy, derived from the VA and linker boundaries. It
- * deliberately does not ask the mapper to generate a second copy. */
 static int device_page(u64 va) {
     u64 p = va - DIRECT;
     if (p == board.uart || p == board.gicd) return 1;
@@ -29,18 +27,24 @@ static int device_page(u64 va) {
            (offset % RD_SIZE == 0 || offset % RD_SIZE == SGI_OFFSET);
 }
 
+/* This is the policy, derived from the VA and linker boundaries. It
+ * deliberately does not ask the mapper to generate a second copy. */
 static int leaf(struct walk *w, u64 va, u64 entry, u64 size) {
     u64 pa = entry & 0x0000fffffffff000ull;
     u64 target;
     int device = 0, write = 1, execute = 0, owned = 0;
     u64 stack = STACK_TOP - STACK_PAGES * PAGE;
+    u64 other = stack - (STACK_PAGES + 1) * PAGE;
     if (va >= IMAGE_BASE && va < (u64)__stack_bottom) {
         target = va - IMAGE_BASE + LOAD;
         write = va >= (u64)__rw;
         execute = va < (u64)__ro;
         owned = 1;
     } else if (va >= stack && va < STACK_TOP) {
-        target = physical(__stack_bottom) + (va - stack);
+        target = physical(__stack1_top) + (va - stack);
+        owned = 1;
+    } else if (va >= other && va < stack - PAGE) {
+        target = physical(__stack_bottom) + (va - other);
         owned = 1;
     } else if (va >= DIRECT + RAM && va < DIRECT + RAM_END) {
         target = va - DIRECT;
