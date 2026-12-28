@@ -31,17 +31,16 @@ _Noreturn void kernel_main(u64 record) {
 
     const char *settings = (const char *)(DIRECT + boot->settings);
     char trial[32], repeat[8];
-    if (setting(settings, "trial", trial, sizeof trial)) {
-        /* A trial that crashes would crash again after every restart. That is
-         * only wanted for testing what the loader does then. */
-        if (boot->crashes_in_a_row &&
-            !setting(settings, "repeat", repeat, sizeof repeat))
-            log("nucleus: the run before this one crashed, so there is no "
-                "trial\n");
-        else
-            trial_start(trial, boot);
-    }
-    const char *wrong = process_first(boot);
+    const char *wrong = 0;
+    if (!setting(settings, "trial", trial, sizeof trial))
+        wrong = process_first(boot);
+    else if (boot->crashes_in_a_row &&
+             !setting(settings, "repeat", repeat, sizeof repeat))
+        /* It would crash again after every restart. That is only wanted for
+         * testing what the loader does then. */
+        log("nucleus: the run before this one crashed, so there is no trial\n");
+    else
+        trial_start(trial, boot); /* the nucleus alone, without programs */
     if (wrong) log("nucleus: the first program does not run: %s\n", wrong);
     processes_run();
 }

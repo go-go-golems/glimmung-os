@@ -82,6 +82,8 @@ it, and what we would do again.
    (labs 6 and 9)
 5. [What did the kernel do differently this time?](reports/05-what-did-the-kernel-do-differently-this-time.md)
    (the history in SQLite; there is no lab for it yet)
+6. [Replacing a program while others wait for its answer](reports/06-replacing-a-program-while-others-wait-for-its-answer.md)
+   (milestone 3: programs and messages)
 
 **A local web page** shows labs, reports, diaries and source side by side. Every
 name in the source and in the texts is a link:
@@ -117,6 +119,8 @@ flowchart LR
 | `arch/x86_64/` | what only this processor has: page tables, traps, the start of another processor |
 | [`lib/`](lib/README.md) | what both kernels use |
 | [`nucleus/`](nucleus/README.md) | the kernel |
+| `abi/` | what a program can ask of the nucleus |
+| `programs/` | the programs. `init` is the first one and starts the others. `demo=NAME` in the settings chooses what it shows |
 | [`monitor/`](monitor/README.md) | the second kernel: USB, network, HTTP, its page, and the history of all runs in SQLite |
 | [`vendor/`](vendor/sqlite/README.md) | code of others: SQLite |
 | [`tools/`](tools/README.md) | build it, start it, look into it |
@@ -128,13 +132,13 @@ flowchart LR
 ## Where it stands
 
 28 December 2026. Everything runs in the simulator. **Nothing has run on the
-laptop yet**, and there are no programs and no screen.
+laptop yet**, and there is no screen.
 
 | Milestone | It adds | |
 |---|---|---|
 | M1 Bootstrap | our own start, and the record of a crash | runs in the simulator |
 | M2 Monitor | watch, stop and replace the kernel from another computer | runs in the simulator |
-| M3 Nucleus | separate programs, and services that can be replaced | |
+| M3 Nucleus | separate programs, and services that can be replaced | runs in the simulator |
 | M4 Programmable OS | network and JavaScript services, changed while they run | |
 | M5 Hardware and persistence | drivers outside of the kernel, storage, power | |
 | M6 Graphical runtime | a desktop on the Blink browser engine | |

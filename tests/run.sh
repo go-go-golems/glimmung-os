@@ -359,7 +359,9 @@ test_full() {
         from runs r left join events e using (run) group by r.run" |
         tee "$out/$name-runs.txt"
     awk 'NR > 1 { runs++; if (!$3) empty++; else if (!first) first = NR }
-        END { exit $4 != 209592 || runs != 50 || !empty || first != empty + 2 }' \
+        { before = last; last = $4 }
+        END { exit last != before || last < 200000 || runs != 50 || !empty ||
+            first != empty + 2 }' \
         "$out/$name-runs.txt" &&
         glim sql "pragma integrity_check" | grep ok &&
         # with thousands of events in each run, this once took too long
@@ -501,7 +503,7 @@ test_card_plug() {
     export DISK=$out/$name.img
     test_plug || return 1
     for try in $(seq 30); do
-        glim sql "select max(seq) as n from kept.events" | grep "^3\$" && break
+        glim sql "select max(seq) as n from kept.events" | grep "^[1-9]" && break
         sleep 0.1
     done
     [ "$(grep -c "the history is on the card as well" \

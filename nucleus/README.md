@@ -5,8 +5,9 @@ even if a program stops at its very next instruction: who owns which memory, who
 may send a message to whom, which thread runs. Drivers, the network, the screen
 and every service will run outside of it.
 
-Today it is at the beginning. It starts, finds out which memory is free, checks
-that, and can report its own crashes. There are no programs yet.
+It runs programs that cannot damage each other, takes the processor back from those
+that do not stop, and carries messages between them. It starts one program, `init`,
+and that one starts all others.
 
 ```sh
 tools/build.sh
@@ -40,6 +41,11 @@ tools/qemu.sh trial=memory      # and let it try out all free memory
 |---|---|
 | `main.c` | the steps above |
 | `memory/frames.c` | which pages of physical memory are free; take one, give one back |
+| `memory/space.c` | the memory that one program sees, and copying to and from it |
+| `execution/process.c` | programs begin, take turns and end |
+| `execution/calls.c` | what a program can ask ([`abi/calls.h`](../abi/calls.h)) |
+| `execution/handles.c` | the numbers with which a program names things |
+| `ipc/endpoint.c` | requests, and who may answer them |
 | `trials.c` | tests that need the real machine |
 
 Most of the trials break something on purpose:
@@ -66,8 +72,11 @@ Most of the trials break something on purpose:
   monitor. Adding a program to the system must leave `nucleus.elf` unchanged.
 - **There is one nucleus.** Development and the finished system start the same
   file.
-- **A file appears with its first caller.** `execution/`, `ipc/` and `device/`
-  are planned for milestone 3 and do not exist yet.
+- **Nothing in it waits.** What a program waits for is written in its record. There
+  is one stack for the processor and none for a program.
+- **A request that was taken is never given to somebody else.** If its receiver ends,
+  the client learns that nobody knows what has happened.
+- **A file appears with its first caller.**
 
 ## Change it while it runs
 

@@ -225,12 +225,15 @@ static const struct { const char *name; void (*show)(void); } shows[] = {
 };
 
 i64 program(u64 argument) {
-    char demo[24] = "replace";
+    char demo[24] = "none";
     bundle_bytes = argument;
     public = endpoint_create();
     setting((const char *)PROGRAM_SETTINGS, "demo", demo, sizeof demo);
     for (u32 i = 0; i < COUNT(shows); i++)
         if (same_text(shows[i].name, demo)) shows[i].show();
-    say("%s: %s", demo, failures ? "FAILED" : "good");
+    if (same_text(demo, "none"))
+        say("hello. Say demo=replace in the settings, and I show something");
+    else
+        say("%s: %s", demo, failures ? "FAILED" : "good");
     return failures;
 }

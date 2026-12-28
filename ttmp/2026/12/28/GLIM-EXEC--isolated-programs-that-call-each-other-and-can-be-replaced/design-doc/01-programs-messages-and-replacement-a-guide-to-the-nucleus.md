@@ -576,3 +576,20 @@ have. All of it has to be repeated there.
 | How did devloop share the processor? | `kernel/proc.c:845-875` in the earlier project |
 | How did devloop pass messages? | `kernel/message.c` there. It identifies a receiver by a pointer, and names services inside of the kernel. We do neither |
 | What is a milestone supposed to show? | the roadmap, section 14 |
+
+## 16. What turned out differently
+
+- **The alarm is not set at each exit.** Setting it leaves the simulated machine, and
+  one question took 17.6 us. An alarm that comes too early does no harm, so an earlier
+  one stays. Now it is 6.9 us. A question consists of seven or more entries into the
+  nucleus, so `int $0x80` stays for now.
+- **A counter knows no handle.** `wait` says which endpoint has something. `init` talks
+  to a counter at an endpoint of its own, also for the handing over, while the clients'
+  endpoint has no receiver.
+- **`fates` found a refusal that became a large number.** `UNKNOWN` is an `int`, and the
+  other branch of the same expression was a `u32`. C made both unsigned.
+- **The nucleus file was not the same in another folder.** The code was, but its build
+  number comes from a sum over debug information, which had the folder's name in it.
+  The path is taken out now.
+- **The settings are shown to `init`**, one page below the bundle, read-only.
+

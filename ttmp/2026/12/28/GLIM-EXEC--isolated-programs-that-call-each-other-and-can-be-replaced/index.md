@@ -17,36 +17,9 @@ WhenToUse: ""
 
 # Isolated programs that call each other and can be replaced
 
-## Overview
+Milestone M3 of the [roadmap](../../27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md).
+It runs in QEMU. The laptop is open.
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
-
-## Key Links
-
-- **Related Files**: See frontmatter RelatedFiles field
-- **External Sources**: See frontmatter ExternalSources field
-
-## Status
-
-Current status: **active**
-
-## Topics
-
-- kernel
-
-## Tasks
-
-See [tasks.md](./tasks.md) for the current task list.
-
-## Changelog
-
-See [changelog.md](./changelog.md) for recent changes and decisions.
-
-## Structure
-
-- design/ - Architecture and design documents
-- reference/ - Prompt packs, API contracts, context summaries
-- playbooks/ - Command sequences and test procedures
-- scripts/ - Temporary code and tooling
-- various/ - Working notes and research
-- archive/ - Deprecated or reference-only artifacts
+- [Guide](design-doc/01-programs-messages-and-replacement-a-guide-to-the-nucleus.md), with the rules in section 10
+- [Diary](reference/01-diary.md) · [Tasks](tasks.md) · [Changelog](changelog.md)
+- Report 06 in `reports/`
