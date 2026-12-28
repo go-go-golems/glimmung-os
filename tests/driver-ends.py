@@ -7,6 +7,14 @@ address, log = sys.argv[1:]
 key = open("out/web-key").read().strip()
 source = open("services/counter/service.js").read()
 good = broken = wrong = 0
+for _ in range(200):  # until the machine answers for the first time
+    try:
+        c = http.client.HTTPConnection(address, timeout=1)
+        c.request("GET", "/services/counter", None, {"Glimmung-Key": key})
+        c.getresponse().read()
+        break
+    except (OSError, http.client.HTTPException):
+        time.sleep(0.05)
 end = time.time() + 25
 while time.time() < end:
     try:
@@ -27,4 +35,4 @@ others = [l for l in text.splitlines()
           or ("has ended" in l and "USB" not in l)]
 print(f"{ends} ends of the driver, {good} right answers, {broken} broken "
       f"connections, {wrong} wrong answers", *others, sep="\n")
-sys.exit(not (ends >= 8 and good >= 100 and not wrong and not others))
+sys.exit(not (ends >= 8 and good >= 100 and broken <= 15 and not wrong and not others))

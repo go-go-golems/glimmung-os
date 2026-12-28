@@ -195,3 +195,52 @@ A third part of the card, blocks at a desk in shared memory, the program `store`
 
 ### Technical details
 - 300 calls each, on uu: a call that changes a setting 2.7 to 3.5 ms with the program usb, 1.1 to 1.3 ms with the monitor. A call that changes none, or writes the same value, 0.06 to 0.13 ms.
+
+## Step 5: Interrupts of devices
+
+A device can no longer cause any interrupt but its own, and the USB driver has one. It wakes 4 times a second instead of 1,000 times.
+
+### Prompt Context
+**User prompt (verbatim):** "ok, continue then, and write a vault report which explains interrupt remapping in detail, with a deepseek review". And during the work: "you can also add support for MSI-X if you want, that'd be our first multi-hardware driver, right?"
+**Assistant interpretation:** Close the gap, give the driver its interrupt, and explain it in a report of its own.
+**Inferred user intent:** To understand it, and a driver that is safe and saves the battery.
+**Commit (code):** see the changelog
+
+### What I did
+- The table and its lines in `iommu.c`, `device_interrupt` in `device.c`, a second signal for the driver, the sleeping loop in `services/usb/main.c`.
+- Tests `no_interrupt`, `older_interrupts`, `quiet`, `machine_check`.
+
+### Why
+- **The attack first.** `usb=interrupt` ended the machine twice in two tries, before anything was changed.
+
+### What worked
+- MSI worked at the first start: 145 service checks.
+
+### What didn't work
+- The attack was reported as "double fault" with a stack at 0. `traps.S` treated only the NMI as a trap with its own stack when a program ran. A real machine check would have been reported wrongly, too.
+- "the USB driver has ended (2 with 3)": the simulator's controller has only MSI-X, and I had built MSI. And `quiet` said "ok" although the driver never ran: `awk` had no line to refuse.
+- The table of MSI-X is above 512 GiB in the simulator, where the nucleus could not show itself anything. It has a fixed place now.
+- With the table on, the attack still ended the machine. QEMU passes the old form without a check. I read its source in four versions, up to 10.1.
+- `devices_look()` ran without devices, during trials: "page fault … reading 318". Four tests found it.
+
+### What I learned
+- Only a write of exactly 4 bytes is an interrupt. My first idea, the ring of events, writes 16. It would have worked in the simulator only.
+- `driver_ends` gave half as many answers. My first explanation, a lost first interrupt, was wrong: the change did nothing. The driver looked at its clock when a frame had woken it, so it ended with that frame each time. With an end by the clock: 3,194, 2,782 and 2,977 right answers, before the change of the driver 2,363 to 3,370.
+- 172 broken connections in one run came, I think, from the test, which asked before the simulator was there. It waits now, and more than 15 are a failure.
+
+### What was tricky to build
+- The second half of a line says whose it is, the first half makes it valid. So the first is written last.
+
+### What warrants a second pair of eyes
+- `iommu_start()`, `device_interrupt()`, and the three traps in `traps.S`.
+
+### What should be done in the future
+- Count a device's interrupts. It can still cause its own as often as it wants.
+- The laptop: `usb=interrupt` with reason 25.
+
+### Code review instructions
+- `interrupt_allow` in `nucleus/device/iommu.c`; `tools/far.sh tests/run.sh no_interrupt older_interrupts quiet machine_check`.
+
+### Technical details
+- An answer over HTTP: median 4.08 ms before, 4.09 ms now. Woken 20 times in 5,007 ms.
+- The laptop's proof is devloop's, `notes/hw-runs/2026-12-25-run34-gen31-log.txt`, lines 511 to 536.

@@ -4,8 +4,9 @@
  * The counters are read and written as a whole, and after the frame that they
  * are about.
  *
- * After it has written, the driver interrupts the program. In the other
- * direction it looks by itself. */
+ * After it has written, the driver interrupts the program. If the driver is a
+ * program as well, there is also a signal for it. The monitor looks by itself.
+ */
 #pragma once
 #include "calls.h"
 

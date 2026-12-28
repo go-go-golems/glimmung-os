@@ -27,6 +27,7 @@ services that survive a loss of power. The laptop and all of its other hardware 
   last section about what turned out differently
 - [The diary](reference/01-diary.md)
 - Report 08: `reports/08-a-driver-that-may-die-and-settings-that-may-not.md`
+- Report 09: `reports/09-an-interrupt-is-a-write-to-memory.md`
 
 ## Key Links
 

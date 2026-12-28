@@ -282,7 +282,7 @@ _Noreturn void processes_run(void) {
     struct processor_local *l = &locals[me];
     for (;;) {
         u64 now = ticks(), next = look_at_waiting(now);
-        if (!me) devices_look();
+        devices_look();
         struct process *p = choose();
         if (p) {
             if (p != l->current) {

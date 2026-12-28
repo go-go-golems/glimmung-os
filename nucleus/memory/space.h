@@ -10,9 +10,10 @@ struct space {
 };
 #define SPACE_END 0x0000800000000000ull /* programs live below */
 
-/* Shows registers of a device to the nucleus, at DIRECT + physical. 0: no room.
- * */
-int space_show_kernel(u64 physical, u64 bytes);
+/* Shows registers of a device to the nucleus, at DIRECT + place. For most of
+ * them place is their physical address. Below 512 GiB: above, a part could be
+ * missing in spaces that exist already. 0: no room. */
+int space_show_kernel(u64 place, u64 physical, u64 bytes);
 /* kernel: tables whose upper half every space gets */
 void spaces_start(u64 kernel);
 int space_start(struct space *s, u32 most);

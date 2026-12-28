@@ -75,9 +75,9 @@ int space_keep(struct space *s, u64 address, u64 bytes) {
     return 1;
 }
 
-int space_show_kernel(u64 physical, u64 bytes) {
+int space_show_kernel(u64 place, u64 physical, u64 bytes) {
     for (u64 at = 0; at < bytes; at += PAGE) {
-        u64 address = DIRECT + physical + at, *table = kernel_tables;
+        u64 address = DIRECT + place + at, *table = kernel_tables;
         for (int shift = FIRST_SHIFT; shift > LAST_SHIFT; shift -= SHIFT_STEP) {
             u64 *entry = &table[address >> shift & (TABLE_ENTRIES - 1)];
             if (!*entry) {

@@ -3,10 +3,12 @@
 #include "../../arch/x86_64/cpu.h"
 #include "../../arch/x86_64/paging.h"
 #include "../../lib/kernel/log.h"
+#include "interrupt.h"
 #include "iommu.h"
 
 /* where a field is in the configuration registers (PCI, section 6.1) */
-enum { MAKER = 0x00, COMMAND = 0x04, KIND = 0x08, HEADER = 0x0e, BASE = 0x10 };
+enum { MAKER = 0x00, COMMAND = 0x04, KIND = 0x08, HEADER = 0x0e, BASE = 0x10,
+       ABILITIES = 0x34 };
 enum { ANSWERS = 1 << 1, USES_MEMORY = 1 << 2, NO_OLD_INTERRUPTS = 1 << 10 };
 
 static struct device {
@@ -15,6 +17,9 @@ static struct device {
     struct process *driver; /* 0: nobody has got memory for it */
     struct domain domain;
     u16 number;
+    /* how it causes interrupts (see find_messages), or 0: it does not */
+    volatile u32 *messages;
+    int in_table;
     int lost; /* nobody knows what it still does */
 } devices[DEVICES];
 static const struct boot_info *boot;
@@ -60,7 +65,7 @@ static void all_quiet(void) {
 }
 
 static const char *limit_devices(void) {
-    if (!space_show_kernel(boot->iommu, PAGE))
+    if (!space_show_kernel(boot->iommu, boot->iommu, PAGE))
         return "the registers of the IOMMU cannot be shown";
     all_quiet();
     const char *wrong = iommu_start((void *)(DIRECT + boot->iommu));
@@ -76,7 +81,7 @@ void devices_start(const struct boot_info *b) {
     const char *wrong = "there is no IOMMU";
     boot = b;
     if (b->iommu && b->pci)
-        wrong = space_show_kernel(b->pci, 256 * PAGE)
+        wrong = space_show_kernel(b->pci, b->pci, 256 * PAGE)
                     ? limit_devices()
                     : "the PCI registers cannot be shown";
     if (wrong) log("nucleus: no program gets a device: %s\n", wrong);
@@ -143,6 +148,79 @@ i64 device_memory(struct process *p, struct object *o, u64 at, u64 bytes) {
     return 0;
 }
 
+/* A device has a list of abilities, each with its number and the place of the
+ * next one (PCI, section 6.7). Two of them are ways to cause an interrupt,
+ * which is to write some bytes to an address. With the older one, MSI, both are
+ * written into the configuration registers. With MSI-X they are in a table
+ * among the registers that the driver sees. It could change them there. That
+ * does not matter: whatever the device writes, the unit only lets it use its
+ * own line. */
+enum { MSI = 5, MSI_X = 17 };
+static volatile u32 *find_ability(volatile u8 *c, u32 which) {
+    enum { MOST = 48 };
+    u32 at = read(c, ABILITIES) & 0xfc;
+    for (u32 i = 0; at && i < MOST; i++) {
+        u32 head = read(c, at);
+        if ((head & 255) == which) return (volatile u32 *)(c + at);
+        at = head >> 8 & 0xfc;
+    }
+    return 0;
+}
+static void messages(struct device *d, int on) {
+    /* in the upper half of the first word (sections 6.8.1.3 and 6.8.2.3) */
+    enum { MSI_ON = 1 << 16, HOW_MANY = 7 << 20 };
+    const u32 on_bit = d->in_table ? 1u << 31 : MSI_ON;
+    u32 v = d->messages[0] & ~(on_bit | (d->in_table ? 1u << 30 : HOW_MANY));
+    d->messages[0] = v | (on ? on_bit : 0);
+    (void)d->messages[0]; /* and it has arrived there */
+}
+
+/* the first entry of the table of MSI-X, or 0 */
+static volatile u32 *first_message(struct device *d) {
+    u32 where = d->messages[1];
+    volatile u32 *base =
+        (volatile u32 *)(d->configuration + BASE) + (where & 7);
+    u64 high = (base[0] & 6) == 4 ? base[1] : 0;
+    u64 at = (high << 32 | (base[0] & ~15u)) + (where & ~7u);
+    /* It can be at any address, so it gets a place where the devices of bus 1
+     * would be, which we do not look at. */
+    u64 place = boot->pci + (256 + (u64)(d - devices)) * PAGE;
+    return space_show_kernel(place, at & ~(u64)(PAGE - 1), PAGE)
+               ? (volatile u32 *)(DIRECT + place + at % PAGE)
+               : 0;
+}
+
+/* Line and trap have the number of the device. Trap 0 of the devices is that of
+ * the monitor. */
+i64 device_interrupt(struct process *p, struct object *o) {
+    enum { WIDE = 1 << 23 }; /* MSI: the address has 64 bits */
+    struct device *d = (struct device *)o;
+    u32 n = (u32)(d - devices), trap = n + 1;
+    if (d->driver != p) return NOT_ALLOWED;
+    volatile u32 *m = find_ability(d->configuration, MSI);
+    d->in_table = !m;
+    if (!m) m = find_ability(d->configuration, MSI_X);
+    d->messages = m;
+    if (!m || trap >= DEVICES ||
+        !interrupt_allow(n, d->number, TRAP_DEVICE + trap,
+                         boot->processors[0]))
+        return NO_ROOM;
+    messages(d, 0);
+    if (d->in_table) {
+        volatile u32 *entry = first_message(d);
+        if (!entry) return NO_ROOM;
+        entry[0] = interrupt_address(n);
+        entry[1] = entry[2] = 0;
+        entry[3] &= ~1u; /* the others stay masked, as after a reset */
+    } else {
+        m[1] = interrupt_address(n);
+        if (m[0] & WIDE) m[2] = 0;
+        *(volatile u16 *)&m[m[0] & WIDE ? 3 : 2] = 0;
+    }
+    messages(d, 1);
+    return interrupt_open(p, trap);
+}
+
 /* The order is what matters: it begins nothing new, then what it has begun
  * comes to its end, and then its pages belong to somebody else. */
 int devices_release(struct process *p) {
@@ -151,8 +229,11 @@ int devices_release(struct process *p) {
         struct device *d = &devices[i];
         if (d->driver != p) continue;
         command(d, NO_OLD_INTERRUPTS);
+        if (d->messages) messages(d, 0);
         d->driver = 0;
-        if (domain_end(&d->domain)) continue;
+        int quiet = !d->messages || interrupt_forbid(i);
+        d->messages = 0;
+        if (domain_end(&d->domain) && quiet) continue;
         d->lost = 1;
         certain = 0;
         log("nucleus: a device does not let go of its memory. %u pages stay "
@@ -162,14 +243,20 @@ int devices_release(struct process *p) {
 }
 void device_unused(struct object *o) { o->kind = NOTHING; }
 
+/* Reading the unit takes a while, so not each time. */
 void devices_look(void) {
-    static u64 said;
-    u16 device;
-    u64 address;
-    if (!iommu_refused(&device, &address)) return;
-    u64 now = ticks();
-    if (said && now - said < 1000 * boot->ticks_per_ms) return;
-    said = now;
-    log("nucleus: device %02x.%u was refused the address %llx\n", device >> 3,
-        device & 7, address);
+    static u64 next, silent_until;
+    if (!iommu_works()) return;
+    u64 now = ticks(), millisecond = boot->ticks_per_ms;
+    struct refused r;
+    if (now < next) return;
+    next = now + 10 * millisecond;
+    if (!iommu_refused(&r) || now < silent_until) return;
+    silent_until = now + 1000 * millisecond;
+    if (r.interrupt)
+        log("nucleus: device %02x:%02x.%u was refused an interrupt, reason %x\n",
+            r.device >> 8, r.device >> 3 & 31, r.device & 7, r.reason);
+    else
+        log("nucleus: device %02x:%02x.%u was refused the address %llx\n",
+            r.device >> 8, r.device >> 3 & 31, r.device & 7, r.address);
 }

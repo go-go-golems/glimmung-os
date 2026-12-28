@@ -8,14 +8,15 @@
 enum { /* chapter 11 */
     CAN = 0x08, MORE = 0x10, COMMAND = 0x18, STATUS = 0x1c, ROOT = 0x20,
     FAULTS = 0x34, FAULT_INTERRUPT = 0x38, PROTECTED = 0x64,
-    QUEUE_TAIL = 0x88, QUEUE = 0x90
+    QUEUE_TAIL = 0x88, QUEUE = 0x90, LINE_TABLE = 0xb8
 };
 #define TRANSLATE (1u << 31)
-enum { SET_ROOT = 1 << 30, USE_QUEUE = 1 << 26 };
+enum { SET_ROOT = 1 << 30, USE_QUEUE = 1 << 26, USE_LINES = 1 << 25,
+       SET_LINES = 1 << 24 };
 enum { ORDERS = 256, READ = 1, WRITE = 2 };
 
 static volatile u8 *unit;
-static u64 *queue, *root;
+static u64 *queue, *root, *lines;
 static volatile u32 *answer; /* the unit writes here how far it is */
 static u32 tail, asked, command, flush_needed, stuck;
 static u32 levels; /* of tables: 3 or 4. The laptop's unit has only 4 */
@@ -43,11 +44,12 @@ static int becomes(u32 bit, u32 value) {
         if ((get(STATUS) & bit) == value) return 1;
     return 0;
 }
-/* What somebody before us has left on: first the translation, then the queue.
- * */
+/* What somebody before us has left on. The queue is the last one. */
 static int all_off(void) {
-    command = get(STATUS) & (TRANSLATE | USE_QUEUE);
-    for (u32 bit = TRANSLATE; bit; bit = bit == TRANSLATE ? USE_QUEUE : 0) {
+    static const u32 order[] = { TRANSLATE, USE_LINES, USE_QUEUE };
+    command = get(STATUS) & (TRANSLATE | USE_LINES | USE_QUEUE);
+    for (u32 i = 0; i < COUNT(order); i++) {
+        u32 bit = order[i];
         if (!(command & bit)) continue;
         command &= ~bit;
         set(COMMAND, command);
@@ -66,11 +68,12 @@ static void order(u64 low, u64 high) {
  * have begun is finished. 1 if it has said so. It is asked for the state of its
  * own memory, so no interrupt is needed. */
 static int forget_all(void) {
-    enum { CONTEXTS = 1, PAGES = 2, SAY = 5, ALL = 1 << 4, FINISH = 3 << 6,
-           WRITE_IT = 1 << 5, IN_ORDER = 1 << 6 };
+    enum { CONTEXTS = 1, PAGES = 2, INTERRUPTS = 4, SAY = 5, ALL = 1 << 4,
+           FINISH = 3 << 6, WRITE_IT = 1 << 5, IN_ORDER = 1 << 6 };
     if (stuck) return 0;
     order(CONTEXTS | ALL, 0);
     order(PAGES | ALL | FINISH, 0);
+    order(INTERRUPTS, 0); /* all of them; it also lets them arrive (6.5.5) */
     order(SAY | WRITE_IT | IN_ORDER | (u64)++asked << 32, (u64)answer - DIRECT);
     __asm__ volatile("mfence" ::: "memory");
     set64(QUEUE_TAIL, (u64)tail << 4);
@@ -87,17 +90,21 @@ const char *iommu_start(volatile u8 *registers) {
      * before (7). */
     u64 can = get64(CAN);
     levels = can >> 10 & 1 ? 4 : can >> 9 & 1 ? 3 : 0;
-    if (!levels || can & (1 << 4 | 1 << 7) || !(get64(MORE) >> 1 & 1)) {
+    /* and a table for interrupts (3) with whole processor numbers (4) */
+    enum { NEEDED = 1 << 1 | 1 << 3 | 1 << 4 };
+    if (!levels || can & (1 << 4 | 1 << 7) ||
+        (get64(MORE) & NEEDED) != NEEDED) {
         unit = 0;
         return "the unit is of a kind that we do not know";
     }
     if (!all_off()) return "it does not go off";
     flush_needed = !(get64(MORE) & 1);
-    u64 q = table(), a = table(), r = table();
-    if (!q || !a || !r) return "there is no memory for it";
+    u64 q = table(), a = table(), r = table(), l = table();
+    if (!q || !a || !r || !l) return "there is no memory for it";
     queue = seen(q);
     answer = (volatile u32 *)seen(a);
     root = seen(r);
+    lines = seen(l);
     set(FAULT_INTERRUPT, 1u << 31); /* no interrupt for faults: we look */
     set64(QUEUE_TAIL, 0);
     set64(QUEUE, q);
@@ -106,11 +113,22 @@ const char *iommu_start(volatile u8 *registers) {
     if (!becomes(USE_QUEUE, USE_QUEUE)) return "its queue does not start";
     set64(ROOT, r);
     set(COMMAND, command | SET_ROOT);
-    return becomes(SET_ROOT, SET_ROOT) && forget_all()
+    if (!becomes(SET_ROOT, SET_ROOT)) return "it does not take our table";
+    /* 2 to the power of 7 + 1 lines. Bit 11: processors have numbers of 32
+     * bits, as in apic.c. With it the unit refuses every interrupt that does
+     * not name a line, and there is no other way around the table (section
+     * 5.1.4). */
+    _Static_assert(LINES == 1 << (7 + 1) && LINES * 16 == PAGE, "one page");
+    set64(LINE_TABLE, l | 1 << 11 | 7);
+    set(COMMAND, command | SET_LINES);
+    return becomes(SET_LINES, SET_LINES) && forget_all()
                ? 0
-               : "it does not take our table";
+               : "it does not take our table for interrupts";
 }
 const char *iommu_on(void) {
+    command |= USE_LINES;
+    set(COMMAND, command);
+    if (!becomes(USE_LINES, USE_LINES)) return "it does not limit interrupts";
     set(COMMAND, command | TRANSLATE);
     if (!becomes(TRANSLATE, TRANSLATE)) return "it does not translate";
     command |= TRANSLATE;
@@ -119,6 +137,20 @@ const char *iommu_on(void) {
     return 0;
 }
 int iommu_works(void) { return unit && command & TRANSLATE && !stuck; }
+
+/* ---- lines for interrupts (section 9.9) ---- */
+int interrupt_allow(u32 n, u16 device, u32 trap, u32 processor) {
+    enum { VALID = 1, ONLY_THIS_DEVICE = 1 << 18 };
+    if (n >= LINES) return 0;
+    /* The first word makes it valid, so it is written last. */
+    set_entry(&lines[2 * n + 1], ONLY_THIS_DEVICE | device);
+    set_entry(&lines[2 * n], (u64)processor << 32 | trap << 16 | VALID);
+    return forget_all();
+}
+int interrupt_forbid(u32 n) {
+    set_entry(&lines[2 * n], 0);
+    return forget_all();
+}
 
 /* ---- the tables of a device (sections 9.1, 9.3 and 9.8) ---- */
 enum { PRESENT = 1, PASS = 2 << 2, ONLY_PASS = 255 };
@@ -184,14 +216,17 @@ int domain_end(struct domain *d) {
     return 1;
 }
 
-int iommu_refused(u16 *device, u64 *address) {
+int iommu_refused(struct refused *r) {
+    enum { FIRST_FOR_INTERRUPTS = 0x20 };
     if (!unit || !(get(FAULTS) & 2)) return 0;
     /* the records of faults, 16 bytes each (section 11.4.14) */
     u32 at = (u32)(get64(CAN) >> 24 & 0x3ff) * 16;
     u32 i = get(FAULTS) >> 8 & 255;
-    *address = get64(at + i * 16) & ~(u64)(PAGE - 1);
-    u64 high = get64(at + i * 16 + 8);
-    *device = (u16)high;
+    u64 low = get64(at + i * 16), high = get64(at + i * 16 + 8);
+    r->device = (u16)high;
+    r->reason = high >> 32 & 255;
+    r->interrupt = r->reason >= FIRST_FOR_INTERRUPTS;
+    r->address = r->interrupt ? 0 : low & ~(u64)(PAGE - 1);
     set(at + i * 16 + 12, 1u << 31); /* this one is read */
     set(FAULTS, 1);
     return (high >> 63) != 0;

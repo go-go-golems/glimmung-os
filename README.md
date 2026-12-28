@@ -108,6 +108,8 @@ it, and what we would do again.
    (milestone 4: HTTP and services in JavaScript)
 8. [A driver that may die, and settings that may not](reports/08-a-driver-that-may-die-and-settings-that-may-not.md)
    (milestone 5, as far as a simulator can show it)
+9. [An interrupt is a write to memory](reports/09-an-interrupt-is-a-write-to-memory.md)
+   (milestone 5: how a device is kept from causing any interrupt)
 
 **A local web page** shows labs, reports, diaries and source side by side. Every
 name in the source and in the texts is a link:

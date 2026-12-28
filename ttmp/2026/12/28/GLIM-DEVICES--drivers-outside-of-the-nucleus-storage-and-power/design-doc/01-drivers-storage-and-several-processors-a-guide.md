@@ -365,7 +365,50 @@ Written after the work. Sections 1 to 10 are the plan as it was.
 - **One lock was enough.** With two processors a request and its answer took 17.2 us, with
   four 17.6 us.
 
-Still open, also in the simulator: a device can send **interrupts** by writing to
-addresses from FEE00000 on. The unit never looks into tables for those. A driver can so
-cause any interrupt of the nucleus. Interrupt remapping, a second part of the unit, closes
-this. And removing a service from the bundle holds only until the next start.
+Still open: removing a service from the bundle holds only until the next start. That a
+device could cause any interrupt was open here, too, until section 12.
+
+## 12. Interrupts of devices, and a table for them
+
+**The gap.** A device causes an interrupt by writing 4 bytes to an address from FEE00000
+on. The address says for which processor, the lowest byte says which vector. The tables of
+section 3 do not count for this range (VT-d 4.1, section 3.15). So a driver can cause any
+interrupt, for example 12, a machine check. `usb=interrupt` shows it.
+
+**The table.** With interrupt remapping a device names a line of a table instead (section
+5.1). `iommu_start` gives the unit one page with 256 lines and switches it on. The nucleus
+writes in a line which vector, which processor, and which device may use it. Bit 11 of the
+table's register says that processors have numbers of 32 bits. In this mode the unit
+blocks all messages in the old form.
+
+```text
+ device_interrupt(device):
+     line n = number of the device in our list
+     write the line: sender, then processor, vector 51 + n, valid
+     tell the unit to forget what it knows
+     write the message into the device: address FEE00018 | n << 5, data 0
+     give the program a handle to wait for
+```
+
+**Two kinds of devices.** MSI keeps the message in the configuration registers, MSI-X in a
+table among the registers that the driver has. The laptop's USB controllers have MSI, the
+simulator's usual one has only MSI-X. A driver can change the message of MSI-X. That is
+harmless, because its device can only use its own line.
+
+**The end of a driver.** After "bus master" its messages are switched off, the line is
+emptied, and the unit says when all interrupts have arrived (section 6.5.5).
+
+**What the driver does with it.** `usb` sleeps until its interrupt comes, or a signal of
+`http` or the store, or a second has passed.
+
+| *Try* | It shows |
+|---|---|
+| `tests/run.sh no_interrupt` | a line of nobody is refused, reason 22 |
+| `tests/run.sh older_interrupts` | everything with MSI, as on the laptop |
+| `tests/run.sh quiet` | the driver wakes about 4 times a second |
+| `tests/run.sh machine_check` | a real one is reported as one |
+| `usb=interrupt` on the laptop | the old form is refused, reason 25 |
+
+**The simulator lets the old form pass**, up to QEMU 10.1. Only the laptop can show the
+last line. There devloop has seen reasons 22, 25 and 26 with the same unit, but in the
+mode with short processor numbers.

@@ -1,5 +1,5 @@
 /* card.c — the network card of abi/ring.h for lib/net. */
-#include "../../abi/calls.h"
+#include "../../programs/lib/program.h"
 #include "../../abi/ring.h"
 #include "../../lib/net/frames.h"
 
@@ -21,8 +21,10 @@ u8 *ethernet_room(void) {
     struct ring_frame *f = ring_room(&card->out, card->out_frames);
     return f ? f->data : 0;
 }
+i64 driver_signal; /* 0: the driver looks by itself */
 void ethernet_send(u32 bytes) {
     card->out_frames[card->out.written % RING_FRAMES].bytes = bytes;
     ring_written(&card->out);
+    if (driver_signal) call(CALL_SIGNAL, (u64)driver_signal, 0, 0, 0);
 }
 int frame_for_others(const u8 *frame, u32 bytes, u32 port) { return 0; }

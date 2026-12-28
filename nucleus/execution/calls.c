@@ -120,6 +120,7 @@ static i64 for_devices(struct process *p, u64 number, u64 a, u64 b, u64 c) {
     }
     o = handle_find(p, (i64)a, DEVICE, MAY_TAKE, &why);
     if (!o) return why;
+    if (number == CALL_DEVICE_INTERRUPT) return device_interrupt(p, o);
     if (number == CALL_DEVICE_REGISTERS)
         return b % PAGE || b >= PROGRAM_NET ? BAD_ADDRESS
                                             : device_registers(p, o, b);
@@ -223,6 +224,7 @@ void call_from(struct process *p) {
     case CALL_SIGNAL_CREATE:
     case CALL_SIGNAL:
     case CALL_DEVICE_REGISTERS:
+    case CALL_DEVICE_INTERRUPT:
     case CALL_DEVICE_MEMORY: result = for_devices(p, t->rax, a, b, c); break;
     case CALL_MEMORY_MORE: result = more_memory(p, a, b); break;
     case CALL_CLOSE: result = handle_close(p, (i64)a); break;

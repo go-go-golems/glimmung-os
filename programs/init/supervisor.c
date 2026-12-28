@@ -43,12 +43,14 @@ static struct client { /* who may ask us */
     int may_change;
 } http;
 static i64 usb; /* the driver, if it is ours */
+static u64 usb_begun;
 static struct {
     i64 process, desk; /* desk: the endpoint at which it hears us */
     int works; /* it has a card. Without, all else goes on */
 } store;
 static void begin_store(void);
 static i64 card_signal = PROGRAM_NET_INTERRUPT;
+static i64 driver_signal; /* the other way, or 0: the monitor looks by itself */
 static void begin_usb(void);
 
 /* ---- answers ---- */
@@ -419,10 +421,15 @@ static void ended(i64 process) {
         end(1); /* a machine without it cannot be asked any more */
     }
     if (process == usb) {
-        say("the USB driver has ended (%u, trap %llu at %llx) and begins again",
-            r.state, r.trap, r.at);
+        static u32 at_once; /* so often it has ended as soon as it began */
+        say("the USB driver has ended (%u with %lld, trap %llu at %llx)",
+            r.state, r.result, r.trap, r.at);
         handle_close(usb);
-        begin_usb();
+        at_once = now() - usb_begun < 100ull * MS ? at_once + 1 : 0;
+        if (at_once < 20)
+            begin_usb();
+        else
+            say("FAILED: it does not work, so there is no network");
         return;
     }
     if (process == store.process) {
@@ -591,6 +598,13 @@ static void asked(void) {
 /* The network card is memory that is shared with http. With a monitor, that one
  * drives it, and the nucleus has shown it to us. Otherwise we make it, and the
  * program usb drives it. It never goes away, so usb can end and begin again. */
+/* An argument with the endpoint of a program, and in its upper half the signal
+ * for the driver, or 0. */
+static u64 with_signal(i64 process, i64 endpoint) {
+    i64 s = driver_signal ? grant(process, driver_signal, MAY_SEND) : 0;
+    return (u64)endpoint | (u64)MAX(s, 0) << 32;
+}
+
 static void begin_store(void) {
     u64 entry;
     enum { PAGES = 4096, STACK = 64 };
@@ -601,7 +615,8 @@ static void begin_store(void) {
         memory_lend(store.process, PROGRAM_BLOCKS, (void *)PROGRAM_BLOCKS,
                     sizeof(struct block_desk)) ||
         endpoint_bind(store.desk, store.process) ||
-        process_start(store.process, entry, PROGRAM_STACK_TOP - 8, (u64)h) ||
+        process_start(store.process, entry, PROGRAM_STACK_TOP - 8,
+                      with_signal(store.process, h)) ||
         !tell(store.desk, OPENED, 0, 0, "open\n", "", 0, 0))
         say("FAILED: the store does not start");
 }
@@ -610,6 +625,7 @@ static void begin_usb(void) {
     enum { USB_CONTROLLER = 0x0c0330 };
     static int failures;
     u64 entry;
+    usb_begun = now();
     i64 device = call(CALL_DEVICE_OPEN, USB_CONTROLLER, 0, 0, 0);
     if (device < 0) {
         say("there is no USB controller for us (%lld)", device);
@@ -619,6 +635,7 @@ static void begin_usb(void) {
     i64 d = grant(usb, device, MAY_TAKE), s = grant(usb, card_signal, MAY_SEND);
     handle_close(device);
     if (usb < 0 || d < 0 || s < 0 ||
+        grant(usb, driver_signal, MAY_TAKE) < 0 ||
         memory_lend(usb, PROGRAM_NET, (void *)PROGRAM_NET, SHARED_BYTES) ||
         memory_lend(usb, PROGRAM_SETTINGS, (void *)PROGRAM_SETTINGS, PAGE) ||
         process_start(usb, entry, PROGRAM_STACK_TOP - 8, (u64)s << 32 | (u64)d))
@@ -629,7 +646,10 @@ static void begin_http(void) {
     u64 entry;
     struct process_report r;
     int ours = !call(CALL_MEMORY_KEEP, PROGRAM_NET, SHARED_BYTES, 0, 0);
-    if (ours) card_signal = call(CALL_SIGNAL_CREATE, 0, 0, 0, 0);
+    if (ours) {
+        card_signal = call(CALL_SIGNAL_CREATE, 0, 0, 0, 0);
+        driver_signal = call(CALL_SIGNAL_CREATE, 0, 0, 0, 0);
+    }
     http.process = prepare_with("http", 2048, PROGRAM_STACK_PAGES, &entry);
     i64 h = grant(http.process, system_, MAY_SEND);
     if (h < 0 || grant(http.process, card_signal, MAY_TAKE) < 0 ||
@@ -637,7 +657,8 @@ static void begin_http(void) {
                     sizeof(struct net_ring)) ||
         memory_lend(http.process, PROGRAM_SETTINGS, (void *)PROGRAM_SETTINGS,
                     PAGE) ||
-        process_start(http.process, entry, PROGRAM_STACK_TOP - 8, (u64)h))
+        process_start(http.process, entry, PROGRAM_STACK_TOP - 8,
+                      with_signal(http.process, h)))
         say("FAILED: the HTTP service does not start");
     process_ask(http.process, &r);
     http.number = r.number;

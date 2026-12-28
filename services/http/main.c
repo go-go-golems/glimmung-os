@@ -8,6 +8,7 @@
 #include "../../programs/lib/program.h"
 
 static i64 system_; /* the endpoint of init */
+extern i64 driver_signal; /* card.c */
 
 /* ---- questions to init: a line, and what follows it ---- */
 static struct pending {
@@ -167,7 +168,8 @@ i64 program(u64 argument) {
     char *memory = (char *)0x10000000;
     char address[20] = "10.0.2.15";
     const char *settings = (const char *)PROGRAM_SETTINGS;
-    system_ = (i64)argument;
+    system_ = (i64)(argument & 0xffffffff);
+    driver_signal = (i64)(argument >> 32);
     setting(settings, "address", address, sizeof address);
     setting(settings, "web_key", key, sizeof key);
     if (memory_more(memory, HTTP_MEMORY) || !net_start(address)) return 1;

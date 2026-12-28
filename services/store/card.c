@@ -5,6 +5,7 @@
 
 static struct block_desk *const desk = (void *)PROGRAM_BLOCKS;
 static u32 card; /* the one that we have opened */
+i64 driver_signal;
 
 u64 desk_open(void) {
     card = __atomic_load_n(&desk->card, __ATOMIC_ACQUIRE);
@@ -14,7 +15,6 @@ int desk_same_card(void) {
     return __atomic_load_n(&desk->card, __ATOMIC_ACQUIRE) == card;
 }
 
-/* The driver looks by itself, every 50 us while there is work. */
 static int answered(void) {
     enum { PATIENCE = 10000 };
     u64 until = now() + PATIENCE * (u64)MS;
@@ -30,6 +30,7 @@ static int order(u32 what, u64 block, u32 n) {
     desk->count = n;
     desk->for_card = card;
     __atomic_store_n(&desk->asked, desk->asked + 1, __ATOMIC_RELEASE);
+    if (driver_signal) call(CALL_SIGNAL, (u64)driver_signal, 0, 0, 0);
     return answered() && desk->good;
 }
 

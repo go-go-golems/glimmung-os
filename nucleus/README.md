@@ -47,7 +47,7 @@ tools/qemu.sh trial=memory      # and let it try out all free memory
 | `execution/handles.c` | the numbers with which a program names things |
 | `device/interrupt.c` | interrupts for programs, and signals, which programs cause |
 | `device/device.c` | a PCI device in the hands of one program |
-| `device/iommu.c` | which memory a device can reach |
+| `device/iommu.c` | which memory a device can reach, and which interrupts it can cause |
 | `ipc/endpoint.c` | requests, and who may answer them |
 | `trials.c` | tests that need the real machine |
 

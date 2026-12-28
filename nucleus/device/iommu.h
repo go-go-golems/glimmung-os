@@ -14,7 +14,22 @@ const char *iommu_start(volatile u8 *registers);
 /* This device reaches everything, as without a unit: the monitor drives it.
  * After iommu_start and before iommu_on. 0: that is not possible. */
 int iommu_let_pass(u16 device);
-/* From here on it translates. */
+/* A device causes an interrupt by writing 4 bytes to an address from FEE00000
+ * on. Its tables do not count there. So there is another table, with a line for
+ * each interrupt that is allowed, and the unit refuses all others. Line n
+ * belongs to this device from now on and causes this trap on this processor. 0:
+ * the unit has not said that it knows. */
+enum { LINES = 256 };
+int interrupt_allow(u32 n, u16 device, u32 trap, u32 processor);
+/* When this returns 1, no interrupt of this line is on its way any more. */
+int interrupt_forbid(u32 n);
+/* What a device has to write to for line n. The bytes are 0. */
+static inline u32 interrupt_address(u32 n) {
+    enum { BY_TABLE = 1 << 4, WITH_BYTES = 1 << 3 };
+    return 0xfee00000 | n << 5 | BY_TABLE | WITH_BYTES;
+}
+
+/* From here on it translates, and looks at interrupts. */
 const char *iommu_on(void);
 int iommu_works(void);
 
@@ -32,6 +47,11 @@ enum { DOMAIN_BITS = 39 };
  * so. Then they must never be used again. */
 int domain_end(struct domain *d);
 
-/* A device has tried to reach something else since the last call: 1, and which
- * device and which address. */
-int iommu_refused(u16 *device, u64 *address);
+/* What a device has tried since the last call and was not allowed. */
+struct refused {
+    u16 device;
+    int interrupt; /* it was one. Then there is no address */
+    u32 reason;    /* tables 13 and 27 of the specification */
+    u64 address;
+};
+int iommu_refused(struct refused *r);

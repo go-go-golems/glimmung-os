@@ -6,7 +6,8 @@
  * orders of 16 bytes. We write an order into the next place and ring a bell, a
  * register. The controller does what it says, by itself, and writes an event
  * into a ring of its own. The event names the order by its address. We look
- * there for news, and never use interrupts. */
+ * there for news. The monitor never uses interrupts, and the program usb does.
+ * */
 #pragma once
 #include "../../boot/image.h"
 
@@ -58,6 +59,10 @@ static inline u64 physical(const void *p) { return (u64)p - usb_difference; }
 
 /* Takes the events that have come in. */
 void usb_look(void);
+/* The controller interrupts us when there are events, 40 us after the last time
+ * at the earliest. After each one call usb_interrupted(), and then look. */
+void usb_interrupts_on(void);
+void usb_interrupted(void);
 void usb_wait(u32 ms);
 
 int ring_start(struct ring *r);

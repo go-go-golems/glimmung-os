@@ -590,6 +590,54 @@ test_foreign() {
     grep "refused the address 1000" "out/run/test-$name/serial.txt" &&
         ! grep "nucleus: .*fault" "out/run/test-$name/serial.txt"
 }
+# The controller names an interrupt that is not its own. The IOMMU refuses it. (The
+# older way, usb=interrupt, is only refused by the laptop.)
+test_no_interrupt() {
+    runs_alone usb=line
+    says=out/run/test-$name/serial.txt
+    for try in $(seq 200); do
+        grep "was refused an interrupt" "$says" && break
+        sleep 0.1
+    done
+    grep "refused an interrupt, reason 22" "$says" &&
+        RUN=test-$name timeout 20 tools/glim services |
+        grep "counter .*serves" && ! grep "nucleus: .*fault\|crashed" "$says"
+}
+# The laptop's controller causes interrupts in the older way, MSI.
+test_older_interrupts() {
+    CONTROLLER=nec-usb-xhci,msix=off runs_alone
+    RUN=test-$name timeout 20 tools/glim services | grep "counter .*serves" &&
+        python3 tests/services.py "$(cat "out/run/test-$name/web-address")"
+}
+# While nobody asks, the driver sleeps. It looks at the adapter once a second.
+test_quiet() {
+    runs_alone usb=count
+    for try in $(seq 300); do
+        [ "$(grep -c "usb: woken" "out/run/test-$name/serial.txt")" = 2 ] &&
+            break
+        sleep 0.1
+    done
+    grep "usb: woken" "out/run/test-$name/serial.txt" | tee "$out/$name-says.txt" |
+        tail -1 | awk '$3 > 0 && $3 < 100 { good = 1 } END { exit !good }'
+}
+# The hardware reports that it is broken, while a program runs
+test_machine_check() {
+    PROCESSORS=1 KEEP=1 WAIT=15 RUN=test-$name tools/qemu.sh demo=stay \
+        >/dev/null &
+    machine=$!
+    trap 'kill $machine 2>/dev/null; wait $machine' EXIT
+    for try in $(seq 100); do
+        grep "run programs" "out/run/test-$name/serial.txt" && break
+        sleep 0.1
+    done
+    RUN=test-$name UNTIL="run programs" tools/ask-qemu \
+        "mce 0 0 0xb200000000000000 0x4 0 0"
+    for try in $(seq 100); do
+        grep "nucleus: machine check" "out/run/test-$name/serial.txt" && return
+        sleep 0.1
+    done
+    return 1
+}
 # The unit of the laptop has four levels of tables, others have three.
 test_three_levels() {
     LEVELS=3 runs_alone

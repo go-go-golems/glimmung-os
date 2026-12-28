@@ -46,6 +46,7 @@ enum call {
     CALL_DEVICE_REGISTERS, /* device, address: shows them there -> bytes */
     CALL_DEVICE_MEMORY, /* device, address, bytes: new pages that the device
                          * can reach, too, at the same address. Below 512 GiB */
+    CALL_DEVICE_INTERRUPT, /* device -> handle to wait for. After the memory */
     CALL_MEMORY_LEND,   /* process, address there, address here, bytes. Only
                          * memory that was lent to this program and never goes
                          * away */

@@ -34,7 +34,7 @@ for line; do echo "$line" >>"$run/glimmung.cfg"; done
 
 net="-net none"
 usb=
-[ -z "${DISK:-}" ] || usb="-device qemu-xhci,id=usb"
+[ -z "${DISK:-}" ] || usb="-device ${CONTROLLER:-qemu-xhci},id=usb"
 rm -f "$run/address"
 # network=on gives the same adapter to a machine without a monitor. Its driver is a
 # program then, and an IOMMU limits what the controller can reach.
@@ -64,7 +64,7 @@ s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')
     adapter="-device usb-net,id=adapter,netdev=net,bus=usb.0"
     [ -z "${BEHIND_HUB:-}" ] ||
         adapter="-device usb-hub,bus=usb.0,port=1 $adapter,port=1.3"
-    usb="-device qemu-xhci,id=usb"
+    usb="-device ${CONTROLLER:-qemu-xhci},id=usb"
     net="$net $adapter"
     ;;
 esac

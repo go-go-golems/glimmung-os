@@ -49,8 +49,30 @@ static u32 pass_on(void) {
 
 /* For tests, the settings can ask for a driver that is wrong. usb=foreign: it
  * gives the controller addresses that are not its own. usb=short: it ends by
- * itself again and again, whatever is on its way. */
+ * itself again and again, whatever is on its way. usb=interrupt and
+ * usb=line: see below. */
 static int foreign, short_life;
+static u32 interrupt_at; /* 0: it causes none */
+
+/* A write of 4 bytes to FEE00000 is an interrupt, and the bytes say which. A
+ * USB device describes itself, and that begins with 12 01 00 02. So this asks
+ * for the first 4 bytes, and lets the controller put them there: interrupt 12,
+ * which is 18, a machine check. The simulator lets it pass (QEMU 8.2.2 to
+ * 10.1), and the nucleus ends. The laptop's IOMMU has refused the same from its
+ * SSD.
+ *
+ * usb=line: it writes to where line 7 of the table is named, which belongs to
+ * nobody. The simulator refuses that as well. */
+static int any(struct device *d) { return 1; }
+static void cause_interrupt(u32 address) {
+    struct device *d = device_find(any);
+    if (!d) return;
+    u8 *data = d->data;
+    say("the controller shall write to %x", address);
+    d->data = (u8 *)(u64)address;
+    device_ask(d, 0x80, GET_DESCRIPTOR, DEVICE_DESCRIPTION << 8, 0, 4);
+    d->data = data;
+}
 
 static const char *begin(u64 ticks_per_ms) {
     struct region r = { (u64)MEMORY, (u64)MEMORY + ROOM, 0 };
@@ -63,54 +85,82 @@ static const char *begin(u64 ticks_per_ms) {
     const char *wrong = usb_controller_start(REGISTERS, &r, ticks_per_ms);
     if (wrong) return wrong;
     devices_list();
+    if (interrupt_at) cause_interrupt(interrupt_at);
     wrong = ethernet_start();
     if (!wrong)
         memcpy(card->hardware, ethernet_address, sizeof card->hardware);
     return wrong;
 }
 
+/* With usb=count it says how often it was woken, once in 5 seconds. */
+static void count(u64 time) {
+    static u64 begun;
+    static u32 woken;
+    if (!begun) begun = time;
+    woken++;
+    if (time - begun < 5000ull * MS) return;
+    say("woken %u times in %llu ms", woken, (time - begun) / MS);
+    begun = time;
+    woken = 0;
+}
+
 i64 program(u64 argument) {
+    /* init has granted us these: the controller, the signal for the others, and
+     * theirs for us. It is reported by wait() like an interrupt. */
     i64 device = (i64)(argument & 0xffffffff);
     signal_ = (i64)(argument >> 32);
     if (call(CALL_DEVICE_REGISTERS, (u64)device, (u64)REGISTERS, 0, 0) <= 0 ||
         call(CALL_DEVICE_MEMORY, (u64)device, (u64)MEMORY, ROOM, 0))
         return 1;
+    i64 interrupt = call(CALL_DEVICE_INTERRUPT, (u64)device, 0, 0, 0);
+    if (interrupt < 0) return 3;
     char how[16] = "";
     setting((const char *)PROGRAM_SETTINGS, "usb", how, sizeof how);
     foreign = same_text(how, "foreign");
     short_life = same_text(how, "short");
+    interrupt_at = same_text(how, "interrupt") ? 0xfee00000
+                   : same_text(how, "line")    ? 0xfee00000 | 7 << 5 | 1 << 4
+                                               : 0;
+    int counts = same_text(how, "count");
     u64 n = now(), t = ticks();
     rest(10 * MS);
     u64 each = (ticks() - t) * MS / (now() - n);
     const char *said = 0;
     for (;;) {
-        enum { SECOND = 1000, WITH_A_CARD = 30 };
+        const u64 second = 1000ull * MS;
         const char *wrong = begin(each);
         if (wrong && wrong != said) say("no network: %s", wrong);
         if (!wrong) say("the network is there");
         said = wrong;
         int reader = !storage_start();
-        u64 begun = now(), busy = begun, checked = 0;
+        u64 begun = now(), checked = 0;
+        usb_interrupts_on();
         for (;;) {
             u64 time = now();
             if (short_life && time - n > 700ull * MS) return 2;
+            if (counts) count(time);
             int blocks = blocks_look(desk);
             if (blocks & BLOCKS_CARD) call(CALL_SIGNAL, (u64)signal_, 0, 0, 0);
-            if ((!wrong && pass_on()) || blocks) busy = time;
-            if (time - checked > SECOND * (u64)MS) {
+            if (!wrong) pass_on();
+            if (time - checked > second) {
                 if (!wrong) ethernet_check();
                 if (reader && !storage_blocks()) storage_card();
                 checked = time;
+                continue; /* these may have taken events of others */
             }
             if (!wrong && ethernet_lost()) break;
             /* Without an adapter we look for one by starting the controller
              * again. That interrupts the store, so with a card we do it less
              * often. */
-            if (wrong && time - begun > (storage_blocks() ? WITH_A_CARD : 1) *
-                                            SECOND * (u64)MS)
+            if (wrong && time - begun > (storage_blocks() ? 30 : 1) * second)
                 break;
-            /* While something moves, more of it is likely to come. */
-            rest(time - busy < 20 * MS ? 50000 : MS);
+            struct happening h;
+            /* It ends by the clock. If a frame woke it first, it would end with
+             * that frame each time. */
+            wait(short_life ? MIN(n + 700 * MS + 1, checked + second + MS)
+                            : checked + second + MS, &h);
+            if (h.kind == INTERRUPT_CAME && h.which == interrupt)
+                usb_interrupted();
         }
         rest(100 * MS);
     }

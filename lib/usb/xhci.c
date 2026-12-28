@@ -19,7 +19,8 @@ enum {
 enum { RUN = 1 << 0, RESET = 1 << 1, INTERRUPTS = 1 << 2 }; /* COMMAND */
 enum { HALTED = 1 << 0, NOT_READY = 1 << 11 };              /* STATUS */
 /* and from the runtime base: the ring of events (section 5.5.2) */
-enum { EVENT_PARTS = 0x28, EVENT_TABLE = 0x30, EVENT_TAKEN = 0x38 };
+enum { EVENT_INTERRUPTS = 0x20, EVENT_PAUSE = 0x24, EVENT_PARTS = 0x28,
+       EVENT_TABLE = 0x30, EVENT_TAKEN = 0x38 };
 
 static volatile u8 *base, *operational, *runtime;
 static volatile u32 *bells;
@@ -131,6 +132,23 @@ void usb_look(void) {
     if (taken)
         set_address(runtime + EVENT_TAKEN,
                     physical(&events[next_event]) | 1 << 3);
+}
+
+/* Until it hears this, it does not interrupt again. If there are events behind
+ * the place that we name, it does so at once (section 4.17.2). */
+void usb_interrupted(void) {
+    enum { EVENT = 1 << 3 };
+    set(operational + STATUS, EVENT);
+    set_address(runtime + EVENT_TAKEN, physical(&events[next_event]) | 1 << 3);
+}
+/* section 5.5.2. A pause is counted in 250 ns. It may believe that it has
+ * interrupted us already, for an event from before. */
+void usb_interrupts_on(void) {
+    enum { WAITS = 1 << 0, ON = 1 << 1, PAUSE = 160 };
+    set(runtime + EVENT_PAUSE, PAUSE);
+    set(runtime + EVENT_INTERRUPTS, WAITS | ON);
+    set(operational + COMMAND, get(operational + COMMAND) | INTERRUPTS);
+    usb_interrupted();
 }
 
 /* ---- commands and devices ---- */

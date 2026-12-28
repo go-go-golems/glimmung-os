@@ -150,8 +150,10 @@ static void asked(i64 endpoint, u64 *waits) {
     reply(t.request, "-there is no card", 17);
 }
 
-i64 program(u64 endpoint) {
+i64 program(u64 argument) {
+    i64 endpoint = (i64)(argument & 0xffffffff);
     int first = 1; /* there may be a card already */
+    driver_signal = (i64)(argument >> 32);
     u64 waits = 0; /* the request that wants to know when we have opened */
     for (;;) {
         struct happening h;
@@ -159,7 +161,7 @@ i64 program(u64 endpoint) {
         /* The driver sends its signal when a card comes or goes. */
         if (wait(first ? now() : FOR_EVER, &h)) end(3);
         first = 0;
-        if (h.kind == ENDPOINT_HAS) asked((i64)endpoint, &waits);
+        if (h.kind == ENDPOINT_HAS) asked(endpoint, &waits);
         if (db && !desk_same_card()) {
             say("the card has gone");
             end(2);

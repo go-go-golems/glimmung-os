@@ -42,13 +42,19 @@ save_all:
 	call	trap
 	jmp	go_on
 	/* A program. Its registers are safe where they are, and nothing that is
-	 * on the kernel's stack is needed any more (traps_save_to()). An NMI is for the
-	 * monitor, which wants to go on exactly here. */
-1:	cmpq	$2, 120(%rsp)
-	jne	2f
-	call	trap
+	 * on the kernel's stack is needed any more (traps_save_to()). But three
+	 * traps have stacks of their own, and there we go on: an NMI, a double
+	 * fault and a machine check (traps.c). */
+1:	mov	120(%rsp), %rax
+	cmp	$2, %rax
+	je	2f
+	cmp	$8, %rax
+	je	2f
+	cmp	$18, %rax
+	jne	3f
+2:	call	trap
 	jmp	go_on
-2:	mov	176(%rdi), %rsp	/* behind struct trap */
+3:	mov	176(%rdi), %rsp	/* behind struct trap */
 	xor	%ebp, %ebp
 	.weak	program_stopped
 	call	program_stopped
