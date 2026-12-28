@@ -1,5 +1,5 @@
-// files.js — the list at the left: labs, source, tickets, devloop and what
-// changed, and the field that finds a file or a name.
+// files.js — the list at the left: labs, reports, source, tickets, devloop and
+// what changed, and the field that finds a file or a name.
 import { added } from './pages.js';
 import { $, $$, get, store } from './dom.js';
 import { OLD, esc, known, rawURL, srcURL, tag } from './text.js';
@@ -71,6 +71,7 @@ function everything() {
       files.filter(p => p.includes('/')).map(p => p.split('/')[0]),
     );
   tops.delete('handbook');
+  tops.delete('reports');
   tops.delete('ttmp');
   const source = [
     ...FIRST.filter(d => tops.delete(d)),
@@ -95,6 +96,10 @@ function everything() {
   return [
     title('Labs'),
     within('handbook/')
+      .filter(p => p.endsWith('.md'))
+      .map(p => file(p, labName(p))),
+    title('Reports'),
+    within('reports/')
       .filter(p => p.endsWith('.md'))
       .map(p => file(p, labName(p))),
     title('Source'),

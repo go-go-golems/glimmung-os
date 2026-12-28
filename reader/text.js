@@ -372,6 +372,13 @@ function picture(url, ctx) {
   const t = /\.(png|jpe?g|gif|webp|svg)$/i.test(url) && target(url, ctx);
   return t?.in ? t.in.replace(/^\/src\//, '/picture/').replace(/\?.*/, '') : '';
 }
+// [[NOTE]] or [[NOTE|words]], as Obsidian writes it: a report that we have too
+function note(name, words) {
+  const own = name.split(' - ').pop(),
+    end = '-' + slug(own) + '.md',
+    p = known.files.find(x => x.startsWith('reports/') && x.endsWith(end));
+  return anchor(p && { in: srcURL(p) }, esc(words || own));
+}
 const OUT = { target: '_blank', rel: 'noopener noreferrer' };
 const anchor = (t, inner) =>
   !t
@@ -389,8 +396,9 @@ function inline(s, ctx, old, inLink) {
   let h = s
     .replace(/[\u0001\u0002]/g, '')
     .replace(
-      /(`[^`]+`)|!?\[((?:`[^`]*`|[^\]`])+)\]\(([^()\s]+)\)|(https?:\/\/[^\s<)`]*[^\s<)`.,:;!?])/g,
-      (m, code, text, url, bare) => {
+      /(`[^`]+`)|!?\[((?:`[^`]*`|[^\]`])+)\]\(([^()\s]+)\)|(https?:\/\/[^\s<)`]*[^\s<)`.,:;!?])|\[\[([^\]|]+)(?:\|([^\]]+))?\]\]/g,
+      (m, code, text, url, bare, name, words) => {
+        if (name) return keep(note(name, words));
         if (code) return keep(`<code>${refs(code.slice(1, -1), true)}</code>`);
         if (bare) return keep(anchor(target(bare, ctx), esc(bare)));
         const shown = m[0] === '!' && picture(url, ctx);

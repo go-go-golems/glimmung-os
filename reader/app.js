@@ -9,6 +9,7 @@ import {
   diaryHTML,
   homeHTML,
   nameHTML,
+  reportsHTML,
   ticketHTML,
   ticketsHTML,
 } from './pages.js';
@@ -40,6 +41,7 @@ const views = new Map(); // address -> what is shown there
 // ---- addresses
 const LISTS = {
   '/': ['home', 'Labs'],
+  '/reports': ['reports', 'Reports'],
   '/tickets': ['tickets', 'Tickets'],
   '/diary': ['diary', 'Diary'],
   '/commits': ['commits', 'Commits'],
@@ -145,7 +147,8 @@ function mount(key) {
   v.loaded = load(v);
   return v.el;
 }
-let work = null; // the labs, tickets and commits, until something changes
+// the labs, reports, tickets and commits, until something changes
+let work = null;
 function project() {
   if (work?.key !== state.tree) {
     const p = get('/api/work');
@@ -156,6 +159,7 @@ function project() {
 }
 const WORK = {
   home: homeHTML,
+  reports: reportsHTML,
   tickets: ticketsHTML,
   diary: diaryHTML,
   commits: commitsHTML,
@@ -367,9 +371,11 @@ function bar() {
 function name() {
   const k = dock?.focus;
   document.title = (k ? label(k).label + ' · ' : '') + 'Glimmung OS';
-  // a lab belongs to the labs, a ticket to the tickets
+  // a lab belongs to the labs, a report to the reports
   const [, first] = (k || '').split('/'),
-    page = { lab: '/', ticket: '/tickets', commit: '/commits' }[first] || k;
+    page = /^\/doc\/reports\//.test(k)
+      ? '/reports'
+      : { lab: '/', ticket: '/tickets', commit: '/commits' }[first] || k;
   $$('.bar nav a').forEach(a =>
     a.toggleAttribute('aria-current', a.getAttribute('href') === page),
   );

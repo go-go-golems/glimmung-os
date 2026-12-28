@@ -1,12 +1,13 @@
 """project.py — the work itself, read from the files of the repository: the
-labs, the tickets with their diaries, and which text mentions which name."""
+labs, the reports, the tickets with their diaries, and which text mentions
+which name."""
 
 import os, re
 import names, tree
 
 LAB = re.compile(r"handbook/((\d\d)-[\w-]+)\.md")
 # what a lab changes besides the system that it teaches
-BESIDE = ("handbook/", "ttmp/", "reader/", "AGENTS.md", "CLAUDE.md")
+BESIDE = ("handbook/", "reports/", "ttmp/", "reader/", "AGENTS.md", "CLAUDE.md")
 
 
 def front(text):
@@ -79,6 +80,22 @@ def lab_files(tag):
     rows = sorted(r for r in rows if r[0] in here)
     other = [r for r in rows if r[0].startswith(BESIDE) or r[0][0] == "."]
     return [r for r in rows if r not in other], other
+
+
+# ---- reports: copies from the Obsidian vault, numbered in reading order
+def reports():
+    out = []
+    for p in tree.files():
+        if re.fullmatch(r"reports/\d\d-[\w-]+\.md", p):
+            text = tree.read(p)
+            out.append({
+                "path": p,
+                "title": heading(text) or p,
+                "about": first_paragraph(text),
+                "date": front(text).get("created", ""),
+                "words": len(text.split()),
+            })
+    return out
 
 
 # ---- tickets, as docmgr keeps them
@@ -168,7 +185,7 @@ def tickets():
 
 @tree.on_change
 def project():
-    return {"labs": labs(), "tickets": tickets()}
+    return {"labs": labs(), "reports": reports(), "tickets": tickets()}
 
 
 # ---- which text mentions a name or a file

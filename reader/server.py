@@ -46,7 +46,7 @@ TYPES = {
 }
 PICTURE = re.compile(r"\.(png|jpe?g|gif|webp|svg)$")
 PAGES = re.compile(
-    r"/|/(?:home|tickets|diary|commits|comments|notes)"
+    r"/|/(?:home|reports|tickets|diary|commits|comments|notes)"
     r"|/(?:lab|src|doc|name|ticket|commit)/.+"
 )
 

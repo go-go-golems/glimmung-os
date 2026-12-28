@@ -118,6 +118,7 @@ export function homeHTML(d) {
     tag(
       'div.two',
       {},
+      section('Reports', d.reports.map(reportRow)),
       section('Open tasks', open.length && [tag('ul.todo', {}, open)]),
       section(
         'Newest diary entries',
@@ -167,6 +168,28 @@ export function labEndHTML(f, labs) {
     ),
   ].join('');
 }
+
+// ---- reports
+const reportRow = r =>
+  row(
+    srcURL(r.path),
+    esc(r.title),
+    noLinks(oneLine(short(r.about, 230))),
+    [esc(r.date), ` · ${plural(Math.round(r.words / 200), 'minute')} to read`],
+  );
+export const reportsHTML = d =>
+  page(
+    '',
+    tag('h1', {}, 'Reports'),
+    tag(
+      'p.lead',
+      {},
+      'What the work has shown, told from the end: what we believed, what ',
+      'corrected it, and what we would do again. The originals are in the ',
+      'Obsidian vault.',
+    ),
+    d.reports.map(reportRow),
+  );
 
 // ---- tickets
 const ticketRow = t =>

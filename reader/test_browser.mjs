@@ -187,6 +187,7 @@ async function pages() {
     old = await (await fetch(AT + '/api/old')).json(),
     urls = [
       '/',
+      '/reports',
       '/tickets',
       '/diary',
       '/commits',
@@ -197,6 +198,7 @@ async function pages() {
       '/src/arch/x86_64/entry.S',
       ...work.tickets.map(t => '/ticket/' + t.id),
       ...work.labs.map(l => '/lab/' + l.slug),
+      ...work.reports.map(r => '/doc/' + r.path),
       ...work.tickets.flatMap(t => t.docs.map(d => '/doc/' + d.path)),
       ...old.filter(f => /\/(loader|loop)\.c$/.test(f)).map(f => '/src/' + f),
     ];

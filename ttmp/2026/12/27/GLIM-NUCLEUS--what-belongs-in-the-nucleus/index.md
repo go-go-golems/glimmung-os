@@ -27,10 +27,11 @@ source tree and the demonstrations that define each milestone.
 The [seven roadmap tasks](tasks.md) remain open. Each implementation gets
 its own ticket. Two are open.
 
-- **GLIM-BOOT** (M1) is next. It boots and recovers the record of a crash.
-- **GLIM-MONITOR** (M2) builds the separate kernel that watches, stops and
-  restarts the nucleus during development. It also holds the study of
-  saved debug history and the card's partitions.
+- **GLIM-BOOT** (M1) boots and recovers the record of a crash. It runs in
+  QEMU. The step on the laptop is open.
+- **GLIM-MONITOR** (M2) is being built. It is the separate kernel that
+  watches, stops and restarts the nucleus during development. The ticket
+  also holds the study of saved debug history and the card's partitions.
 
 On 28 December 2026 the monitor moved ahead of the nucleus. M2 and M3
 changed places. The diary, the reviews and guide 01 use the old numbers.

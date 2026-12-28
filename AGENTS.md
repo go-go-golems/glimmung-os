@@ -52,7 +52,9 @@ Manuel, 28 December 2026: "this is greenfield [...] Progress over caution, hones
 4. **Diary, while you work**: `reference/01-diary.md`, in the format of the `diary` skill. What was tried, exact errors, decisions
    and reasons. Keep tasks and changelog up to date.
 5. **When the ticket is closed**: `docmgr doctor --ticket GLIM-NAME`, and a project report for the Obsidian vault
-   (`/home/manuel/code/wesen/go-go-golems/go-go-parc`, skill `obsidian-vault-writing`).
+   (`/home/manuel/code/wesen/go-go-golems/go-go-parc`, skill `obsidian-vault-writing`). Put an unchanged copy into `reports/`, as
+   `NN-the-title-in-small-letters.md`, and its pictures into `reports/_assets/`. The reader shows it and finds it by this name when
+   another report links to it.
 
 Changes to a milestone's scope or order go into the roadmap guide in the same piece of work.
 

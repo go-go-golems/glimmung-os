@@ -37,6 +37,7 @@ known.files = [
   'nucleus/main.c',
   'handbook/README.md',
   'handbook/01-one.md',
+  'reports/02-a-kernel-stops.md',
   'docs/a.png',
   'tools/ask-qemu',
   'README.md',
@@ -75,6 +76,11 @@ same(
   '<p>at <a href="http://a.b/c" target="_blank" rel="noopener noreferrer">http://a.b/c</a>. So</p>',
 );
 same(oneLine('1. A *b*'), '1. A <i>b</i>');
+// Obsidian's links: to a report that is here, and to a note that is not
+same(
+  one('[[REPORT - X - A kernel stops]], [[A kernel stops|this *one*]], [[B|b]]'),
+  '<p><a href="/doc/reports/02-a-kernel-stops.md" data-in>A kernel stops</a>, <a href="/doc/reports/02-a-kernel-stops.md" data-in>this *one*</a>, b</p>',
+);
 // in a comment a new line stays one
 same(
   rich('a\nb:\n| x | y |\n|---|---|\n| **1** | 2 |\nc\n1. d\n2. e'),

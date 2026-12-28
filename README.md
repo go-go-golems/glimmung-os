@@ -1,0 +1,123 @@
+# Glimmung OS
+
+An operating system for one laptop, the Framework Laptop 12, built from an empty
+folder. The system is one half of the project. The other half is its explanation:
+everything here is meant to be read, and to be built again by somebody who has
+never written a kernel.
+
+![The monitor's page. A kernel hangs, and the page says in which function.](handbook/pictures/09-held.png)
+
+This is a kernel that hangs with its interrupts switched off. A second, separate
+kernel on another processor has stopped it, says where it stands, and shows its
+memory. It can send a new one into the running machine, two seconds after you
+have saved a file.
+
+## Try it
+
+You need Linux on an Intel or AMD processor with KVM. On Ubuntu:
+
+```sh
+sudo apt install qemu-system-x86 ovmf clang lld llvm mtools python3 curl
+```
+
+Build everything, and start it in a simulated computer:
+
+```sh
+tools/build.sh
+tools/qemu.sh
+```
+
+Let the kernel write to an address that does not exist. It restarts the machine,
+and the next start says which build crashed, and at which instruction:
+
+```sh
+tools/qemu.sh trial=null
+```
+
+Let it hang, and look at it in your browser. This is the picture above, after a
+click on "Freeze":
+
+```sh
+KEEP=1 WAIT=600 PROCESSORS=3 tools/qemu.sh monitor=on trial=hang &
+tools/glim open
+```
+
+## Read it
+
+**[The lab handbook](handbook/README.md)** builds the system step by step. You
+need to know C and what a pointer is, nothing about kernels.
+
+| Lab | Afterwards the machine can … |
+|---|---|
+| [1. The first line](handbook/01-the-first-line.md) | start our own loader and our own kernel |
+| [2. Which memory is free?](handbook/02-which-memory-is-free.md) | hand out memory without giving away a page that is in use |
+| [3. When an instruction fails](handbook/03-when-an-instruction-fails.md) | say what went wrong, and at which line |
+| [4. A record that survives](handbook/04-a-record-that-survives.md) | report a crash after the restart |
+| [5. Two kernels in one machine](handbook/05-two-kernels.md) | run a second kernel that watches the first |
+| [6. When a kernel hangs](handbook/06-when-a-kernel-hangs.md) | stop it, say where it stands, and replace it |
+| [7. The first frame from outside](handbook/07-the-first-frame.md) | find a USB network adapter and receive |
+| [8. Ask from another computer](handbook/08-ask-from-another-computer.md) | answer questions over the network |
+| [9. Watch in the browser](handbook/09-watch-in-the-browser.md) | show all of this on a page of its own |
+
+**The reports** tell the same work from its end: what we believed, what corrected
+it, and what we would do again.
+
+- [How a stopped kernel names its own line after the restart](reports/02-how-a-stopped-kernel-names-its-own-line-after-the-restart.md)
+
+**A local web page** shows labs, reports, diaries and source side by side. Every
+name in the source and in the texts is a link:
+
+```sh
+python3 reader/server.py        # then open http://127.0.0.1:8767/
+```
+
+## How it works
+
+```mermaid
+flowchart LR
+    F[Firmware] -->|starts| L[Loader<br/>boot/]
+    L -->|a finished system| N[Nucleus<br/>nucleus/]
+    L -->|during development| M[Monitor<br/>monitor/]
+    M -->|starts, watches,<br/>stops, replaces| N
+    B[Your browser,<br/>tools/glim] <-->|HTTP| M
+```
+
+- The **loader** is started by the laptop's firmware. It puts a kernel into
+  memory, describes the machine to it, and is gone.
+- The **nucleus** is the kernel. It is going to hold only what must stay true
+  even if a program stops at its very next instruction: who owns which memory,
+  who may send a message to whom, which thread runs. Drivers and everything else
+  will run outside of it.
+- The **monitor** is a second kernel, for development. It has a processor, memory
+  and a network adapter of its own, so it still answers when the nucleus does
+  not. The nucleus knows nothing about it. Both kinds of start use the same file.
+
+| Folder | What is in it |
+|---|---|
+| `boot/` | the loader, and what it agrees with the kernels: boot record, crash record, file format |
+| `arch/x86_64/` | what only this processor has: page tables, traps, the start of another processor |
+| `lib/` | what both kernels use |
+| `nucleus/` | the kernel |
+| `monitor/` | the second kernel: USB, network, HTTP and its page |
+| `tests/`, `tools/` | `tests/run.sh` starts real machines in the simulator |
+| `handbook/`, `reports/` | the labs and the reports |
+| `reader/` | the local web page |
+| `ttmp/` | a folder for each piece of work: design, diary with every wrong turn, tasks |
+
+## Where it stands
+
+28 December 2026. Everything runs in the simulator. **Nothing has run on the
+laptop yet**, and there are no programs and no screen.
+
+| Milestone | It adds | |
+|---|---|---|
+| M1 Bootstrap | our own start, and the record of a crash | runs in the simulator |
+| M2 Monitor | watch, stop and replace the kernel from another computer | the history of events is missing |
+| M3 Nucleus | separate programs, and services that can be replaced | |
+| M4 Programmable OS | network and JavaScript services, changed while they run | |
+| M5 Hardware and persistence | drivers outside of the kernel, storage, power | |
+| M6 Graphical runtime | a desktop on the Blink browser engine | |
+| M7 Compiler and self-hosting | the system builds itself | |
+
+[The roadmap](ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
+explains the order. [AGENTS.md](AGENTS.md) says how we work.
