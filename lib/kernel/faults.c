@@ -12,6 +12,7 @@
 #include "build_id.h"
 #include "log.h"
 #include "start.h"
+#include "stop.h"
 
 static const struct boot_info *boot;
 struct crash the_crash;
@@ -74,6 +75,10 @@ _Noreturn static void store_and_restart(void) {
 
 void trap(struct trap *t) {
     static int crashed;
+    if (t->vector == TRAP_NMI && the_stop.wanted) {
+        stop_wait(t);
+        return;
+    }
     if (t->vector == TRAP_BREAKPOINT) {
         log("%s: breakpoint before %llx\n", kernel_name, t->rip);
         return;

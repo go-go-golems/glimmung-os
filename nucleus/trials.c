@@ -69,6 +69,13 @@ static u64 deeper(u64 n) {
 }
 static void trial_stack(void) { log("%llu\n", deeper(0)); }
 
+/* waits for something that never comes, and hears no ordinary interrupt */
+static void trial_hang(void) {
+    static volatile u32 answer;
+    __asm__ volatile("cli");
+    while (!answer) {} /* planted: hang */
+}
+
 /* the memory of another kernel, if there is one */
 static void trial_neighbour(void) {
     const struct used_range *other = used_for(boot, USE_KEPT_BACK);
@@ -93,7 +100,7 @@ static const struct {
     { "constant", trial_constant }, { "data", trial_data },
     { "divide", trial_divide },     { "address", trial_address },
     { "stack", trial_stack },       { "breakpoint", trial_breakpoint },
-    { "neighbour", trial_neighbour },
+    { "neighbour", trial_neighbour }, { "hang", trial_hang },
 };
 
 void trial_start(const char *name, const struct boot_info *b) {

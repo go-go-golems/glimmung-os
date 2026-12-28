@@ -181,9 +181,6 @@ static u64 find_acpi(void) {
     return 0;
 }
 
-/* the number of the processor that executes this */
-static u32 this_processor(void) { return cpuid(1, 0).b >> 24; }
-
 /* With monitor=on in glimmung.cfg, two kernels share the machine. The monitor
  * gets memory of its own and starts the nucleus by itself. */
 static int monitor_wanted(const char *settings, u64 *memory) {
@@ -215,6 +212,7 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
 
     struct boot_info draft = {
         .boot_number = boot_number,
+        .start_number = 1,
         .crashes_in_a_row = crashes,
         .map = (u64)map,
         .firmware_services = (u64)efi->runtime,

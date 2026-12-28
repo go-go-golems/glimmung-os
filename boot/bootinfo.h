@@ -94,8 +94,8 @@ struct boot_info {
 
     /* how to identify this run */
     u64 boot_number;
+    u32 start_number; /* of this kernel since the machine started: 1, 2, ... */
     u32 crashes_in_a_row; /* directly before this run; 0: it went well */
-    u32 processor_count;
 
     /* memory: the firmware's map, each entry map_stride bytes long */
     u64 map, map_bytes, map_stride;
@@ -105,6 +105,7 @@ struct boot_info {
 
     /* the local APIC numbers of the processors this kernel may use. The one
      * that executes its first instruction is the first of them. */
+    u32 processor_count, unused1;
     u32 processors[64];
 
     /* Two sets of page tables. Both show the kernel what is described above.
@@ -116,7 +117,7 @@ struct boot_info {
     u64 firmware_services;
     u64 acpi_root;
 
-    u32 serial_port, unused; /* 0: do not use it */
+    u32 serial_port, unused2; /* 0: do not use it */
 
     u64 ticks_per_ms; /* of the processor's time stamp counter */
     u64 loader_started, loader_finished;

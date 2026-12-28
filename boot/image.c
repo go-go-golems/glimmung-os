@@ -105,7 +105,7 @@ int map_image(struct region *r, u64 root, const struct image *image,
     return 1;
 }
 
-/* Maps memory from start to end at offset + its address, without the parts
+/* Maps memory from start to end at offset + its address, without parts
  * that are kept back. */
 static int map_memory(struct region *r, u64 root, u64 offset, u64 start,
                       u64 end, u64 rights, const struct boot_info *boot) {

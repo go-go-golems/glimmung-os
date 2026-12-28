@@ -124,7 +124,7 @@ test_refuse() {
 # the monitor starts the nucleus, and we read the nucleus's log through it
 test_two() {
     PROCESSORS=3 boots "the nucleus begins on processor 1" monitor=on &&
-        grep "^nucleus: boot 1, 2 processors" "out/run/test-$name/serial.txt"
+        grep "^nucleus: boot 1, start 1, 2 processors" "out/run/test-$name/serial.txt"
 }
 # the nucleus writes into everything it calls free, and the monitor survives
 test_two_frames() {
@@ -145,6 +145,22 @@ test_neighbour() {
         boots "monitor: the nucleus has crashed" monitor=on trial=neighbour &&
         planted neighbour "where nothing is mapped" \
             "out/run/test-$name/serial.txt"
+}
+# it hangs with interrupts off, and the monitor says where, more than once
+test_hang() {
+    PROCESSORS=3 UNTIL="end of look" boots "0 processors did not answer" \
+        monitor=on trial=hang look_after=50 &&
+        planted hang "(trial_hang + " "out/run/test-$name/serial.txt"
+}
+# A hundred times a new nucleus in the place of one that hangs, and is held and
+# asked before. Each start has to report the same free memory.
+test_restart() {
+    PROCESSORS=2 UNTIL="the last one" boots "that was restart 100" \
+        monitor=on monitor_memory=64 trial=hang look_after=1 restarts=100 &&
+        log=out/run/test-$name/serial.txt &&
+        [ "$(grep -c "^monitor: .* stands at .*(trial_hang" "$log")" -ge 100 ] &&
+        [ "$(grep "frames are free" "$log" | sort -u | wc -l)" = 1 ] &&
+        [ "$(grep -c "^nucleus: boot 1, start " "$log")" -ge 100 ]
 }
 test_alone() { boots "there is only one processor" monitor=on; }
 

@@ -19,8 +19,9 @@ static void memory_start(const struct boot_info *boot) {
 
 _Noreturn void kernel_main(u64 record) {
     const struct boot_info *boot = kernel_start(record);
-    log("nucleus: boot %llu, %u processors, %llu ms after the loader began\n",
-        boot->boot_number, boot->processor_count,
+    log("nucleus: boot %llu, start %u, %u processors, %llu ms after the "
+        "loader began\n",
+        boot->boot_number, boot->start_number, boot->processor_count,
         (ticks() - boot->loader_started) / boot->ticks_per_ms);
     memory_start(boot);
 

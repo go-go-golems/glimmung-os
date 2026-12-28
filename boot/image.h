@@ -42,8 +42,8 @@ int map_image(struct region *r, u64 root, const struct image *image,
 /* Puts a kernel into r with everything that its first instruction needs: its
  * image, a stack, a boot record and the page tables. The caller has written
  * into *draft what it knows. The memory map, the settings and the bundle are
- * copied from where the draft says they are. Memory that the draft lists as kept
- * back does not appear in the kernel's own page tables. Returns the physical
+ * copied from where the draft says they are. Memory that the draft lists as
+ * kept back does not appear in the kernel's own page tables. Returns the physical
  * address of the finished record, or 0: r is too small. */
 u64 place_kernel(struct region *r, const struct image *image,
                  const struct boot_info *draft);

@@ -49,3 +49,9 @@ u64 look(u64 tables, u64 address, void *to, u64 bytes) {
     }
     return done;
 }
+
+int poke(u64 tables, u64 address, u32 value) {
+    u64 to = address % sizeof value ? 0 : look_up(tables, address);
+    if (to) __atomic_store_n((u32 *)(DIRECT + to), value, __ATOMIC_RELEASE);
+    return to != 0;
+}

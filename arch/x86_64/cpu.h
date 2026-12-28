@@ -60,6 +60,9 @@ static inline struct cpuid cpuid(u32 leaf, u32 sub) {
     return r;
 }
 
+/* the number of the processor that executes this */
+static inline u32 this_processor(void) { return cpuid(1, 0).b >> 24; }
+
 /* the time stamp counter. LFENCE keeps earlier instructions before it. */
 static inline u64 ticks(void) {
     u32 low, high;

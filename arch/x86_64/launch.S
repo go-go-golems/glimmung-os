@@ -60,6 +60,14 @@ launch_64:
 	movl	$1, ARRIVED(%rbx)	/* the page may be used for the next one */
 	jmp	*%rax
 launch_code_end:
+
+	.text
+	.globl	parked
+parked:	cli
+	hlt
+	jmp	parked
+
+	.section .rodata.launch, "a"
 	.if launch_code_end - launch_code > VALUES
 	.error "the code has grown into the values"
 	.endif

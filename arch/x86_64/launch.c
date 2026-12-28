@@ -5,6 +5,7 @@
 #include "cpu.h"
 
 extern const u8 launch_code[], launch_32[], launch_64[], launch_code_end[];
+extern const u8 parked[];
 
 struct far {
     u32 address;
@@ -72,4 +73,9 @@ int processor_launch(u32 processor, u64 page, const struct launch *l,
         if (arrives(&v->arrived, 100 * ticks_per_ms)) return 1;
     }
     return 0;
+}
+
+int processor_park(u32 processor, u64 page, u64 tables, u64 ticks_per_ms) {
+    const struct launch l = { .tables = tables, .entry = (u64)parked };
+    return processor_launch(processor, page, &l, ticks_per_ms);
 }

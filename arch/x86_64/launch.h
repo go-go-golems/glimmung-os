@@ -16,3 +16,13 @@ struct launch {
  * answer. Two processors must not be launched at the same time. */
 int processor_launch(u32 processor, u64 start_pages, const struct launch *l,
                      u64 ticks_per_ms);
+
+/* Stops the processor and leads it into a loop of ours, where it only waits for
+ * the next launch. It needs no stack and no memory but this kernel's code.
+ *
+ * An INIT alone would stop it, too. But then it would not answer the firmware
+ * either, which sometimes calls all processors together, and the machine could
+ * hang (devloop, kernel/smp.c, smp_stop_aps). tables are page tables that map
+ * low addresses to themselves, and this kernel's code. */
+int processor_park(u32 processor, u64 start_pages, u64 tables,
+                   u64 ticks_per_ms);

@@ -6,6 +6,7 @@
 #include "build_id.h"
 #include "faults.h"
 #include "log.h"
+#include "stop.h"
 
 _Noreturn void refuse(const char *why) {
     log("%s: %s. I stop here.\n", kernel_name, why);
@@ -23,5 +24,6 @@ const struct boot_info *kernel_start(u64 record) {
     if (!readable) refuse("this is not a boot record I can read");
     faults_start(boot);
     processor_start(boot->tables);
+    stop_ready(boot);
     return boot;
 }
