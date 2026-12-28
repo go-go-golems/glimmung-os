@@ -375,7 +375,9 @@ void history_run_begins(const char *settings) {
     run.report[0] = run.settings[0] = 0;
     /* the lines, with a space between two of them */
     for (const char *line = settings; *line;) {
-        int wanted = *line > ' ' && is_first(settings, line);
+        /* The history is a file that people pass on. No key belongs into it. */
+        int wanted = *line > ' ' && is_first(settings, line) &&
+                     memcmp(line, "web_key=", 8);
         if (wanted && t.length) put(&t, " ");
         for (; *line && *line != '\n'; line++)
             if (wanted && *line >= ' ') put(&t, "%c", *line);
