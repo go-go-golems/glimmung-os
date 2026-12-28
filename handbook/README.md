@@ -10,6 +10,13 @@ You need to read C and know what a pointer is. You do not need to know how a
 computer starts, what a page table is or how a kernel is organized. Each lab
 introduces what it uses.
 
+## Following on Arm
+
+The [AArch64 companion](aarch64/README.md) has the same chapter numbers.
+Each chapter links back here for the shared ideas. The Arm lab runs a
+small guest alongside Linux. It uses an external observer for the later
+exercises while the full monitor remains on x86.
+
 ## What we are building
 
 An operating system decides which program may use the processor, which memory

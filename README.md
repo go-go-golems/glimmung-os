@@ -12,6 +12,14 @@ kernel on another processor has stopped it, says where it stands, and shows its
 memory. It can send a new one into the running machine, two seconds after you
 have saved a file.
 
+## Try the Arm labs alongside Linux
+
+[The AArch64 handbook](handbook/aarch64/README.md) follows the same nine
+questions on QEMU virt. Start a small Arm guest, find a stopped instruction
+and compare the frame a trial kept with a run that returned them all.
+The [porting guide](handbook/aarch64/porting.md) separates this experiment
+from booting the full nucleus on a laptop or DGX Spark.
+
 ## Try it
 
 You need Linux on an Intel or AMD processor with KVM. On Ubuntu:

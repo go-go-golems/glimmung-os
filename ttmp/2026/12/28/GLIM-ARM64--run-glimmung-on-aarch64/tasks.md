@@ -2,9 +2,9 @@
 
 ## TODO
 
-- [ ] Boot the first Arm guest and recover a masked wait from outside.
-- [ ] Reuse the allocator and compare the leak and tidy trials.
-- [ ] Write the parallel handbook and record how to reproduce the tests.
+- [x] Boot the first Arm guest and recover a masked wait from outside.
+- [x] Reuse the allocator and compare the leak and tidy trials.
+- [x] Write the parallel handbook and record how to reproduce the tests.
 - [ ] Check KVM on both machines and compare their ACPI descriptions.
 - [ ] Boot kernel_main with an independent Arm page-table check.
 - [ ] Recover a crash across a reset and start a second kernel.

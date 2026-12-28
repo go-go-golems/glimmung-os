@@ -25,3 +25,6 @@ and the order of its milestones. This is a second way to study M1 and M2.
 
 - [Tasks](tasks.md)
 - [Changelog](changelog.md)
+- [Diary](reference/01-diary.md)
+- [Arm handbook](../../../../../handbook/aarch64/README.md)
+- [Porting guide](../../../../../handbook/aarch64/porting.md)
