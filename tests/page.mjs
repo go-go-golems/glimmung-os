@@ -11,7 +11,7 @@ const [, , address, shots] = process.argv,
 let good = 0;
 const check = (ok, what) => (ok ? good++ : bad.push(what));
 
-const page = await browser.newPage({ viewport: { width: 1440, height: 860 } });
+const page = await browser.newPage({ viewport: { width: 1200, height: 760 } });
 page.setDefaultTimeout(15000);
 page.on('pageerror', e => bad.push(String(e.stack).slice(0, 300)));
 page.on('console', m => {
@@ -131,7 +131,7 @@ check(
   ),
   'nothing sticks out on a narrow screen',
 );
-await page.setViewportSize({ width: 1440, height: 860 });
+await page.setViewportSize({ width: 1200, height: 760 });
 
 // a file that is no nucleus is refused, and a good one starts
 await page.setInputFiles('#file', 'tests/page.mjs');

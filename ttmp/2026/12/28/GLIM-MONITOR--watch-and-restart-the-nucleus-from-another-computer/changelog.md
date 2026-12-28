@@ -28,3 +28,12 @@ Step 4 in QEMU: the monitor has a USB driver for one kind of network adapter, an
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/routes.c — Everything that can be asked
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/usb/xhci.h — How we talk to the controller
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/tools/glim — The command on the workstation
+
+## 2026-12-28
+
+A page for the browser at `GET /`, opened with `tools/glim open`. Lab 9.
+
+### Related Files
+
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/page/page.js — What the page asks and how it shows it
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/tests/page.mjs — A developer's way through the page

@@ -158,9 +158,9 @@ could take an old answer for a new one.
 
 The monitor finds `the_stop` through its symbol. The registers contain RIP and
 RBP. RIP becomes a name with `symbol_at()`: the last function that begins at or
-before the address. For the callers follow the chain of saved RBP values as in
-lab 3, but read each step with `look()`. A damaged chain ends the list and does
-no harm to the monitor.
+before the address and is long enough to reach it. For the callers follow the
+chain of saved RBP values as in lab 3, but read each step with `look()`. A
+damaged chain ends the list and does no harm to the monitor.
 
 ### Step 3: Replacing
 

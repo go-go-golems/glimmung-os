@@ -5,7 +5,7 @@
 #
 # The folder gets the source as lab 2 has left it. The headers, tests and tools
 # are already those of lab 3: the headers say what the parts expect of each
-# other. What you have to write is listed at the end. It is a git repository of
+# other. So is how a page looks. What you have to write is listed at the end. It is a git repository of
 # its own, so "git diff" shows your work.
 set -eu
 [ $# = 2 ] || { sed -n '2,/^set/{/^#/!d;s/^# \{0,1\}//;p}' "$0"; exit 1; }
@@ -23,7 +23,7 @@ mkdir -p "$to"
 [ "$1" = 1 ] || git archive "$old" $(of "$old") .gitignore | tar -x -C "$to"
 [ "$1" = 1 ] && before=$(git hash-object -t tree /dev/null) || before=$old
 
-given='\.h$|^tests/|^tools/|\.ld$|^lib/|/serial\.c$'
+given='\.h$|\.html$|\.css$|^tests/|^tools/|\.ld$|^lib/|/serial\.c$'
 changed=$(git diff --name-only --no-renames --diff-filter=d "$before" "$new" -- $source)
 gone=$(git diff --name-only --no-renames --diff-filter=D "$before" "$new" -- $source)
 take=$(echo "$changed" | grep -E "$given" || true)

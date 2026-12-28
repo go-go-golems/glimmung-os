@@ -322,3 +322,45 @@ there is none yet.
 
 ### Technical details
 - Boot partition at 1 MiB with 1 GiB, debug partition of 8 GiB behind it, an image file of 10 GiB that uses 1.2 MiB on disk.
+
+## Step 6: A folder for each lab, and a reader who has to rebuild it
+
+`tools/lab N FOLDER` prepares a folder in which somebody can work through a lab: the source as the lab before has left it, with the
+headers, tests and tools of this one. A student model reads each new lab with exactly these headers.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1
+**Assistant interpretation:** Prepare the end of the handbook, where a small model rebuilds everything alone.
+**Inferred user intent:** A course that works without us.
+**Commit (code):** see `git log tools/lab`
+
+### What I did
+- `tools/lab`, and `scripts/01-student-reads-a-lab.sh` gives the student the headers that changed with the lab.
+- Labs 1 and 5 to 9 corrected after these readings.
+
+### Why
+- **Headers are given.** They say what the parts expect of each other. Without them everybody would have to guess the same names as we did, and the tests would not fit.
+
+### What worked
+- The same question in every reading, "could you write that code now?", finds missing contracts. A general question for clarity did not.
+
+### What didn't work
+- Labs 7 to 9 each left out in "Building it" what stood only in the answers: 30 and 40 seconds, 1.5 seconds without an answer, which adapter's address.
+
+### What I learned
+- The answers at the end of a lab are where I explained a rule for the first time. Now I look there for what the steps are missing.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- The rule in `tools/lab` for which files are given.
+
+### What should be done in the future
+- The complete run of the small model through all labs.
+
+### Code review instructions
+- `tools/lab 3 /tmp/lab-3`
+
+### Technical details
+- N/A

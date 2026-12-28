@@ -1443,18 +1443,27 @@ read events. Pass it back as `from=N` to read the next ones. The monitor
 serves the following from M2 on.
 
 ```text
- GET  /                   boot ID, builds, state of each processor
- GET  /log?from=N         text records and cursor
- GET  /trace?from=N       ordered events and cursor
- GET  /memory?at=A&n=N    bytes of physical or nucleus memory
+ GET  /                   a page for the browser, without the key
+ GET  /state              builds, boot, where each held processor stands
+ GET  /log?from=N         text; the header Glimmung-Next is the cursor
+ GET  /memory?at=A&n=N    bytes of the nucleus's memory
  GET  /symbols?at=A       the function or variable at an address
+ GET  /symbols?name=NAME  its address
+ GET  /nucleus            the file of the nucleus that runs
  POST /freeze             stop the nucleus and save its registers
  POST /continue           let it go on
- POST /nucleus            receive an image and its programs, start them
- POST /sql                one statement over history and live tables
- GET  /history.db         the history as an ordinary SQLite file
- POST /reset              restart the laptop
+ POST /nucleus?set=LINES  start the image in the body, or the same again
+ POST /reset              restart the machine
+ GET  /trace?from=N       ordered events and cursor (step 5)
+ POST /sql                one statement over history and live tables (step 5)
+ GET  /history.db         the history as an ordinary SQLite file (step 5)
 ```
+
+Every request except `GET /` and the page's files carries a key in the header
+`Glimmung-Key`. `tools/build.sh` makes it, and the card brings it to the
+machine. The monitor has a fixed address from `glimmung.cfg` and only answers,
+so it needs neither DHCP nor a router. GLIM-MONITOR design 01 lists what else
+turned out differently.
 
 The HTTP service of M4 serves the system as its programs see it. It is
 also the only inspector in a production boot. Discovery should advertise

@@ -44,6 +44,7 @@ about. You do not need it.
 | [6. When a kernel hangs](06-when-a-kernel-hangs.md) | stop a kernel that hangs, say where, and replace it without a restart |
 | [7. The first frame from outside](07-the-first-frame.md) | find a USB network adapter and show what arrives there |
 | [8. Ask from another computer](08-ask-from-another-computer.md) | say over the network where the nucleus stands, and exchange it while it runs |
+| [9. Watch in the browser](09-watch-in-the-browser.md) | show all of this on a page that lies inside of the monitor |
 
 ## How to work through a lab
 

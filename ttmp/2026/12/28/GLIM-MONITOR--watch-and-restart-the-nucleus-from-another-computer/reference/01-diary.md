@@ -271,3 +271,57 @@ Ethernet Control Model. A pulled plug is noticed within two seconds. This is the
 
 ### Technical details
 - With every third message lost, fetching 28,680 bytes takes 1.5 s. Sending them had not ended after 12 s, because we keep nothing after a gap.
+
+## Step 6: A page for the browser
+
+`tools/glim open` shows the monitor's own page: a sentence that says what the nucleus does, the log, where each processor stands, and
+the memory behind any name or address. Freeze, continue, start again and send a new nucleus from there. This is lab 9.
+
+### Prompt Context
+**User prompt (verbatim):** "Once the HTTP is in, also make a great looking minimalist but effective, nice subtle palette, for the developer UI." (from the long message of the first day of M2)
+**Assistant interpretation:** One page, served by the monitor itself, in the reader's colours. Nothing to install and nothing to build.
+**Inferred user intent:** Watch the nucleus while working on it, and enjoy looking at it.
+**Commit (code):** 4cb7060 — "Serve a page for the browser: what the nucleus does, in one sentence", and 8be7630 — "Let the page restart the machine, and begin its log again", tag `lab-09`
+
+### What I did
+- `monitor/page/`: `page.html`, `page.css`, `page.js` and `colors.css`. `page.S` puts the files into the monitor as they are, with `.incbin`.
+- `colors.css` moved there from `reader/`. The reader takes it from the new place, so both have one palette.
+- Three more open routes, `glim open`, and `tests/page.mjs`, which goes a developer's way through the page in a browser without a window.
+- `tools/browser.mjs` finds that browser for this test and the reader's.
+
+### Why
+- **The biggest thing on the page is a sentence**: "The nucleus is held in trial_hang". That is the question with which somebody opens it.
+- **Green, amber and red say only what the nucleus does.** Nothing else on the page uses them as decoration.
+- **The key comes behind the `#` of the address.** A browser does not send that part. The page removes it from the address and keeps the key in the browser's storage.
+- **The log is text, never HTML.** A nucleus that prints `<script>` must not be able to press "Restart machine". A Content-Security-Policy is the second barrier.
+
+### What worked
+- All 20 checks of the first version passed in the first run. There are 23 now.
+
+### What didn't work
+- The page said `ffffffff80010790 build_id_note + 48308` for the variable `the_log`. `symbol_at()` had only looked at functions and at labels without a kind. A label has no size, so it gave its name to all data behind it. Now variables count, and a label counts only inside its own section and only for code. None of the tests before had asked for the name of a variable.
+- The first pictures had a light head on a dark page. The browser had been photographed in the middle of a transition of 0.2 s. The transition had no purpose, so it is gone.
+- The crash report stood in a box of its own. Its reason was also in the head, its callers at the processors and all of it in the log. The box is gone.
+
+- After a restart of the machine the new log stood below the old one, 18 lines instead of 7. The page expected a shorter running time than before. In a trial for lab 9 the old machine had been on for 3.6 s and the new one for 3.7 when the page reached it. Now the boot number counts.
+- "Restart machine" switched the simulated machine off. `tools/qemu.sh` ends a machine that restarts without a crash record, because that is how a silent crash looks. The monitor now writes `somebody asks for a restart of the machine`, and the script counts these lines.
+
+### What I learned
+- The checks could not see the first three. I found them by looking at the pictures. The last two came out when I ran the experiments of lab 9 myself, before writing down their answers.
+
+### What was tricky to build
+- An address in the log belongs to the build that wrote the line. The page notes the build of each start and refuses to name an address of another one.
+
+### What warrants a second pair of eyes
+- `line()` and `explain()` in `monitor/page/page.js`: the way of foreign text into the page.
+- `may_name()` in `boot/symbols.c`.
+
+### What should be done in the future
+- The history of step 5 belongs on this page.
+- The link to the reader has a fixed address, `127.0.0.1:8767`.
+
+### Code review instructions
+- `tests/run.sh page`, with `PICTURES=FOLDER` for pictures.
+
+### Technical details
+- The four files have 22,981 bytes. The monitor grew from 65,528 to 86,424.

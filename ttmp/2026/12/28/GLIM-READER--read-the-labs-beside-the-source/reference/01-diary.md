@@ -141,3 +141,47 @@ Each of these was visible in a picture or stopped a test:
 
 ### Technical details
 - Playwright comes from npm's cache; `PLAYWRIGHT` can name another folder.
+
+## Step 3: Diagrams, folded threads and exact links
+
+The labs can draw now: sequences with mermaid, pictures as SVG, in light and dark. Threads of comments fold. Where a topic first
+comes up, the labs link the section of the manual, and each link was compared with the heading on its page.
+
+### Prompt Context
+**User prompts (verbatim):** "btw are you polling comments in the frontend app? i just left one, not sure if you saw it", "can you add mermaid + svg support to the labs, that way we can for example add a sequence diagram for the loading and memory setup part.", "also TLB diagrams and stuff like that", "make comment threads collapsable", "are you adding diagrams to the other labs too?", "what happens when I "Resolve" a thread, does it still stay in the page collapsed?"
+**Assistant interpretation:** Make the labs explain with pictures, and make comments work as a conversation.
+**Inferred user intent:** Understand order and structure at a glance, and get an answer where the question came up.
+**Commit (code):** 499b840 — "Draw diagrams in the labs, fold comment threads, link the exact manual pages"
+
+### What I did
+- `reader/diagrams.js`, mermaid 13.0.0 unchanged in `reader/vendor/`, fetched with the first diagram.
+- `reader/comments.py wait` runs beside my work and ends when a comment arrives.
+- Pictures and diagrams in the labs. `colors.css` moved to `monitor/page/`, because the monitor's page uses it as well.
+
+### Why
+- **An svg block becomes an image.** Images run no programs, so a text cannot bring one into the page.
+- **SVG for structure, mermaid for order.** mermaid places boxes by itself, and for page tables the place has a meaning.
+
+### What worked
+- A comment about `serial_write` showed that lab 1 used the serial port without saying who connects it. The answer went into the lab, too.
+
+### What didn't work
+- The sequence of `launch.S` had two steps in the wrong order. I found it by going through the code line by line.
+
+### What I learned
+- A diagram states more than a sentence does, for example an order that the text leaves open. So it needs its own comparison with the code.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- Links to `cdrdv2-public.intel.com` name a page of one edition. A new edition moves the pages.
+
+### What should be done in the future
+- N/A
+
+### Code review instructions
+- `reader/diagrams.js`, then lab 1 in light and dark.
+
+### Technical details
+- `SHORT=1 tools/careful.sh reader/check.sh`: 83 checks in the browser.
