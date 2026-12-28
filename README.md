@@ -52,6 +52,16 @@ tools/glim differences
 tools/glim sql "select run, settings, why from runs"
 ```
 
+Give the running system a service in JavaScript, and use it:
+
+```sh
+KEEP=1 WAIT=600 PROCESSORS=3 tools/qemu.sh monitor=on &
+tools/glim services
+tools/glim js 'const c = await use("counter"); await c.increment(1)'
+tools/glim service counter services/counter/service.js   # change it before
+tools/glim get /services/counter/docs
+```
+
 ## Read it
 
 **[The lab handbook](handbook/README.md)** builds the system step by step. You
@@ -141,7 +151,7 @@ laptop yet**, and there is no screen.
 | M1 Bootstrap | our own start, and the record of a crash | runs in the simulator |
 | M2 Monitor | watch, stop and replace the kernel from another computer | runs in the simulator |
 | M3 Nucleus | separate programs, and services that can be replaced | runs in the simulator |
-| M4 Programmable OS | network and JavaScript services, changed while they run | |
+| M4 Programmable OS | network and JavaScript services, changed while they run | runs in the simulator |
 | M5 Hardware and persistence | drivers outside of the kernel, storage, power | |
 | M6 Graphical runtime | a desktop on the Blink browser engine | |
 | M7 Compiler and self-hosting | the system builds itself | |
