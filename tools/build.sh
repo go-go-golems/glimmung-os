@@ -5,6 +5,10 @@ cd "$(dirname "$0")/.."
 rm -rf out/obj
 mkdir -p out/obj out/card/EFI/BOOT out/symbols
 
+# Whoever has this key may ask the monitor everything (monitor/net/http.h).
+[ -s out/key ] ||
+    (umask 077; od -An -tx1 -N16 /dev/urandom | tr -d ' \n' >out/key)
+
 warnings="-Wall -Wextra -Werror -Wno-unused-parameter"
 common="-std=c11 -O2 -g -ffreestanding -fno-stack-protector -mno-red-zone
     -fshort-wchar $warnings"

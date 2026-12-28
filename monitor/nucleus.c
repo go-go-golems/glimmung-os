@@ -29,14 +29,15 @@ static struct boot_info facts_for_it(const struct boot_info *ours) {
 }
 
 const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
-                          const void *file, u64 bytes) {
-    *n = (struct nucleus){ .starts = n->starts };
+                          const void *file, u64 bytes, const char *settings) {
+    struct image image;
+    const char *wrong = image_check(&image, file, bytes);
+    if (wrong) return wrong;
     if (ours->processor_count < 2) return "there is only one processor";
     const struct used_range *room = used_for(ours, USE_NEXT_KERNEL),
                             *code = used_for(ours, USE_START_CODE);
     if (!room || !code) return "the loader has left no room for it";
-    const char *wrong = image_check(&n->image, file, bytes);
-    if (wrong) return wrong;
+    *n = (struct nucleus){ .image = image, .starts = n->starts };
 
     /* The nucleus that runs there now is about to lose its memory. All its
      * processors have to be out of it before. */
@@ -48,6 +49,8 @@ const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
     struct region r = { room->start, room->start + room->pages * PAGE, DIRECT };
     struct boot_info draft = facts_for_it(ours);
     draft.start_number = ++n->starts;
+    draft.settings = (u64)settings - DIRECT;
+    draft.settings_bytes = strlen(settings);
     u64 record = place_kernel(&r, &n->image, &draft);
     if (!record) return "its room is too small";
     n->boot = (const void *)(DIRECT + record);
@@ -61,6 +64,8 @@ const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
     if (!processor_launch(n->boot->processors[0], code->start, &l,
                           ours->ticks_per_ms))
         return "its first processor does not answer";
+    log("monitor: the nucleus begins on processor %u\n",
+        n->boot->processors[0]);
     return 0;
 }
 
@@ -79,10 +84,14 @@ u64 nucleus_log(struct nucleus *n, char *to, u64 room) {
     return got;
 }
 
-int nucleus_crashed(const struct nucleus *n, struct crash *crash) {
-    return n->crash && look(n->boot->tables, n->crash, crash, sizeof *crash) ==
-                           sizeof *crash &&
-           crash_is_whole(crash);
+int nucleus_has_crashed(struct nucleus *n) {
+    if (n->crashed || !n->crash ||
+        look(n->boot->tables, n->crash, &n->record, sizeof n->record) !=
+            sizeof n->record ||
+        !crash_is_whole(&n->record))
+        return 0;
+    n->crashed = 1;
+    return 1;
 }
 
 /* ---- holding it ---- */
@@ -113,7 +122,8 @@ static u32 wait_while(const struct nucleus *n, u32 state) {
 }
 
 u32 nucleus_freeze(struct nucleus *n) {
-    if (!n->stop || !poke(n->boot->tables, n->stop, 1)) return 0;
+    if (n->held || !n->stop || !poke(n->boot->tables, n->stop, 1)) return 0;
+    n->held = 1;
     /* A processor that is still in the firmware's waiting loop has a table of
      * traps that may be gone. An interrupt would restart the machine. */
     for (u32 i = 0; i < n->boot->processor_count; i++)
@@ -122,48 +132,27 @@ u32 nucleus_freeze(struct nucleus *n) {
 }
 
 void nucleus_continue(struct nucleus *n) {
-    if (n->stop && poke(n->boot->tables, n->stop, 0)) wait_while(n, STOPPED);
+    if (n->held && poke(n->boot->tables, n->stop, 0)) wait_while(n, STOPPED);
+    n->held = 0;
 }
 
-static void put_place(const struct nucleus *n, struct text *t, u64 address) {
-    u64 offset;
-    const char *name = symbol_at(&n->image, address, &offset);
-    if (name)
-        put(t, "%llx (%s + %llu)", address, name, offset);
-    else
-        put(t, "%llx (no function)", address);
+u32 nucleus_processor(const struct nucleus *n, u32 i, struct processor *p) {
+    u32 state = state_of(n, i);
+    if (state == STOPPED && look(n->boot->tables, place_of(n, i), p,
+                                 sizeof *p) != sizeof *p)
+        return RUNNING;
+    return state;
 }
 
-void nucleus_describe(const struct nucleus *n, struct text *t) {
-    u32 waiting = 0;
-    for (u32 i = 0; i < n->boot->processor_count; i++) {
-        u32 number = n->boot->processors[i], state = state_of(n, i);
-        struct processor p;
-        if (state == NOT_OURS) {
-            waiting++;
-            continue;
-        }
-        if (state != STOPPED || look(n->boot->tables, place_of(n, i), &p,
-                                     sizeof p) != sizeof p) {
-            put(t, "processor %u of the nucleus does not answer\n", number);
-            continue;
-        }
-        put(t, "processor %u of the nucleus stands at ", number);
-        put_place(n, t, p.registers.rip);
-        put(t, "\nprocessor %u of the nucleus was called from", number);
-        /* the chain of saved RBP registers, as in faults.c */
-        u64 rbp = p.registers.rbp, saved[2];
-        for (int depth = 0; depth < CRASH_CALLERS && rbp &&
-                            look(n->boot->tables, rbp, saved, sizeof saved) ==
-                                sizeof saved;
-             depth++) {
-            put(t, " ");
-            put_place(n, t, saved[1]);
-            if (saved[0] <= rbp) break;
-            rbp = saved[0];
-        }
-        put(t, "\n");
+u32 nucleus_callers(const struct nucleus *n, const struct trap *t, u64 *list) {
+    /* the chain of saved RBP registers, as in faults.c */
+    u64 rbp = t->rbp, saved[2];
+    u32 count = 0;
+    while (count < CRASH_CALLERS && rbp &&
+           look(n->boot->tables, rbp, saved, sizeof saved) == sizeof saved) {
+        list[count++] = saved[1];
+        if (saved[0] <= rbp) break;
+        rbp = saved[0];
     }
-    if (waiting)
-        put(t, "%u of its processors have not been started\n", waiting);
+    return count;
 }

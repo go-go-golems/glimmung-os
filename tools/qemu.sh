@@ -17,8 +17,8 @@
 # reader as on the laptop.
 #
 # With monitor=on the machine gets a USB network adapter, and a port of this
-# computer leads to it: PORT, or one that is free. out/run/NAME/address says
-# which. BEHIND_HUB=1 puts the adapter behind a hub.
+# computer leads to it: PORT, or one that is free. tools/glim finds it in
+# out/run/NAME/address. BEHIND_HUB=1 puts the adapter behind a hub.
 #
 # With KEEP=1 the machine stays as it is until the seconds are over, and
 # tools/ask-qemu can look into it.
@@ -38,6 +38,7 @@ case " $* " in *" monitor=on "*)
     port=${PORT:-$(python3 -c 'import socket
 s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')}
     echo "127.0.0.1:$port" >"$run/address"
+    echo "key=$(cat out/key)" >>"$run/glimmung.cfg"
     # The filter only has a timer, every 1000 us. The simulator's main loop
     # sleeps while the monitor works, and does not see a new connection until
     # its next timer. Without this one, that takes half a second.

@@ -148,65 +148,107 @@ test_neighbour() {
         planted neighbour "where nothing is mapped" \
             "out/run/test-$name/serial.txt"
 }
-# it hangs with interrupts off, and the monitor says where, more than once
-test_hang() {
-    PROCESSORS=3 UNTIL="end of look" boots "0 processors did not answer" \
-        monitor=on trial=hang look_after=50 &&
-        planted hang "(trial_hang + " "out/run/test-$name/serial.txt"
-}
-# A hundred times a new nucleus in the place of one that hangs, and is held and
-# asked before. Each start has to report the same free memory. After 1 ms a few
-# of them have not reached the loop yet, when the computer is busy.
-test_restart() {
-    PROCESSORS=2 UNTIL="the last one" boots "that was restart 100" \
-        monitor=on monitor_memory=64 trial=hang look_after=1 restarts=100 &&
-        log=out/run/test-$name/serial.txt &&
-        [ "$(grep -c "held after .*, 0 processors did not" "$log")" -ge 100 ] &&
-        [ "$(grep -c "^monitor: .* stands at .*(trial_hang" "$log")" -ge 90 ] &&
-        [ "$(grep "frames are free" "$log" | sort -u | wc -l)" = 1 ] &&
-        [ "$(grep -c "^nucleus: boot 1, start " "$log")" -ge 100 ]
-}
-# serves [key=value ...]: a machine that runs until the test is over. An old
-# log would answer for it.
+
+# ---- the monitor over the network ----
+# A machine that runs until the test is over. glim waits until it answers.
 serves() {
-    log=out/run/test-$name/serial.txt
     rm -rf "out/run/test-$name"
     mkdir -p "out/run/test-$name"
     KEEP=1 WAIT=60 RUN=test-$name tools/qemu.sh monitor=on "$@" >/dev/null &
     machine=$!
     trap 'kill $machine 2>/dev/null; wait $machine' EXIT
 }
-# This computer asks for a connection. The first thing that arrives is a frame
-# to everybody, of the kind 0806: who has the address 10.0.2.15 (0a 00 02 0f)?
-test_frame() {
+glim() { RUN=test-$name tools/glim "$@"; }
+# the line of nucleus/trials.c with "planted: TRIAL", as glim prints it
+line_of() {
+    echo "nucleus/trials.c:$(grep -n "planted: $1 " nucleus/trials.c |
+        cut -d: -f1)"
+}
+
+# it hangs with interrupts off, and the monitor says where, more than once
+test_hang() {
+    PROCESSORS=3 serves trial=hang
+    says=out/run/test-$name/says.txt
+    glim freeze >"$says" && glim continue >>"$says" && glim freeze >>"$says" &&
+        [ "$(grep -c "stands at .*$(line_of hang)\$" "$says")" = 2 ] &&
+        grep "processor 2 of the nucleus: not started" "$says"
+}
+# A hundred times a new nucleus in the place of one that hangs, and is held and
+# asked before. Each start has to report the same free memory.
+test_restart() {
+    PROCESSORS=2 serves monitor_memory=64 trial=hang
+    glim state || return 1
+    at=http://$(cat "out/run/test-$name/address")
+    post() { curl -sf -m 5 -X POST -H "Glimmung-Key: $(cat out/key)" "$at/$1"; }
+    for i in $(seq 100); do
+        # a new nucleus needs a moment until it hangs
+        for try in $(seq 20); do
+            post freeze >"$out/restart-held.txt"
+            grep -m1 '"name": "trial_hang + ' "$out/restart-held.txt" && break
+            post continue >/dev/null
+        done
+        post nucleus >/dev/null
+    done >"$out/restart-says.txt"
+    [ "$(wc -l <"$out/restart-says.txt")" = 100 ] &&
+        glim state | grep "start 101 of" || return 1
+    log=out/run/test-$name/serial.txt
+    [ "$(grep "frames are free" "$log" | sort -u | wc -l)" = 1 ] &&
+        [ "$(grep -c "^nucleus: boot 1, start " "$log")" = 101 ]
+}
+# Every tenth message is lost. A file goes there and comes back, and it is still
+# a nucleus that runs. With fewer losses, a file of some megabytes does.
+test_lossy() {
+    PROCESSORS=2 serves "lose=${1:-10}"
+    { cat out/nucleus.elf; head -c "${2:-100000}" /dev/urandom; } \
+        >"$out/$name.elf"
+    glim start "$out/$name.elf" | grep "start 2 of" &&
+        glim file "$out/$name-back.elf" &&
+        cmp "$out/$name.elf" "$out/$name-back.elf"
+}
+test_large() { test_lossy 200 12000000; }
+# a crash, then another trial of the same nucleus, without a restart
+test_repair() {
+    PROCESSORS=2 serves trial=null
+    glim state | grep "crashed at .*$(line_of null)\$" &&
+        glim start trial=breakpoint | grep "start 2 of .*running" &&
+        sleep 0.2 && glim log | grep "and on it goes"
+}
+# nobody without the key, no broken nucleus, nothing for pages from elsewhere
+test_key() {
     PROCESSORS=2 serves
-    says "a network adapter, 40:54:00:12:34:56" || return 1
-    curl -s -m 2 "http://$(cat "out/run/test-$name/address")/"
-    says "ff ff ff ff ff ff 52 55 0a 00 02 02 08 06" && says "0a 00 02 0f"
+    glim state || return 1
+    at=http://$(cat "out/run/test-$name/address")
+    says() { curl -s -m 5 -o /dev/null -w "%{http_code}" "$@"; }
+    key="Glimmung-Key: $(cat out/key)"
+    [ "$(says "$at/")" = 200 ] && [ "$(says "$at/state")" = 403 ] &&
+        [ "$(says -H "Glimmung-Key: 0" "$at/state")" = 403 ] &&
+        [ "$(says -H "${key%?}" "$at/state")" = 403 ] &&
+        [ "$(says -H "${key}0" "$at/state")" = 403 ] &&
+        [ "$(says -H "$key" "$at/state")" = 200 ] &&
+        [ "$(says -H "$key" "$at/nothing")" = 404 ] &&
+        [ "$(says -H "$key" -X POST "$at/state")" = 405 ] &&
+        [ "$(says -H "$key" --data-binary @AGENTS.md "$at/nucleus")" = 409 ] &&
+        ! curl -si -m 5 -X OPTIONS -H "Origin: http://example.com" "$at/state" |
+            grep -i "access-control" &&
+        glim state | grep "start 1 of .*running"
 }
-# says TEXT: it appears in $log within 30 seconds
-says() {
-    for i in $(seq 300); do
-        grep -F "$1" "$log" && return
-        sleep 0.1
-    done
-    return 1
-}
-# behind a hub; pulled out, and put into another socket
+# the adapter is behind a hub, is pulled out, and comes back
 test_plug() {
     BEHIND_HUB=1 PROCESSORS=2 serves
-    says "a network adapter" || return 1
-    RUN=test-$name UNTIL="a network adapter" tools/ask-qemu "device_del adapter"
-    says "the network adapter is gone" &&
-        says "no network adapter is plugged in" || return 1
-    RUN=test-$name UNTIL="is gone" tools/ask-qemu \
-        "device_add usb-net,id=adapter,netdev=net,bus=usb.0,port=1.2"
-    for i in $(seq 300); do
-        [ "$(grep -c "a network adapter, " "$log")" = 2 ] && return
+    glim state || return 1
+    RUN=test-$name UNTIL="the network is there" tools/ask-qemu \
+        "device_del adapter"
+    log=out/run/test-$name/serial.txt
+    for i in $(seq 150); do
+        grep "no network adapter" "$log" && break
         sleep 0.1
     done
-    return 1
+    grep "the network adapter is gone" "$log" || return 1
+    RUN=test-$name UNTIL="is gone" tools/ask-qemu \
+        "device_add usb-net,id=adapter,netdev=net,bus=usb.0,port=1.2"
+    glim state | grep "start 1 of .*running"
 }
+# it says so, and does not wait for a second one
 test_alone() { boots "there is only one processor" monitor=on; }
 
 # this script calls itself for each of them

@@ -7,7 +7,8 @@
 
 A card gets a partition table (GPT) with two partitions:
 
-  boot    1 GiB, FAT32: the loader, the kernels and glimmung.cfg
+  boot    1 GiB, FAT32: the loader, the kernels and glimmung.cfg with the
+          key from out/key
   debug   8 GiB, no file system: where the monitor keeps its history. Its first
           block has a mark, and the monitor writes nowhere without it
 
@@ -110,6 +111,9 @@ size={DEBUG_SIZE // SECTOR}, type={DEBUG_TYPE}, name="GLIMMUNG DEBUG"
     card = os.path.join(here, "out/card")
     files = sorted(os.path.join(card, f) for f in os.listdir(card))
     run("mcopy", "-s", "-i", fat, *files, "::")
+    # The monitor answers only to who has this key. tools/glim reads it here.
+    run("mcopy", "-i", fat, "-", "::glimmung.cfg",
+        text=f"key={read(here, 'out/key')}\n")
 
     parts = re.findall(r"start= *(\d+), size= *(\d+), .*?uuid=([0-9A-F-]+)",
                        run("sfdisk", "--dump", path))
