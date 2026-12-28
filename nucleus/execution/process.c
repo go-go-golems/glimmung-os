@@ -7,6 +7,9 @@
 #include "../../arch/x86_64/alarm.h"
 #include "../../arch/x86_64/cpu.h"
 #include "../../arch/x86_64/paging.h"
+#include "../../arch/x86_64/processor.h"
+#include "../../abi/ring.h"
+#include "../device/interrupt.h"
 #include "../../lib/kernel/events.h"
 #include "../../lib/kernel/log.h"
 #include "../../lib/program/bundle.h"
@@ -18,6 +21,7 @@ enum { TURN_MS = 5 };
 struct process the_processes[PROCESSES];
 static struct process *current; /* it ran last, and its space is in use */
 static const struct boot_info *boot;
+static u8 first_fractions[FRACTIONS] __attribute__((aligned(16)));
 static u64 since; /* it runs since then, and this is not in its account yet */
 
 u64 ticks_ns(u64 ticks) {
@@ -71,6 +75,7 @@ void process_starts(struct process *p, u64 entry, u64 stack, u64 argument) {
         .rip = entry, .cs = PROGRAM_CODE, .flags = INTERRUPTS_ON | ALWAYS_1,
         .rsp = stack, .ss = PROGRAM_DATA, .rdi = argument,
     };
+    memcpy(p->fractions, first_fractions, FRACTIONS);
     u64 low = lowest(p);
     p->used = low == FOR_EVER ? 0 : low;
     p->thread = THREAD_READY;
@@ -89,7 +94,7 @@ static void wake(struct process *p) {
 static const char *load(struct process *p, const void *file, u64 bytes) {
     u64 entry;
     const char *wrong = program_check(
-        file, bytes, PROGRAM_SETTINGS, &entry);
+        file, bytes, PROGRAM_NET, &entry);
     if (wrong) return wrong;
     struct program_part part;
     for (int i = 0; program_part(file, i, &part); i++)
@@ -106,9 +111,13 @@ static const char *load(struct process *p, const void *file, u64 bytes) {
                        MAP_WRITE | MAP_NO_RUN))
             return "there is too little memory for its stack";
     if (!space_lend(&p->space, PROGRAM_BUNDLE, boot->bundle,
-                    boot->bundle_bytes) ||
-        !space_lend(&p->space, PROGRAM_SETTINGS, boot->settings, PAGE))
+                    boot->bundle_bytes, 0) ||
+        !space_lend(&p->space, PROGRAM_SETTINGS, boot->settings, PAGE, 0))
         return "there is too little memory to show it the bundle";
+    if (boot->net && (interrupt_open(p, 0) != PROGRAM_NET_INTERRUPT ||
+                      !space_lend(&p->space, PROGRAM_NET, boot->net,
+                                  sizeof(struct net_ring), MAP_WRITE)))
+        return "it cannot get the network card";
     /* as after a call: a function expects a multiple of 16, less 8 */
     process_starts(p, entry, PROGRAM_STACK_TOP - 8, boot->bundle_bytes);
     return 0;
@@ -120,6 +129,8 @@ const char *process_first(const struct boot_info *b) {
     boot = b;
     since = ticks();
     spaces_start(b->tables);
+    processor_with_fractions();
+    fractions_save(first_fractions);
     if (!alarm_start()) return "this processor has no alarm that we know";
     if (!e) return "the bundle of programs is damaged";
     struct process *p = process_new(0, e->name, 1u << 20);
@@ -211,6 +222,8 @@ _Noreturn void processes_run(void) {
             quiet = 0;
             if (p != current) {
                 event_by(p->number, EVENT_RUN, 0, 0);
+                if (current) fractions_save(current->fractions);
+                fractions_load(p->fractions);
                 write_cr3(p->space.tables);
                 current = p;
             }
@@ -245,6 +258,8 @@ _Noreturn void program_stopped(struct trap *t) {
         call_from(p);
     else if (t->vector == TRAP_ALARM)
         alarm_taken();
+    else if (t->vector - TRAP_DEVICE < DEVICES)
+        interrupt_came((u32)t->vector);
     else if (t->vector != TRAP_SPURIOUS) {
         p->report.trap = t->vector;
         p->report.at = t->rip;

@@ -2,14 +2,18 @@
 #include "program.h"
 #include "../../lib/program/bundle.h"
 
-i64 call(enum call number, u64 a, u64 b, u64 c, u64 d) {
+static i64 call5(enum call number, u64 a, u64 b, u64 c, u64 d, u64 e) {
     i64 result = number;
     register u64 r10 __asm__("r10") = d;
+    register u64 r8 __asm__("r8") = e;
     __asm__ volatile("int $0x80"
                      : "+a"(result)
-                     : "D"(a), "S"(b), "d"(c), "r"(r10)
+                     : "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8)
                      : "memory");
     return result;
+}
+i64 call(enum call number, u64 a, u64 b, u64 c, u64 d) {
+    return call5(number, a, b, c, d, 0);
 }
 
 void say(const char *format, ...) {
@@ -61,14 +65,14 @@ i64 endpoint_create(void) { return call(CALL_ENDPOINT_CREATE, 0, 0, 0, 0); }
 i64 endpoint_bind(i64 endpoint, i64 process) {
     return call(CALL_ENDPOINT_BIND, (u64)endpoint, (u64)process, 0, 0);
 }
-i64 send(i64 endpoint, const void *from, u64 bytes, u64 until) {
-    return call(CALL_SEND, (u64)endpoint, (u64)from, bytes, until);
+i64 send(i64 endpoint, const void *from, u64 bytes, u64 until, u64 room) {
+    return call5(CALL_SEND, (u64)endpoint, (u64)from, bytes, until, room);
 }
 i64 collect(i64 request, void *to, u64 room) {
     return call(CALL_COLLECT, (u64)request, (u64)to, room, 0);
 }
-i64 take(i64 endpoint, void *to, u64 room, u64 *request) {
-    return call(CALL_TAKE, (u64)endpoint, (u64)to, room, (u64)request);
+i64 take(i64 endpoint, void *to, u64 room, struct taken *taken) {
+    return call(CALL_TAKE, (u64)endpoint, (u64)to, room, (u64)taken);
 }
 i64 reply(u64 request, const void *from, u64 bytes) {
     return call(CALL_REPLY, request, (u64)from, bytes, 0);
@@ -77,7 +81,7 @@ i64 reply(u64 request, const void *from, u64 bytes) {
 i64 ask(i64 endpoint, const void *from, u64 bytes, void *to, u64 room,
         u64 until) {
     struct happening h;
-    i64 r = send(endpoint, from, bytes, until);
+    i64 r = send(endpoint, from, bytes, until, room);
     if (r < 0) return r;
     for (;;) {
         i64 got = collect(r, to, room);
@@ -87,9 +91,16 @@ i64 ask(i64 endpoint, const void *from, u64 bytes, void *to, u64 room,
     }
 }
 
+i64 memory_more(void *at, u64 bytes) {
+    return call(CALL_MEMORY_MORE, (u64)at, bytes, 0, 0);
+}
+i64 memory_lend(i64 process, u64 there, const void *mine, u64 bytes) {
+    return call(CALL_MEMORY_LEND, (u64)process, there, (u64)mine, bytes);
+}
+
 i64 process_load(const char *name, const void *file, u64 bytes, u64 most,
                  u64 *entry) {
-    if (program_check(file, bytes, PROGRAM_SETTINGS, entry)) return BAD_ADDRESS;
+    if (program_check(file, bytes, PROGRAM_NET, entry)) return BAD_ADDRESS;
     i64 process = process_create(name, most), bad = 0;
     if (process < 0) return process;
     struct program_part part;

@@ -14,6 +14,8 @@ enum {
     TRAP_MACHINE_CHECK = 18,
     TRAP_NMI = 2,
     TRAP_ALARM = 0x40, /* alarm.h */
+    TRAP_DEVICE = 0x50, /* and those behind it: interrupts of devices */
+    DEVICES = 16,
     TRAP_SPURIOUS = 0xff, /* the APIC has changed its mind */
     TRAP_CALL = 0x80, /* a program wants something: int $0x80 */
     TRAPS = 256
@@ -52,6 +54,8 @@ void traps_save_to(struct trap *t);
 /* Then this is called, on an empty stack. It must not return. A kernel without
  * programs has none. */
 _Noreturn void program_stopped(struct trap *t) __attribute__((weak));
+/* An interrupt of a device, also while no program runs. */
+void interrupt_came(u32 trap) __attribute__((weak));
 /* Goes on with the program that has these registers. */
 _Noreturn void program_goes_on(const struct trap *t);
 

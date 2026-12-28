@@ -50,7 +50,7 @@ static void close(struct handle *h) {
     if (o->kind == PROCESS)
         process_unused((struct process *)((u8 *)o -
                                           offsetof(struct process, object)));
-    else
+    else if (o->kind == ENDPOINT)
         endpoint_unused(o);
 }
 i64 handle_close(struct process *p, i64 number) {

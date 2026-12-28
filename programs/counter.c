@@ -10,16 +10,16 @@ i64 program(u64 version) {
     for (u32 answered = 1;; answered++) {
         struct happening h;
         struct counter_question q;
-        u64 request;
+        struct taken t;
         if (wait(FOR_EVER, &h)) return 1;
-        i64 got = take(h.which, &q, sizeof q, &request);
+        i64 got = take(h.which, &q, sizeof q, &t);
         if (got == NOT_YET || got == NOT_ALLOWED) continue;
         if (got != sizeof q) return 2;
         if (q.what == FAIL_BEFORE) *nowhere = 1;
         count += q.number;
         if (version == COUNTER_WRONG && answered % 1000 == 0) count++;
         if (q.what == FAIL_AFTER) *nowhere = 1;
-        reply(request, &(struct counter_answer){ count, version },
+        reply(t.request, &(struct counter_answer){ count, version },
               sizeof(struct counter_answer));
         if (q.what == HAND_OVER) return 0;
     }

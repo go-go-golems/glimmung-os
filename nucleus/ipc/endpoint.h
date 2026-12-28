@@ -19,7 +19,9 @@ struct request {
     enum { QUEUED, TAKEN, ANSWERED, GONE_UNSEEN, GONE_UNKNOWN } state;
     u32 bytes;
     u64 until; /* ticks */
-    u64 frame; /* the question, and later the answer. It is the client's */
+    /* the question, and later the answer. They are the client's */
+    u64 frames[MESSAGE / PAGE];
+    u32 pages, unused;
     struct process *client, *taker;
     struct endpoint *at;
     struct request *next;
@@ -37,10 +39,10 @@ void endpoint_bind(struct endpoint *e, struct process *receiver);
 
 /* These are the calls of the same names. from and to are the program's. */
 i64 request_send(struct process *p, struct endpoint *e, u64 from, u64 bytes,
-                 u64 until);
+                 u64 until, u64 room);
 i64 request_collect(struct process *p, u64 number, u64 to, u64 room);
 i64 request_take(struct process *p, struct endpoint *e, u64 to, u64 room,
-                 u64 number_to);
+                 u64 taken_to);
 i64 request_reply(struct process *p, u64 number, u64 from, u64 bytes);
 
 /* one of its requests that has its end, or 0 */

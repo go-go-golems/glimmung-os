@@ -11,7 +11,7 @@
 
 /* Things that a handle can mean. They live as long as there is one. */
 struct object {
-    enum { NOTHING, PROCESS, ENDPOINT } kind;
+    enum { NOTHING, PROCESS, ENDPOINT, INTERRUPT } kind;
     u32 handles; /* so many mean it */
 };
 
@@ -25,6 +25,7 @@ enum thread_state { THREAD_NEW, THREAD_READY, THREAD_WAITS, THREAD_ENDED };
 struct process {
     /* The processor writes here itself when the program is interrupted. */
     struct trap registers __attribute__((aligned(16)));
+    u8 fractions[512]; /* those of SSE, while another process runs */
     struct object object;
     enum thread_state thread;
     int in_use;

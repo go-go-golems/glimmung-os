@@ -26,8 +26,26 @@ static struct request *new_request(void) {
 
 static void free_request(struct request *r) {
     r->client->requests--;
-    space_return(&r->client->space, r->frame);
+    while (r->pages) space_return(&r->client->space, r->frames[--r->pages]);
     r->number = 0;
+}
+
+/* Copies between the request's pages and a program. 0: it has no such memory. */
+static int copy_in(struct request *r, struct process *p, u64 from, u64 bytes) {
+    for (u32 i = 0; i * (u64)PAGE < bytes; i++)
+        if (!space_read(&p->space, from + i * (u64)PAGE,
+                        (void *)(DIRECT + r->frames[i]),
+                        MIN(PAGE, bytes - i * (u64)PAGE)))
+            return 0;
+    return 1;
+}
+static int copy_out(const struct request *r, struct process *p, u64 to) {
+    for (u32 i = 0; i * (u64)PAGE < r->bytes; i++)
+        if (!space_write(&p->space, to + i * (u64)PAGE,
+                         (void *)(DIRECT + r->frames[i]),
+                         MIN(PAGE, r->bytes - i * (u64)PAGE)))
+            return 0;
+    return 1;
 }
 
 static void leave_queue(struct request *r) {
@@ -70,27 +88,29 @@ u64 requests_look(u64 now) {
 }
 
 i64 request_send(struct process *p, struct endpoint *e, u64 from, u64 bytes,
-                 u64 until) {
-    if (bytes > MESSAGE) return TOO_LARGE;
-    if (p->requests == REQUESTS_EACH) return NO_ROOM;
-    u64 frame = space_borrow(&p->space);
-    if (!frame) return NO_ROOM;
-    if (!space_read(&p->space, from, (void *)(DIRECT + frame), bytes)) {
-        space_return(&p->space, frame);
-        return BAD_ADDRESS;
-    }
-    struct request *r = new_request();
-    if (!r) {
-        space_return(&p->space, frame);
-        return NO_ROOM;
+                 u64 until, u64 room) {
+    if (bytes > MESSAGE || room > MESSAGE) return TOO_LARGE;
+    struct request *r = p->requests < REQUESTS_EACH ? new_request() : 0;
+    if (!r) return NO_ROOM;
+    r->client = p;
+    p->requests++;
+    /* The room for the answer is there before anybody begins to work on it. */
+    u64 pages = ROUND_UP(MAX(MAX(bytes, room), 1), PAGE) / PAGE;
+    i64 bad = 0;
+    while (!bad && r->pages < pages)
+        if ((r->frames[r->pages] = space_borrow(&p->space)))
+            r->pages++;
+        else
+            bad = NO_ROOM;
+    if (!bad && !copy_in(r, p, from, bytes)) bad = BAD_ADDRESS;
+    if (bad) {
+        free_request(r);
+        return bad;
     }
     r->state = QUEUED;
     r->bytes = (u32)bytes;
     r->until = until;
-    r->frame = frame;
-    r->client = p;
     r->at = e;
-    p->requests++;
     if (e->last)
         e->last->next = r;
     else
@@ -102,14 +122,14 @@ i64 request_send(struct process *p, struct endpoint *e, u64 from, u64 bytes,
 }
 
 i64 request_take(struct process *p, struct endpoint *e, u64 to, u64 room,
-                 u64 number_to) {
+                 u64 taken_to) {
     struct request *r = e->first;
     if (e->receiver != p) return NOT_ALLOWED;
     if (!r) return NOT_YET;
     if (r->bytes > room) return TOO_LARGE;
+    const struct taken t = { r->number, r->client->number, 0 };
     /* first everything that can fail */
-    if (!space_write(&p->space, to, (void *)(DIRECT + r->frame), r->bytes) ||
-        !space_write(&p->space, number_to, &r->number, sizeof r->number))
+    if (!copy_out(r, p, to) || !space_write(&p->space, taken_to, &t, sizeof t))
         return BAD_ADDRESS;
     leave_queue(r);
     r->state = TAKEN;
@@ -121,9 +141,8 @@ i64 request_take(struct process *p, struct endpoint *e, u64 to, u64 room,
 i64 request_reply(struct process *p, u64 number, u64 from, u64 bytes) {
     struct request *r = find(number);
     if (!r || r->state != TAKEN || r->taker != p) return NO_SUCH_REQUEST;
-    if (bytes > MESSAGE) return TOO_LARGE;
-    if (!space_read(&p->space, from, (void *)(DIRECT + r->frame), bytes))
-        return BAD_ADDRESS;
+    if (bytes > r->pages * (u64)PAGE) return TOO_LARGE;
+    if (!copy_in(r, p, from, bytes)) return BAD_ADDRESS;
     r->bytes = (u32)bytes;
     ends(r, ANSWERED);
     event_by(p->number, EVENT_REPLY, number, bytes);
@@ -139,8 +158,7 @@ i64 request_collect(struct process *p, u64 number, u64 to, u64 room) {
                                             : (i64)r->bytes;
     if (r->state == ANSWERED) {
         if (r->bytes > room) return TOO_LARGE;
-        if (!space_write(&p->space, to, (void *)(DIRECT + r->frame), r->bytes))
-            return BAD_ADDRESS;
+        if (!copy_out(r, p, to)) return BAD_ADDRESS;
     }
     free_request(r);
     return result;

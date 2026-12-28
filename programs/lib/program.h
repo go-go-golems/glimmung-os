@@ -24,9 +24,10 @@ i64 handle_close(i64 mine);
 
 i64 endpoint_create(void);
 i64 endpoint_bind(i64 endpoint, i64 process);
-i64 send(i64 endpoint, const void *from, u64 bytes, u64 until);
+/* room: how large the answer may be */
+i64 send(i64 endpoint, const void *from, u64 bytes, u64 until, u64 room);
 i64 collect(i64 request, void *to, u64 room);
-i64 take(i64 endpoint, void *to, u64 room, u64 *request);
+i64 take(i64 endpoint, void *to, u64 room, struct taken *taken);
 i64 reply(u64 request, const void *from, u64 bytes);
 
 /* Sends and waits for the answer. For programs that have one request at a time
@@ -37,5 +38,8 @@ i64 ask(i64 endpoint, const void *from, u64 bytes, void *to, u64 room,
  * refusal. *entry is where it begins. */
 i64 process_load(const char *name, const void *file, u64 bytes, u64 most_pages,
                  u64 *entry);
+
+i64 memory_more(void *at, u64 bytes);
+i64 memory_lend(i64 process, u64 there, const void *mine, u64 bytes);
 
 i64 call(enum call number, u64 a, u64 b, u64 c, u64 d);

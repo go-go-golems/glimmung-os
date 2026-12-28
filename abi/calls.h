@@ -27,10 +27,16 @@ enum call {
 
     CALL_ENDPOINT_CREATE, /* -> handle */
     CALL_ENDPOINT_BIND,   /* endpoint, process that may take, or 0: nobody */
-    CALL_SEND,    /* endpoint, from, bytes, until -> number of the request */
+    CALL_SEND,    /* endpoint, from, bytes, until, room for the answer: the larger
+                   * one of both sizes counts as memory of the client
+                   * -> number of the request */
     CALL_COLLECT, /* request, to, room -> bytes of the answer */
-    CALL_TAKE,    /* endpoint, to, room, u64 *request -> bytes */
+    CALL_TAKE,    /* endpoint, to, room, struct taken * -> bytes */
     CALL_REPLY,   /* request, from, bytes */
+
+    CALL_MEMORY_MORE, /* address, bytes: new pages for the program itself */
+    CALL_MEMORY_LEND, /* process, address there, address here, bytes. Only memory
+                       * that was lent to this program and never goes away */
     CALLS
 };
 
@@ -48,7 +54,7 @@ enum refusal {
     WRONG_STATE = -11 /* such a process cannot be started or changed any more */
 };
 
-enum { LOG_LINE = 200, MESSAGE = 4096, REQUESTS_EACH = 16, HANDLES_EACH = 32 };
+enum { LOG_LINE = 200, MESSAGE = 65536, REQUESTS_EACH = 16, HANDLES_EACH = 32 };
 #define FOR_EVER (~0ull)
 
 enum right {
@@ -59,9 +65,15 @@ enum right {
 
 /* What wait() reports. The same thing comes again until it is dealt with. */
 struct happening {
-    enum { TIME_IS_OVER, REQUEST_HAS_ENDED, CHILD_HAS_ENDED, ENDPOINT_HAS } kind;
+    enum { TIME_IS_OVER, REQUEST_HAS_ENDED, CHILD_HAS_ENDED, ENDPOINT_HAS,
+           INTERRUPT_CAME /* this one is reported only once */ } kind;
     u32 unused;
     i64 which; /* the request, or the handle */
+};
+
+struct taken {
+    u64 request;
+    u32 client, unused; /* the number of the process that has sent it */
 };
 
 struct memory_order {
@@ -88,3 +100,6 @@ enum { PROGRAM_STACK_PAGES = 16 }; /* and below them nothing is mapped */
  * settings are lines "key=value", with a 0 at the end. */
 #define PROGRAM_BUNDLE 0x0000100000000000ull
 #define PROGRAM_SETTINGS (PROGRAM_BUNDLE - PAGE)
+/* the network card (ring.h), if there is one, and its interrupt is this handle */
+#define PROGRAM_NET 0x0000080000000000ull
+enum { PROGRAM_NET_INTERRUPT = 1 << 8 | 1 };

@@ -35,3 +35,4 @@ void send_start(u32 processor, u64 page) {
     send(processor, START | (u32)(page / PAGE));
 }
 void send_nmi(u32 processor) { send(processor, NMI); }
+void send_interrupt(u32 processor, u32 trap) { send(processor, trap); }

@@ -88,6 +88,10 @@ void trap(struct trap *t) {
         return;
     }
     if (t->vector == TRAP_SPURIOUS) return;
+    if (t->vector - TRAP_DEVICE < DEVICES && interrupt_came) {
+        interrupt_came((u32)t->vector);
+        return;
+    }
     event(EVENT_TRAP, t->rip, t->vector);
     if (t->vector == TRAP_BREAKPOINT) {
         log("%s: breakpoint before %llx\n", kernel_name, t->rip);

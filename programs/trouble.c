@@ -11,7 +11,6 @@ i64 program(u64 argument) {
     case 'c': *(volatile u32 *)(u64)program = 0; break;  /* its own code */
     case 'i': __asm__ volatile("cli"); break; /* stop all interrupts */
     case 'o': __asm__ volatile("out %al, $0x80"); break; /* a device */
-    case 'f': __asm__ volatile("xorps %xmm0, %xmm0"); break; /* fractions */
     case 's': __asm__ volatile("mov $16, %rsp; push %rax; push %rax; push %rax");
     }
     return 0;

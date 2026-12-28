@@ -55,11 +55,24 @@ void *space_add(struct space *s, u64 address, u64 rights) {
     return seen(frame);
 }
 
-int space_lend(struct space *s, u64 address, u64 physical, u64 bytes) {
+int space_lend(struct space *s, u64 address, u64 physical, u64 bytes,
+               u64 rights) {
     for (u64 at = 0; at < bytes; at += PAGE) {
         u64 *entry = entry_of(s, address + at, 1);
         if (!entry || *entry) return 0;
-        *entry = (physical + at) | LENT | MAP_NO_RUN | MAP_USER | PRESENT;
+        *entry = (physical + at) | rights | LENT | MAP_NO_RUN | MAP_USER | PRESENT;
+    }
+    return 1;
+}
+
+int space_lend_on(const struct space *from, u64 mine, struct space *to,
+                  u64 address, u64 bytes) {
+    for (u64 at = 0; at < bytes; at += PAGE) {
+        const u64 *entry = entry_of((struct space *)from, mine + at, 0);
+        if (!entry || !(*entry & LENT) ||
+            !space_lend(to, address + at, *entry & ENTRY_ADDRESS, PAGE,
+                        *entry & MAP_WRITE))
+            return 0;
     }
     return 1;
 }

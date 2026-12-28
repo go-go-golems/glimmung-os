@@ -18,8 +18,12 @@ int space_start(struct space *s, u32 most);
  * result is where the nucleus sees it. */
 void *space_add(struct space *s, u64 address, u64 rights);
 /* The same for memory that belongs to somebody else and is only shown to it. It
- * can read it. 0: no room for the tables. */
-int space_lend(struct space *s, u64 address, u64 physical, u64 bytes);
+ * can read it, and with MAP_WRITE also change it. 0: no room for the tables. */
+int space_lend(struct space *s, u64 address, u64 physical, u64 bytes,
+               u64 rights);
+/* Lends on what was lent to a space. 0: it was not, or there is no room. */
+int space_lend_on(const struct space *from, u64 mine, struct space *to,
+                  u64 address, u64 bytes);
 /* A frame that counts as one of the program's, but that it does not see: its
  * physical address, or 0. And back. */
 u64 space_borrow(struct space *s);

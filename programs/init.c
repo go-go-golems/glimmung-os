@@ -115,7 +115,7 @@ static void show_wrong(void) {
 static void show_trouble(void) {
     static const struct { char how; u64 trap; } cases[] = {
         { 'n', 14 }, { 'k', 14 }, { 'c', 14 }, { 'i', 13 },
-        { 'o', 13 }, { 'f', 6 },  { 's', 14 },
+        { 'o', 13 }, { 's', 14 },
     };
     for (u32 i = 0; i < COUNT(cases); i++) {
         struct process_report r = farewell(begin("trouble", (u64)cases[i].how));
@@ -180,9 +180,11 @@ static void show_fates(void) {
     for (u32 what = FAIL_BEFORE; what <= FAIL_AFTER; what++) {
         /* the second request is behind the one that kills the counter */
         q.what = what;
-        i64 first = send(public, &q, sizeof q, now() + 1000ull * MS);
+        i64 first = send(public, &q, sizeof q, now() + 1000ull * MS,
+                         sizeof(struct counter_answer));
         q.what = ADD;
-        i64 second = send(public, &q, sizeof q, now() + 1000ull * MS);
+        i64 second = send(public, &q, sizeof q, now() + 1000ull * MS,
+                         sizeof(struct counter_answer));
         check(farewell(counter.process).state == PROCESS_FAILED, "it failed");
         check(collect(first, 0, 0) == UNKNOWN, "a taken request: unknown");
         check(collect(second, 0, 0) == NOT_YET, "one that waits goes on");
@@ -198,22 +200,22 @@ static void show_fates(void) {
     endpoint_bind(public, 0);
     check(ask_counter(public, ADD, 1, &count) == EXPIRED, "nobody took it");
     /* I take a request, lose the endpoint, and may still answer once */
-    i64 mine = endpoint_create(), me = send(mine, &q, sizeof q, FOR_EVER);
-    u64 number;
-    check(take(mine, &q, sizeof q, &number) == NOT_ALLOWED, "not the receiver");
+    i64 mine = endpoint_create(), me = send(mine, &q, sizeof q, FOR_EVER, 0);
+    struct taken t;
+    check(take(mine, &q, sizeof q, &t) == NOT_ALLOWED, "not the receiver");
     check(reply((u64)me, &q, 8) == NO_SUCH_REQUEST, "nobody has taken it");
     check(collect(me, 0, 0) == NOT_YET, "nor answered");
     handle_close(mine);
     check(collect(me, 0, 0) == EXPIRED, "its endpoint is gone");
-    check(send(mine, &q, 8, 0) == NO_SUCH_HANDLE, "an old handle");
+    check(send(mine, &q, 8, 0, 0) == NO_SUCH_HANDLE, "an old handle");
     i64 other = endpoint_create();
     check(other > 0 && other != mine, "a place has a new number");
     check(call(99, 0, 0, 0, 0) == NO_SUCH_CALL, "no such call");
     check(call(CALL_LOG, 0xffff800000001000, 8, 0, 0) == BAD_ADDRESS,
           "the nucleus reads only my memory for me");
-    check(send(other, (void *)0x1000, 8, 0) == BAD_ADDRESS, "nor this");
-    for (int i = 0; i < REQUESTS_EACH; i++) send(other, &q, 8, FOR_EVER);
-    check(send(other, &q, 8, FOR_EVER) == NO_ROOM, "too many requests");
+    check(send(other, (void *)0x1000, 8, 0, 0) == BAD_ADDRESS, "nor this");
+    for (int i = 0; i < REQUESTS_EACH; i++) send(other, &q, 8, FOR_EVER, 0);
+    check(send(other, &q, 8, FOR_EVER, 0) == NO_ROOM, "too many requests");
     say("every request has the end that it should have");
 }
 

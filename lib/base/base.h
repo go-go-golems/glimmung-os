@@ -15,6 +15,7 @@ _Static_assert(sizeof(u32) == 4 && sizeof(u64) == 8, "number sizes");
 enum { PAGE = 4096 };
 #define COUNT(a) (sizeof(a) / sizeof *(a))
 #define MIN(a, b) ((a) < (b) ? (a) : (b))
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 #define ROUND_UP(n, to) (((n) + (to) - 1) / (to) * (to))
 
 /* the compiler calls the first three by itself, even without a C library */

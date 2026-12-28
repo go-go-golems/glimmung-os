@@ -47,7 +47,7 @@ if ! cat vendor/sqlite/*.txt vendor/sqlite/include/* vendor/sqlite/SHA256SUMS |
 fi
 
 # Programs run at another level and at low addresses.
-program="--target=x86_64-unknown-elf -fno-pic -mno-sse -mno-mmx
+program="--target=x86_64-unknown-elf -fno-pic
     -fno-omit-frame-pointer -fno-optimize-sibling-calls -fno-builtin $common"
 
 # compile KIND SOURCE...: prints the names of the object files

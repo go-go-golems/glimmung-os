@@ -17,3 +17,5 @@ void send_init(u32 processor);
 void send_start(u32 processor, u64 page);
 /* It is interrupted with trap TRAP_NMI. */
 void send_nmi(u32 processor);
+/* An ordinary interrupt. This one waits until it allows them. */
+void send_interrupt(u32 processor, u32 trap);

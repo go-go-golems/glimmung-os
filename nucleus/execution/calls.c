@@ -3,6 +3,7 @@
 #include "../../arch/x86_64/cpu.h"
 #include "../../arch/x86_64/paging.h"
 #include "../../lib/kernel/log.h"
+#include "../device/interrupt.h"
 #include "../ipc/endpoint.h"
 #include "process.h"
 
@@ -83,6 +84,19 @@ static i64 ask(struct process *p, i64 handle, u64 to) {
     return 0;
 }
 
+static int in_a_program(u64 address, u64 bytes) {
+    return address % PAGE == 0 && bytes && bytes % PAGE == 0 &&
+           address < PROGRAM_END && bytes <= PROGRAM_END - address;
+}
+/* If there is not enough, what was added stays. */
+static i64 more_memory(struct process *p, u64 address, u64 bytes) {
+    if (!in_a_program(address, bytes)) return BAD_ADDRESS;
+    for (u64 at = 0; at < bytes; at += PAGE)
+        if (!space_add(&p->space, address + at, MAP_WRITE | MAP_NO_RUN))
+            return NO_ROOM;
+    return 0;
+}
+
 static i64 with_child(struct process *p, u64 number, i64 handle, u64 a, u64 b,
                       u64 c) {
     i64 why;
@@ -94,6 +108,12 @@ static i64 with_child(struct process *p, u64 number, i64 handle, u64 a, u64 b,
         if (a >= PROGRAM_END || b > PROGRAM_END) return BAD_ADDRESS;
         process_starts(child, a, b, c);
         return 0;
+    case CALL_MEMORY_LEND:
+        if (child->thread != THREAD_NEW) return WRONG_STATE;
+        return in_a_program(a, c) && in_a_program(b, c) &&
+                       space_lend_on(&p->space, b, &child->space, a, c)
+                   ? 0
+                   : BAD_ADDRESS;
     case CALL_PROCESS_STOP: process_end(child, PROCESS_STOPPED, 0); return 0;
     case CALL_REVOKE: return handle_close(child, (i64)a);
     }
@@ -136,6 +156,8 @@ void wait_look(struct process *p, u64 now) {
         h.kind = CHILD_HAS_ENDED;
     else if ((h.which = endpoint_has(p)))
         h.kind = ENDPOINT_HAS;
+    else if ((h.which = interrupt_has(p)))
+        h.kind = INTERRUPT_CAME;
     else if (p->wait_until > now)
         return;
     p->registers.rax =
@@ -163,13 +185,15 @@ void call_from(struct process *p) {
     case CALL_PROCESS_START:
     case CALL_PROCESS_STOP:
     case CALL_REVOKE:
+    case CALL_MEMORY_LEND:
     case CALL_GRANT: result = with_child(p, t->rax, (i64)a, b, c, d); break;
+    case CALL_MEMORY_MORE: result = more_memory(p, a, b); break;
     case CALL_CLOSE: result = handle_close(p, (i64)a); break;
     case CALL_ENDPOINT_CREATE: result = endpoint_create(p); break;
     case CALL_ENDPOINT_BIND: result = bind(p, (i64)a, (i64)b); break;
     case CALL_SEND:
         e = endpoint_of(p, (i64)a, MAY_SEND, &result);
-        if (e) result = request_send(p, e, b, c, clock_ticks(d));
+        if (e) result = request_send(p, e, b, c, clock_ticks(d), t->r8);
         break;
     case CALL_TAKE:
         e = endpoint_of(p, (i64)a, MAY_TAKE, &result);

@@ -45,6 +45,11 @@ void processor_with_fractions(void) {
                      ::"m"(float_control), "m"(sse_control));
 }
 
+void fractions_save(void *to) { __asm__ volatile("fxsave64 (%0)" ::"r"(to) : "memory"); }
+void fractions_load(const void *from) {
+    __asm__ volatile("fxrstor64 (%0)" ::"r"(from) : "memory");
+}
+
 void processor_for_firmware(u64 tables) {
     write_cr3(tables);
     processor_with_fractions();
