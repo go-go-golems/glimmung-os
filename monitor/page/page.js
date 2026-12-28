@@ -57,7 +57,14 @@ function show(s) {
   const same = JSON.stringify([s.boot, s.nucleus]) === show.last;
   show.last = JSON.stringify([s.boot, s.nucleus]);
   state = s;
-  const n = s.nucleus;
+  const n = s.nucleus,
+    h = s.history;
+  $('kept').textContent = h.off
+    ? `There is none: ${h.off}`
+    : h.card.off
+      ? 'Only in memory'
+      : 'Also on the card';
+  $('kept').title = h.off || h.card.off || '';
   $('facts').textContent =
     (n ? `Start ${n.start} of boot ${s.boot}. Build ${n.build}. ` : '') +
     `The machine has been on for ${time(s.milliseconds)}.`;

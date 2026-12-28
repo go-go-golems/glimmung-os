@@ -27,7 +27,9 @@ and uses no interrupts:
 
 ```c
 for (;;) {
-    watch_nucleus();        /* pass on its log, notice a crash */
+    routes_watch_nucleus(); /* pass on its log, notice a crash */
+    history_look();         /* copy its new events into the database */
+    save_look(usb_starts);  /* once a second, save them on the card */
     keep_network();         /* start the adapter, again if it was lost */
     if (usb) usb_look();    /* what has the USB controller done? */
     net_look();             /* which frames have arrived? */
@@ -46,6 +48,8 @@ for (;;) {
 | `pci.c` | find the USB controller |
 | `usb/xhci.c`, `device.c`, `ethernet.c` | the controller, the devices at it, the network adapter |
 | `net/net.c`, `tcp.c`, `http.c` | from an Ethernet frame to a request |
+| `usb/storage.c` | the card reader |
+| `history/` | what every run did, in SQLite. See below |
 | `page/` | the page for the browser. It lies inside of `monitor.elf` |
 
 ## What can be asked
@@ -64,6 +68,55 @@ header `Glimmung-Key` with the key from `out/key`, except for the page itself.
 | `GET /nucleus` | the file of the nucleus that runs |
 | `POST /nucleus?set=LINES` | start the nucleus in the body, or the same one again if there is none |
 | `POST /reset` | restart the machine |
+| `POST /sql` | the rows for the question in the body. Only questions, and for two seconds at most |
+| `GET /history.db` | the database as a file |
+
+## The history
+
+The nucleus writes what it does into a ring of 4096 events
+([`lib/kernel/events.h`](../lib/kernel/events.h)). The monitor copies them into an
+SQLite database in its own memory. There they stay when the nucleus hangs,
+crashes or is replaced.
+
+```sh
+tools/glim differences          # what did this run do otherwise than the last?
+tools/glim sql "select run, why, settings, lost from runs"
+tools/glim sql "select use, count(*) from frames group by use"
+tools/glim history all.db       # and then: sqlite3 all.db
+```
+
+| Table | A row is |
+|---|---|
+| `runs` | a run of the nucleus: build, settings, begin and end, why it ended, the report of its crash, and how many events were lost |
+| `events` | an event: `run`, `seq`, `ns` since the machine's start, `cpu`, `event`, `a`, `b` |
+| `places` | where a processor stood when the nucleus was held or crashed. `depth` 0 is the place, 1 its caller |
+| `processors`, `frames` | the processors and the pages of memory at this moment. They are not stored, but read from the nucleus while you ask |
+| `differences` | the events in which the last two runs differ |
+
+`symbol(a)` gives the name for an address in the nucleus that runs now.
+
+With a card from `tools/make-card` in the reader, new rows are saved about once a
+second, and at once when the nucleus is held, crashes or is replaced. After a
+restart, the same tables show the runs on the card as well.
+`tools/read-card` takes the database from the card on another computer.
+
+| File | What it does |
+|---|---|
+| `history/ring.c` | take events out of the ring while somebody writes into it |
+| `history/history.c` | the tables, and how rows get into them |
+| `history/sql.c` | questions from outside, and what they may do |
+| `history/live.c` | `processors`, `frames`, `symbol()` |
+| `history/guard.S`, `guard.c` | come back if SQLite fails |
+| `history/save.c` | copy new rows to the card, and find those from before |
+| `history/files.c` | SQLite's files on numbered blocks |
+| `history/card.c` | our part of the card, and refusing all others |
+| `history/system.c`, `library.c` | what SQLite wants from an operating system and from C |
+
+- **If SQLite fails**, the history begins again and the monitor goes on. Try it
+  with `select fail()`.
+- **The oldest events go first** when there is little room. Rows in `runs` stay.
+- **The nucleus never waits.** It can write faster than the monitor reads. What
+  was overwritten is counted in `runs.lost`.
 
 ## Rules
 
@@ -78,17 +131,19 @@ header `Glimmung-Key` with the key from `out/key`, except for the page itself.
 ## What is missing, and what it cannot do
 
 - It has run in the simulator only, not on the laptop.
-- The history of events, in a database that can be asked with SQL, is not built.
+- While a question runs or the card is busy, the monitor does nothing else. A
+  question ends after two seconds.
 - The key is not encrypted. Use it on a cable between two computers, and on no
   other network.
 - Before `freeze` it looks whether the nucleus's tables for traps are whole, and
   refuses if they are not: the interrupt would restart the machine. It cannot see
   whether the processor still uses these tables. `tools/glim start` works in
   every case.
-- It finds the nucleus's log, crash record and stop word by their names,
-  `the_log`, `the_crash` and `the_stop`, and takes their layout from
-  [`lib/kernel/`](../lib/README.md). Nobody checks that both kernels were built
-  from the same headers. After a change there, restart the machine.
+- It finds the nucleus's log, events, crash record and stop word by their names,
+  such as `the_log` and `the_events`, and takes their layout from
+  [`lib/kernel/`](../lib/README.md). Both kernels carry a number that was computed
+  from these headers, and a nucleus with another number is refused. After a
+  change there, restart the machine.
 
 ## Read on
 

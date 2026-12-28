@@ -1,0 +1,106 @@
+#!/usr/bin/env python3
+"""read-card — take the monitor's history from a memory card.
+
+  tools/read-card out/card-disk.img history.db
+  sudo tools/read-card /dev/sdX history.db
+
+It only reads the card. It looks for the part with the history as
+monitor/history/card.c does, and takes it apart as monitor/history/files.c has
+written it. The result is an ordinary SQLite database. If the machine has lost
+its power, the last changes are still in the log. SQLite copies them into the
+database here."""
+import os, sqlite3, struct, sys, uuid, zlib
+
+BLOCK, LOG_FIRST, LOG = 4096, 3, 4096
+KIND = uuid.UUID("23dbfd18-fb41-48e2-a1f4-08e8a1621d7f")
+MARK = b"GLIMDEBUG 1\n".ljust(16, b"\0")
+
+
+def stop(why):
+    sys.exit(f"read-card: {why}")
+
+
+def read(f, at, n):
+    f.seek(at)
+    data = f.read(n)
+    if len(data) != n:
+        stop("the card ends too early")
+    return data
+
+
+def find(f):
+    """where our part begins, and its size in bytes"""
+    for sector in (512, 4096):
+        h = read(f, sector, sector)
+        if h[:8] == b"EFI PART":
+            break
+    else:
+        stop("this card has no GPT")
+    n, crc = struct.unpack_from("<II", h, 12)
+    if zlib.crc32(h[:16] + bytes(4) + h[20:n]) != crc:
+        stop("the card's table is damaged")
+    at, count, each, crc = struct.unpack_from("<QIII", h, 72)
+    entries = read(f, at * sector, count * each)
+    if zlib.crc32(entries) != crc:
+        stop("the card's list of parts is damaged")
+    ours = [e for e in (entries[i:i + each] for i in
+                        range(0, len(entries), each)) if e[:16] == KIND.bytes_le]
+    if len(ours) != 1:
+        stop(f"the card has {len(ours)} parts for the history")
+    first, last = struct.unpack_from("<QQ", ours[0], 32)
+    begin, size = first * sector, (last - first + 1) * sector
+    mark = MARK + ours[0][16:32] + struct.pack("<Q", size)
+    if read(f, begin, 44) != mark + struct.pack("<I", zlib.crc32(mark)):
+        stop("the part for the history does not have our mark")
+    return begin, size
+
+
+def database_bytes(f, begin):
+    """the newer one of the two notes about the size of the database"""
+    best = (0, 0)
+    for k in (1, 2):
+        magic, number, size, crc = struct.unpack(
+            "<8sQQI", read(f, begin + k * BLOCK, 28))
+        if magic == b"GLMSIZE1" and crc == zlib.crc32(
+                struct.pack("<8sQQ", magic, number, size)):
+            best = max(best, (number, size))
+    return best[1]
+
+
+def copy(f, at, n, path):
+    with open(path, "wb") as to:
+        while n:
+            part = read(f, at, min(n, 1 << 20))
+            to.write(part)
+            at, n = at + len(part), n - len(part)
+
+
+def main():
+    if len(sys.argv) != 3:
+        sys.exit(__doc__)
+    card, to = sys.argv[1:]
+    for path in (to, to + "-wal", to + "-shm"):
+        if os.path.exists(path):
+            stop(f"{path} exists already")
+    with open(card, "rb") as f:
+        begin, size = find(f)
+        n = database_bytes(f, begin)
+        if n > size - (LOG_FIRST + LOG) * BLOCK:
+            stop("the database would be larger than its room")
+        copy(f, begin + (LOG_FIRST + LOG) * BLOCK, n, to)
+        copy(f, begin + LOG_FIRST * BLOCK, LOG * BLOCK, to + "-wal")
+    db = sqlite3.connect(to)
+    try:
+        db.execute("pragma wal_checkpoint(truncate)").fetchall()
+        db.execute("pragma journal_mode=delete").fetchall()
+        state = db.execute("pragma integrity_check").fetchone()[0]
+        runs, events = (db.execute(f"select count(*) from {t}").fetchone()[0]
+                        for t in ("runs", "events"))
+    except sqlite3.Error as e:
+        stop(f"there is no history in it: {e}")
+    db.close()
+    print(f"read-card: {to} has {runs} runs with {events} events. "
+          f"SQLite says about it: {state}")
+
+
+main()

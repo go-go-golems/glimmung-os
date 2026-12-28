@@ -1,25 +1,14 @@
 /* system.c — what SQLite asks an operating system for: files, the time, chance
- * and rest. We have no files yet. */
+ * and rest. The files are in files.c. */
 #include "../../arch/x86_64/cpu.h"
 #include "../../out/sqlite/sqlite3.h"
+#include "files.h"
 #include "history.h"
 
 static const struct boot_info *boot;
 
 void system_start(const struct boot_info *b) { boot = b; }
 
-static int open_file(sqlite3_vfs *v, const char *name, sqlite3_file *f,
-                     int flags, int *out) {
-    f->pMethods = 0;
-    return SQLITE_CANTOPEN;
-}
-static int delete_file(sqlite3_vfs *v, const char *name, int sync) {
-    return SQLITE_OK;
-}
-static int file_exists(sqlite3_vfs *v, const char *name, int what, int *yes) {
-    *yes = 0;
-    return SQLITE_OK;
-}
 static int full_name(sqlite3_vfs *v, const char *name, int room, char *to) {
     sqlite3_snprintf(room, to, "%s", name);
     return SQLITE_OK;
@@ -52,12 +41,12 @@ static int last_error(sqlite3_vfs *v, int room, char *to) { return 0; }
 
 static sqlite3_vfs files = {
     .iVersion = 2,
-    .szOsFile = sizeof(sqlite3_file),
+    .szOsFile = FILE_BYTES,
     .mxPathname = 64,
     .zName = "glimmung",
-    .xOpen = open_file,
-    .xDelete = delete_file,
-    .xAccess = file_exists,
+    .xOpen = files_open,
+    .xDelete = files_delete,
+    .xAccess = files_exist,
     .xFullPathname = full_name,
     .xRandomness = random_bytes,
     .xSleep = rest,

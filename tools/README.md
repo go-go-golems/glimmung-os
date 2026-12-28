@@ -6,12 +6,13 @@ folder.
 
 | Tool | What it does |
 |---|---|
-| `build.sh` | builds the loader and both kernels into `out/`, in about two seconds |
+| `build.sh` | builds the loader and both kernels into `out/`, in about three seconds. The first time it compiles SQLite, too, which takes 13 more |
 | `qemu.sh` | starts them in a simulated computer and shows the log |
 | `glim` | asks the monitor of a running machine: where does the nucleus stand? |
 | `ask-qemu` | asks the simulator instead: registers, page tables, physical memory |
 | `where` | says which line of the source an address belongs to |
 | `make-card` | prepares a memory card for the laptop, or the same as a file |
+| `read-card` | takes the monitor's history from such a card, as a file for `sqlite3` |
 | `lab` | prepares a folder in which you work through a lab |
 | `careful.sh` | runs a command with little memory and processor time. For the computer that we work on; you can leave it out |
 | `browser.mjs` | a browser without a window, for tests of web pages |
@@ -51,7 +52,12 @@ tools/glim freeze               # where does it hang?
 tools/glim memory the_log 64    # what is in its memory?
 tools/glim start                # put out/nucleus.elf into its place
 tools/glim open                 # all of this in the browser
+tools/glim differences          # what did this run do otherwise than the last?
+tools/glim sql "select * from runs"
 ```
+
+`DISK=out/my-card.img` with a file from `make-card` keeps the history from one
+start of the machine to the next.
 
 Without a monitor, the simulator can be asked. This works at every moment, even
 before our first instruction, but only in the simulator:

@@ -369,3 +369,242 @@ Two reports for the vault describe the monitor: how it is built and what it does
 
 ### Technical details
 - Only comments changed in the code. All tests ran once more.
+
+## Step 8: A guide before the code, and what a trial on the workstation decided
+
+The two steps with SQLite can be built in QEMU, and the laptop is busy. So design 03 is a guide for somebody new, written before the code. Three questions were open that a trial could answer in minutes: does SQLite compile for our kernels, what does it want from outside, and where can the live database lie?
+
+### Prompt Context
+**User prompt (verbatim):** "The laptop is busy for now, so let's move on with sqlite and qemu side of things.
+
+---
+
+Create  a detailed analysis / design / implementation guide that is for a new intern, explaining all the parts of the system needed to understand what it is, with prose paragraphs and bullet point sand pseudocode and diagrams and api references and file references. It should be very clear and technical. Store in the ticket and the nupload to remarkable. (if necessary), then work on the ticket, ccommit at appropriate intervals and keep a detailed diary as you work (using the diary format from the skill)
+
+When done, w write a detailed project report for the obsidian vault as a deep dive technical analysis blog post using a textbook writing style (no analogies, see skill).
+ Commit and push the bsidian vault when done (go-go-parc vault).
+
+(do one review of deepseek)"
+The message began with two pasted pieces of an earlier answer: the order "freeze bug, SQLite in memory, then M3", and what steps 5 to 7 contain.
+**Assistant interpretation:** The freeze repair, step 5 and step 6 of design 01, all in QEMU. Not the laptop, and not M3: the message says "sqlite and qemu side", and the pasted text says that steps 5 and 6 can be built in QEMU.
+**Inferred user intent:** Compare two runs of the kernel with a question instead of by reading.
+**Commit (docs):** 7940c10 — "Design the monitor's history: events, SQLite in the monitor, and its copy on the card"
+
+### What I did
+- Compiled SQLite 3.55.0 with devloop's options for `x86_64-unknown-elf`, and listed its undefined symbols.
+- A program on the workstation with the database in one fixed buffer (`sqlite3_deserialize`), filled until it was full.
+- Design 03. It is on the reMarkable in `/ai/2026/12/28/GLIM-MONITOR`.
+
+### Why
+- The guide states sizes and limits. Without the trial they would have been guesses.
+
+### What worked
+- 15 functions are missing, and none of them is a call to an operating system.
+- 33 bytes for an event, 1.1 million inserted per second. `-Os` is as fast as `-O2`, and 340 KB smaller.
+
+### What didn't work
+- With `-mno-sse`: `error: SSE register return with SSE disabled`. So the monitor switches SSE on for itself.
+- `select event,count(*) from events group by event: out of memory`, with 1.2 million rows and a heap of 16 MiB. SQLite sorts in memory, because we have no files for it.
+- `delete from events where run=1: out of memory`. The old pages stay in memory until the deletion is complete.
+- My first attempt put all options into one shell variable. zsh does not split it, so clang saw one long option.
+
+### What I learned
+- SQLite's working memory has to be about as large as the database. Hence three equal parts.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- The decision against running the network from inside of SQLite's progress callback, against design 01.
+
+### What should be done in the future
+- N/A
+
+### Code review instructions
+- Design 03, sections 4 to 8.
+
+### Technical details
+- Options: `vendor/sqlite/options.txt`.
+
+## Step 9: The interrupt that must not be sent
+
+`freeze` restarted the whole machine if the nucleus had emptied its table of traps. The monitor now looks at everything that the processor will read, and refuses if something is wrong.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 8
+**Assistant interpretation:** The first point of the pasted order, "Fix the freeze bug from the reports, which is small."
+**Inferred user intent:** The tool must survive what it looks at.
+**Commit (code):** "Look at the nucleus's trap tables before interrupting it"
+
+### What I did
+- `can_be_interrupted()` in `monitor/nucleus.c`; `trap_gate()` in `arch/x86_64/traps.c` builds an entry, for the kernel and for the comparison.
+- `trial=deaf` and the test of the same name.
+
+### Why
+- The monitor compares with what `traps_start()` writes, not with a list of plausible values. So there is one description of a good table.
+
+### What worked
+- The refusal, and a new nucleus afterwards, in the first run.
+
+### What didn't work
+- No failures observed.
+
+### What I learned
+- The processor sets a bit in the code segment's entry when it uses it. An exact comparison would always have failed.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- What it cannot see: the two registers that say where the tables are.
+
+### What should be done in the future
+- N/A
+
+### Code review instructions
+- `tests/run.sh deaf`
+
+### Technical details
+- Checked: entry 2, the entry at 0x08 of the GDT, stack 2 of the TSS, and that the stack's top and the function are mapped.
+
+## Step 10: Events, and a mistake in the plan that a test found
+
+The nucleus writes events into a ring, and the monitor reads them from another processor. The plan had a way to recognise an event that is not complete. Four threads showed in seven seconds that it was not enough.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 8
+**Assistant interpretation:** Section 4 of design 03.
+**Inferred user intent:** Numbers that can be trusted.
+**Commit (code):** 52168e9 — "Keep a history of every run in SQLite, inside of the monitor"
+
+### What I did
+- `lib/kernel/events.c`, `monitor/history/ring.c`, `tests/events.c`.
+- `lib/kernel/layout.c`, and its number in `tools/build.sh`.
+
+### Why
+- The reader's code takes a function for copying. So the same code runs in the test and in the monitor.
+
+### What worked
+- After the change: 12 million events, 0 mixed, 0 out of order, twice.
+
+### What didn't work
+- The first run: `11978495 read, 21505 lost, 1908 torn, 29342 out of order`. The plan compared the event's number and the counter. It did not think of a *writer* that is held up for a whole round of the ring and then writes over a newer event that is already complete.
+
+### What I learned
+- I had thought about the reader being too slow and about the writer being in the middle. The case of two writers in one place needs a third participant, and I had drawn only two.
+
+### What was tricky to build
+- The number is now mixed with all other fields by XOR. The reader computes it back. There is no order of writes any more that has to be right.
+
+### What warrants a second pair of eyes
+- XOR recognises a mixture only if the fields differ. Two events with the same `ticks`, `a` and `b` would pass, but then the mixture is no mistake.
+
+### What should be done in the future
+- N/A
+
+### Code review instructions
+- `event_number()` in `lib/kernel/events.h`, then `tests/run.sh events`.
+
+### Technical details
+- About 54 ns for each `frame_take()` with its event, in QEMU with KVM. RDTSCP gives time and processor in one instruction.
+
+## Step 11: SQLite in the monitor
+
+The first question was answered in the first run. From then on the mistakes were in what surrounds SQLite, not in how it was brought in.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 8
+**Assistant interpretation:** Step 5 of design 01.
+**Inferred user intent:** "What did this run do differently from the last one?"
+**Commit (code):** 52168e9
+
+### What I did
+- `vendor/sqlite/`, `monitor/history/` with `history.c`, `sql.c`, `live.c`, `guard.S`, `guard.c`, `system.c`, `library.c`.
+- `nucleus_start()` became three steps: check, stop, start. Between the second and the third, the last events are read.
+- The date from the firmware in the boot record (version 4).
+- `glim sql`, `differences`, `events`, `history`, and a section on the page.
+
+### Why
+- **One function through which every call into SQLite goes** (`history_with`). It is also the only place that knows what to do if SQLite fails.
+- **`places` stores names, not only addresses.** An address belongs to one build.
+
+### What worked
+- `select fail()` writes to address 0 inside of SQLite. The monitor goes on with a new database, and the events that were in the ring are in it again.
+- The numbers fit: 6,648 lost and 88,328 stored are 94,976, the number of the last event.
+
+### What didn't work
+- `only one statement at a time` for a correct question. The one before it had been longer, and I read its rest behind the end of the body.
+- SQLite did not compile at first: `'ctype.h' file not found`, then `time.h`, `INFINITY`, `signbit`. The trial of Step 8 had used devloop's headers.
+- A chain of 49 `union` used 46,744 of 65,536 bytes of the stack. I measured it, because the stack is filled with zeros at the start. The limits are lower now.
+- The two halves of the tests, three machines each, took four times as long as alone. Each monitor keeps one processor busy, and `careful.sh` allows two and a half.
+
+### What I learned
+- An eponymous virtual table (without `xCreate`) is there under its name without any `create` statement.
+
+### What was tricky to build
+- **The order at a replacement.** Read the last events after the processors have stopped and before their memory is written.
+- **SQLite after a fault.** `sqlite3_shutdown()` forgets the old memory without reading it. That is why a new beginning works.
+
+### What warrants a second pair of eyes
+- `may_do()` in `sql.c`: what a question may do.
+- `guard_catches()`: it leaves a trap handler by changing the registers that it returns to.
+
+### What should be done in the future
+- Columns for threads and requests, with M3.
+
+### Code review instructions
+- `monitor/history/history.h` first. `tests/run.sh history sql full layout page`
+
+### Technical details
+- The monitor grew from 90,736 to 922,680 bytes.
+
+## Step 12: The history on the card
+
+The monitor finds its part of a card, saves new rows about once a second and at each freeze, crash and replacement. After a loss of power the same questions still know the earlier runs.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 8
+**Assistant interpretation:** Step 6 of design 01, on an image file in QEMU.
+**Inferred user intent:** Ask in the morning about the run of the evening before.
+**Commit (code):** see the changelog
+
+### What I did
+- `monitor/usb/storage.c` (233 lines), `monitor/history/card.c`, `files.c`, `save.c`.
+- `device.c` keeps a list of all devices, because two drivers look for one now.
+- `tools/qemu.sh` puts reader and adapter at one controller, as in the laptop. `tools/read-card`.
+- Tests: `powercut`, `marks`, `kept`, `card_full`, `card_plug`.
+
+### Why
+- **`files.c` is a port** of devloop's `user/db/vfs.c` at dd3cf2d. Its trial with losses of power came along, and runs with the same `sqlite3.o` that is in the monitor.
+- **Nothing is noted about what is saved.** The card is asked for its last event.
+- **One 64 KiB piece after the other**, not several at once. If the device ends a transfer early, the next order would get the wrong bytes.
+
+### What worked
+- The driver answered in the first run.
+- 5,000 losses of power, 34,524 changes, nothing lost. With a card that lies about every tenth flush, 31 changes were lost, and with one copy of the size instead of two, 1. So the trial can fail.
+
+### What didn't work
+- `glim: there is no room for this body`, when a nucleus was sent after a question. The bytes of the question counted as news of an upload, and for 40 seconds every upload was refused. All tests before had sent the nucleus first.
+- My first draft of `save.c` had a "never again" in it, for a card that was refused. A card that was prepared anew would not have been looked at. Now a refused card is looked at again when it was out.
+- Four wrong expectations in tests: devloop's card has no GPT and my imitation had one; the runs after a restart are number 3 and 4, not 1 and 2; a machine with less memory for the nucleus has 111,288 events in a trial, not 209,592; and the oldest run keeps its end.
+- `kept.txt` was the output of the test and its scratch file at once: `grep: input file is also the output`.
+
+### What I learned
+- The database on the card is opened a second after the first run has begun. Everything that differs between "with" and "without a card" follows from this.
+
+### What was tricky to build
+- **The numbers of the runs.** Both sides count from 1. Those in memory are renumbered once, by more than there are runs, so that no two have the same number for a moment.
+- **`events` means both.** Temporary views are found before tables. The view takes older runs from the card and those of this start from memory.
+
+### What warrants a second pair of eyes
+- `card_find()`: a mistake there could destroy somebody's card. The four conditions are in design 03, section 10.
+- `command()` in `storage.c`, when the reader stops a transfer. I have not seen QEMU's reader do that, so that branch has probably never run.
+
+### What should be done in the future
+- The laptop: speed of its card, whether its reader tells the truth about a flush, and whether the firmware starts from a GPT card.
+
+### Code review instructions
+- `monitor/history/save.c`, `save_look()`. Then `tests/run.sh powercut marks kept card_full card_plug`.
+
+### Technical details
+- Partition: block 0 the mark, 1 and 2 the size, 3 to 4098 the log, then the database.

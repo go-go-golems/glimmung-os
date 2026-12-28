@@ -23,7 +23,8 @@ start a corrected one without a reboot, and compare the runs in SQL.
 
 - [Design of the monitor](design-doc/01-a-second-kernel-that-watches-the-first.md)
 - [Keeping debug history on the card](design-doc/02-keeping-debug-history-on-the-card.md)
-- [Tasks](tasks.md) · [Changelog](changelog.md)
+- [A history of every run, in SQLite](design-doc/03-a-history-of-every-run-in-sqlite.md), a guide for a newcomer
+- [Diary](reference/01-diary.md) · [Tasks](tasks.md) · [Changelog](changelog.md)
 
-Nothing is built yet. It needs GLIM-BOOT first. The diary starts with the
-first step.
+Steps 1 to 6 run in QEMU. Step 7, the laptop, is open. It needs the F12 and a
+card of at least 16 GB.

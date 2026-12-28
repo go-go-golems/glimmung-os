@@ -21,6 +21,8 @@ struct device {
      * controller says. Each is a list of descriptions (section 6.2). */
     u8 *input, *output;
     struct ring control; /* the orders for endpoint 0 */
+    u8 description[18];  /* what it says about itself (USB 2.0, table 9-8) */
+    int usable;          /* it answers, and is no hub */
     u8 *data;            /* a page: what the last request has brought */
 };
 
@@ -41,6 +43,12 @@ static inline u32 endpoint_number(u8 address) {
     return 2 * (address & 15u) + (address >> 7);
 }
 
-/* Goes through all devices until wanted() says 1 for one of them. That device,
- * or 0. All that were found before are forgotten. */
+/* Let an endpoint work again that the device has stopped. All orders in its ring
+ * are forgotten. 1 if it worked. */
+int device_clear(struct device *d, u8 address, struct ring *r);
+
+/* Makes a list of all devices, also of those behind hubs. The controller has just
+ * been started, and knows none. */
+void devices_list(void);
+/* The first one in the list for which wanted() says 1, or 0. */
 struct device *device_find(int (*wanted)(struct device *d));

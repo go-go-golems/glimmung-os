@@ -249,8 +249,9 @@ main {
 .other:hover {
   color: var(--link);
 }
-#save {
+#kept {
   margin-left: auto;
+  color: var(--quiet);
 }
 #ask {
   display: flex;

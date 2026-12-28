@@ -109,7 +109,7 @@ static int read_address(struct device *d) {
 /* An adapter can offer several configurations, and this protocol may be in any
  * of them. */
 static int is_adapter(struct device *d) {
-    u32 configurations = d->data[17];
+    u32 configurations = d->description[17];
     for (u32 c = 0; c < configurations; c++) {
         u16 which = (u16)(CONFIGURATION << 8 | c);
         if (device_ask(d, 0x80, GET_DESCRIPTOR, which, 0, 9) != 9) return 0;

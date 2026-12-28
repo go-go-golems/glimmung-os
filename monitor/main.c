@@ -8,6 +8,7 @@
 #include "../lib/kernel/log.h"
 #include "../lib/kernel/start.h"
 #include "history/history.h"
+#include "history/save.h"
 #include "look.h"
 #include "net/http.h"
 #include "net/tcp.h"
@@ -15,6 +16,7 @@
 #include "pci.h"
 #include "routes.h"
 #include "usb/ethernet.h"
+#include "usb/storage.h"
 
 const char kernel_name[] = "monitor";
 
@@ -32,15 +34,20 @@ static const char *configured(const char *key, const char *otherwise) {
 
 /* ---- the network ---- */
 static volatile u8 *usb;
+static int connected;
+static u32 usb_starts;
 
 /* The controller and everything behind it can be started again and again. So
  * there is one answer to everything that goes wrong there, also to a plug that
- * was pulled out: from the beginning. It uses the same memory each time. */
+ * was pulled out: from the beginning. It uses the same memory each time.
+ *
+ * The card reader has to begin again as well then. So if there is only no
+ * adapter, but a card, we look for one less often. */
 static void keep_network(void) {
-    enum { ROOM = 2 << 20, PAUSE = 1000 };
+    enum { ROOM = 3 << 20 };
+    const u64 PAUSE = !connected && save_works() ? 10000 : 1000;
     static u64 room, tried; /* tried or checked */
     static const char *said;
-    static int connected;
     if (!usb) return;
     if (!connected || !ethernet_lost()) {
         if (tried && ticks() - tried < PAUSE * boot.ticks_per_ms) return;
@@ -51,8 +58,13 @@ static void keep_network(void) {
     if (connected) log("monitor: the network adapter is gone\n");
     if (!room) room = take_pages(&memory, ROOM / PAGE);
     struct region r = { room, room + (room ? ROOM : 0), DIRECT };
+    storage_forget();
     const char *wrong = usb_controller_start(usb, &r, boot.ticks_per_ms);
-    if (!wrong) wrong = ethernet_start();
+    if (!wrong) {
+        usb_starts++;
+        devices_list();
+        wrong = ethernet_start();
+    }
     tried = ticks();
     connected = !wrong;
     if (wrong && wrong != said) log("monitor: no network: %s\n", wrong);
@@ -108,6 +120,7 @@ _Noreturn void kernel_main(u64 record) {
     for (;;) {
         routes_watch_nucleus();
         history_look();
+        save_look(usb_starts);
         keep_network();
         if (usb) usb_look();
         net_look();

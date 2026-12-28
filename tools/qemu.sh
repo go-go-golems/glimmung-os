@@ -14,7 +14,7 @@
 # write "end of run". A file crashes.txt on the card is copied to that folder.
 #
 # DISK=FILE starts from a card that tools/make-card has made, in a USB card
-# reader as on the laptop.
+# reader as on the laptop. The network adapter is at the same controller.
 #
 # With monitor=on the machine gets a USB network adapter, and a port of this
 # computer leads to it: PORT, or one that is free. tools/glim finds it in
@@ -33,6 +33,8 @@ mkdir -p "$run"
 for line; do echo "$line" >>"$run/glimmung.cfg"; done
 
 net="-net none"
+usb=
+[ -z "${DISK:-}" ] || usb="-device qemu-xhci,id=usb"
 rm -f "$run/address"
 case " $* " in *" monitor=on "*)
     port=${PORT:-$(python3 -c 'import socket
@@ -47,15 +49,17 @@ s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')}
     adapter="-device usb-net,id=adapter,netdev=net,bus=usb.0"
     [ -z "${BEHIND_HUB:-}" ] ||
         adapter="-device usb-hub,bus=usb.0,port=1 $adapter,port=1.3"
-    net="$net -device qemu-xhci,id=usb $adapter"
+    usb="-device qemu-xhci,id=usb"
+    net="$net $adapter"
     ;;
 esac
 
 rm -f "$run/card.img" "$run/crashes.txt" "$log"
 if [ -n "${DISK:-}" ]; then
     fat=$DISK@@1M
-    drive="-drive if=none,id=card,format=raw,file=$DISK -device qemu-xhci
-        -device usb-storage,drive=card,removable=on,bootindex=1"
+    drive="-drive if=none,id=card,format=raw,file=$DISK
+        -device usb-storage,id=reader,drive=card,removable=on,bootindex=1"
+    drive="$drive,bus=usb.0,port=4"
     mcopy -o -i "$fat" "$run/glimmung.cfg" ::
 else
     # a FAT partition's contents, made without mounting anything
@@ -76,7 +80,7 @@ qemu-system-x86_64 -machine q35,smm=on -accel kvm -cpu host \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
     -drive if=pflash,format=raw,unit=1,file="$run/variables.fd" \
-    $drive $net -serial file:"$log" 2>"$run/qemu.txt" &
+    $usb $drive $net -serial file:"$log" 2>"$run/qemu.txt" &
 qemu=$!
 trap 'kill $qemu 2>/dev/null || true' EXIT INT TERM
 

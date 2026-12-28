@@ -17,7 +17,8 @@ have saved a file.
 You need Linux on an Intel or AMD processor with KVM. On Ubuntu:
 
 ```sh
-sudo apt install qemu-system-x86 ovmf clang lld llvm mtools python3 curl
+sudo apt install qemu-system-x86 ovmf clang lld llvm mtools python3 curl \
+    unzip sqlite3
 ```
 
 Build everything, and start it in a simulated computer:
@@ -40,6 +41,15 @@ click on "Freeze":
 ```sh
 KEEP=1 WAIT=600 PROCESSORS=3 tools/qemu.sh monitor=on trial=hang &
 tools/glim open
+```
+
+Start it again with other settings, and ask what it did otherwise than before:
+
+```sh
+tools/glim again trial=tidy
+tools/glim again trial=leak
+tools/glim differences
+tools/glim sql "select run, settings, why from runs"
 ```
 
 ## Read it
@@ -105,7 +115,8 @@ flowchart LR
 | `arch/x86_64/` | what only this processor has: page tables, traps, the start of another processor |
 | [`lib/`](lib/README.md) | what both kernels use |
 | [`nucleus/`](nucleus/README.md) | the kernel |
-| [`monitor/`](monitor/README.md) | the second kernel: USB, network, HTTP and its page |
+| [`monitor/`](monitor/README.md) | the second kernel: USB, network, HTTP, its page, and the history of all runs in SQLite |
+| [`vendor/`](vendor/sqlite/README.md) | code of others: SQLite |
 | [`tools/`](tools/README.md) | build it, start it, look into it |
 | `tests/` | `tests/run.sh` starts whole machines in the simulator and checks what they say |
 | `handbook/`, `reports/` | the labs and the reports |
@@ -120,7 +131,7 @@ laptop yet**, and there are no programs and no screen.
 | Milestone | It adds | |
 |---|---|---|
 | M1 Bootstrap | our own start, and the record of a crash | runs in the simulator |
-| M2 Monitor | watch, stop and replace the kernel from another computer | the history of events is missing |
+| M2 Monitor | watch, stop and replace the kernel from another computer | runs in the simulator |
 | M3 Nucleus | separate programs, and services that can be replaced | |
 | M4 Programmable OS | network and JavaScript services, changed while they run | |
 | M5 Hardware and persistence | drivers outside of the kernel, storage, power | |

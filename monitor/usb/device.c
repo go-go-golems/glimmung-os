@@ -4,7 +4,15 @@
 enum { MOST = 16, FAST = 4 /* speeds from here on are USB 3 */ };
 static struct device devices[MOST];
 static u32 count;
-static int (*is_wanted)(struct device *d);
+
+/* An endpoint that has stopped stands still until we say that we have
+ * understood, and where to go on (section 4.6.8). */
+static int go_on(struct device *d, u32 endpoint, struct ring *r) {
+    u64 next = physical(&r->orders[r->next]);
+    return usb_command(ORDER_RESET_ENDPOINT, 0, d->slot, endpoint) == DONE &&
+           usb_command(ORDER_SET_NEXT, next | r->cycle, d->slot, endpoint) ==
+               DONE;
+}
 
 int device_ask(struct device *d, u8 type, u8 request, u16 value, u16 index,
                u16 bytes) {
@@ -26,12 +34,14 @@ int device_ask(struct device *d, u8 type, u8 request, u16 value, u16 index,
     if (code == DONE || code == DONE_SHORT)
         code = ring_wait(&d->control, last, 1000);
     if (code == DONE) return bytes ? (int)(bytes - d->control.rest[data]) : 0;
-    /* It has refused, or it does not answer. The endpoint stands still until we
-     * say that we have understood, and where to go on (section 4.6.8). */
-    u64 next = physical(&d->control.orders[d->control.next]);
-    usb_command(ORDER_RESET_ENDPOINT, 0, d->slot, 1);
-    usb_command(ORDER_SET_NEXT, next | d->control.cycle, d->slot, 1);
+    go_on(d, 1, &d->control); /* it has refused, or it does not answer */
     return -1;
+}
+
+int device_clear(struct device *d, u8 address, struct ring *r) {
+    enum { ENDPOINT = 2, CLEAR_FEATURE = 1, HALTED = 0 };
+    return go_on(d, endpoint_number(address), r) &&
+           device_ask(d, ENDPOINT, CLEAR_FEATURE, HALTED, address, 0) == 0;
 }
 
 /* ---- describing a device to the controller (sections 6.2.2 to 6.2.5) ----
@@ -169,9 +179,9 @@ static u32 hub_reset(struct device *hub, u32 port) {
     return hub_port(hub, port);
 }
 
-static struct device *look_at(struct device new);
+static void look_at(struct device new);
 
-static struct device *look_behind(struct device *hub) {
+static void look_behind(struct device *hub) {
     u32 sockets = hub_start(hub);
     /* the power and the devices need time (USB 2.0, section 7.1.7.3) */
     if (sockets) usb_wait(300);
@@ -195,25 +205,31 @@ static struct device *look_behind(struct device *hub) {
             d.translator_slot = hub->slot;
             d.translator_port = p;
         }
-        struct device *found = look_at(d);
-        if (found) return found;
+        look_at(d);
     }
-    return 0;
 }
 
-static struct device *look_at(struct device new) {
+static void look_at(struct device new) {
     enum { IS_HUB = 9, DEEPEST = 5 };
-    if (count == MOST) return 0;
+    if (count == MOST) return;
     struct device *d = &devices[count++];
     *d = new;
-    if (!introduce(d)) return 0;
-    if (d->data[4] == IS_HUB) return d->depth < DEEPEST ? look_behind(d) : 0;
-    return is_wanted(d) ? d : 0;
+    if (!introduce(d)) return;
+    memcpy(d->description, d->data, sizeof d->description);
+    if (d->description[4] != IS_HUB)
+        d->usable = 1;
+    else if (d->depth < DEEPEST)
+        look_behind(d);
 }
 
 struct device *device_find(int (*wanted)(struct device *d)) {
+    for (u32 i = 0; i < count; i++)
+        if (devices[i].usable && wanted(&devices[i])) return &devices[i];
+    return 0;
+}
+
+void devices_list(void) {
     count = 0;
-    is_wanted = wanted;
     usb_wait(100); /* until the sockets have noticed what is plugged in */
     for (u32 p = 1; p <= usb_ports(); p++) {
         if (!(usb_port(p) & PORT_CONNECTED)) continue;
@@ -226,9 +242,7 @@ struct device *device_find(int (*wanted)(struct device *d)) {
             usb_wait(10); /* USB 2.0, section 7.1.7.5 */
         }
         if (!(usb_port(p) & PORT_ENABLED)) continue;
-        struct device *found = look_at((struct device){
-            .speed = port_speed(usb_port(p)), .port = p });
-        if (found) return found;
+        look_at((struct device){ .speed = port_speed(usb_port(p)),
+                                 .port = p });
     }
-    return 0;
 }

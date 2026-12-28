@@ -12,13 +12,15 @@ A card gets a partition table (GPT) with two partitions:
   debug   8 GiB, no file system: where the monitor keeps its history. Its first
           block has a mark, and the monitor writes nowhere without it
 
-The rest stays free. A disk is refused if it is not a removable card, if
+HISTORY_MIB=64 makes the second one smaller, for a test of what happens when it
+is full. The rest stays free. A disk is refused if it is not a removable card, if
 anything on it is in use, or if its size is unusual for a card. For a card you
 have to type its size before anything is written."""
 import os, re, stat, struct, subprocess, sys, uuid, zlib
 
 SECTOR, BLOCK, MIB, GIB = 512, 4096, 1 << 20, 1 << 30
-BOOT_AT, BOOT_SIZE, DEBUG_SIZE = MIB, GIB, 8 * GIB
+BOOT_AT, BOOT_SIZE = MIB, GIB
+DEBUG_SIZE = int(os.environ.get("HISTORY_MIB", 8 << 10)) * MIB
 SMALLEST, LARGEST = 10 * GIB, 600 * 10**9
 # the first is the standard's number for a partition that firmware starts from,
 # the second is ours, from uuidgen

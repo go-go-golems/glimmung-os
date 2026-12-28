@@ -28,7 +28,10 @@ tools/qemu.sh trial=memory      # and let it try out all free memory
 4. `frames_start()` notes for each page of memory whether it is free.
    `frames_agree()` compares that with the page tables. If they contradict each
    other, the nucleus says where, and stops.
-5. If the settings contain `trial=NAME`, that trial runs. Then the processor
+5. It writes what it does into a ring of events (`lib/kernel/events.h`), for
+   whoever wants to count and compare: the start, each page that is taken or
+   given back, each trap, the end.
+6. If the settings contain `trial=NAME`, that trial runs. Then the processor
    sleeps.
 
 ## Files
@@ -54,6 +57,8 @@ Most of the trials break something on purpose:
 | `neighbour` | writes to memory that is kept back from it |
 | `hang` | waits forever, with interrupts switched off |
 | `deaf` | the same, and has erased its table of traps before |
+| `tidy` | takes 100 pages and gives them back |
+| `leak` | the same, but keeps one of them |
 
 ## Rules
 

@@ -35,6 +35,9 @@ WhenToUse: Read before working in monitor/history/, lib/kernel/events.c or monit
 A guide for steps 5 and 6 of the monitor. It assumes that you know C and have
 seen SQL. It explains everything else that you need from this project.
 
+It was written before the code. Everything in it runs in QEMU now. Section 15
+says where the code went another way.
+
 ## 1. What will work at the end?
 
 You change a line in the kernel, start it again, and it behaves differently.
@@ -273,6 +276,8 @@ half old and half new?
  write number = n + 1     (last)            its number is n + 1, and
                                             begun <= n + 4096
 ```
+
+*(This was not enough. Section 15 says why, and what the code does instead.)*
 
 The two conditions catch two mistakes. If the number does not fit, the writer has
 not finished. If `begun` has gone 4096 beyond, somebody may have started to
@@ -841,3 +846,37 @@ Outside of this repository: [virtual tables](https://sqlite.org/vtab.html),
 [the write-ahead log](https://sqlite.org/wal.html),
 [the authorizer](https://sqlite.org/c3ref/set_authorizer.html), and the USB and
 SCSI manuals in the earlier project under `reference/usb-storage/`.
+
+## 15. What turned out differently
+
+- **An event carries a seal, not a number.** The plan in section 4 has a gap. A
+  writer reserves a place and is then held up, before it has written anything.
+  Meanwhile the others go once around the ring, and one of them writes a complete
+  event into the same place. Now the first one goes on and writes *its* fields
+  over it. The number is right and the content is a mixture. In a simulator this
+  is not far-fetched, because the host can take a processor away from us at any
+  instruction. The test with four threads found 1,908 mixed events among 12
+  million. Now the field holds the number XOR all the other fields. The reader
+  computes the number back, and for a mixture it comes out wrong. In two runs with
+  12 million events each, none was mixed.
+- **`b` of a `trap` is the trap's number**, not the address that it wanted. The
+  report of the crash has the address already.
+- **Deaf for two seconds** was accepted, and has not been a problem in any test.
+- **The stack was the first limit for questions, not the time.** A chain of 49
+  `union` used 47 of our 64 KiB. Now 20 are allowed, and expressions may be 60
+  deep. If the stack is full all the same, the guard catches that as well.
+- **A question blocked the next upload for 40 seconds.** The monitor remembers
+  when the last part of an upload has arrived, so that two uploads do not mix. The
+  bytes of a question counted, too. The test for the card found it, because it
+  was the first one that asks before it sends a nucleus.
+- **The nucleus can be much faster than the monitor.** A trial that takes and
+  gives back all memory writes about 25 million events a second. The monitor
+  stored 5 to 10 % of them. `runs.lost` has the rest, and the last 4096 are always
+  there. For the events of real work this rate is not realistic.
+- **The card reader begins again with the network adapter**, because both are at
+  one controller and our only repair is to start that afresh. The card is opened
+  again within a second. If there is a card but no adapter, the monitor looks for
+  one only every ten seconds.
+- **A card that comes late** is possible: the runs in memory are renumbered then,
+  too. With a full memory this takes seconds, in which the monitor is deaf.
+- **The monitor grew** from 90,736 to 954,184 bytes. SQLite is nearly all of it.

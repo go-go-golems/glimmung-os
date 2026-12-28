@@ -1454,16 +1454,16 @@ serves the following from M2 on.
  POST /continue           let it go on
  POST /nucleus?set=LINES  start the image in the body, or the same again
  POST /reset              restart the machine
- GET  /trace?from=N       ordered events and cursor (step 5)
- POST /sql                one statement over history and live tables (step 5)
- GET  /history.db         the history as an ordinary SQLite file (step 5)
+ POST /sql                one question over history and live tables
+ GET  /history.db         the history as an ordinary SQLite file
 ```
 
 Every request except `GET /` and the page's files carries a key in the header
 `Glimmung-Key`. `tools/build.sh` makes it, and the card brings it to the
 machine. The monitor has a fixed address from `glimmung.cfg` and only answers,
-so it needs neither DHCP nor a router. GLIM-MONITOR design 01 lists what else
-turned out differently.
+so it needs neither DHCP nor a router. There is no route for the trace alone. A
+question with `where (run, seq) > (R, N)` does the same, and also goes on into the
+next run. GLIM-MONITOR designs 01 and 03 list what else turned out differently.
 
 The HTTP service of M4 serves the system as its programs see it. It is
 also the only inspector in a production boot. Discovery should advertise

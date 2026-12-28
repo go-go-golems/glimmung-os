@@ -9,24 +9,27 @@
 #include "../../lib/kernel/log.h"
 #include "../../out/sqlite/sqlite3.h"
 #include "guard.h"
+#include "save.h"
 
+/* %s is the name of the database: main, or kept for the one on the card. */
 static const char tables[] =
-    "create table runs(run integer primary key, boot int, start int,"
-    " build text, settings text, began text, started int, ended int, why text,"
-    " report text, lost int);"
-    "create table events(run int, seq int, ns int, cpu int, event text, a int,"
-    " b int, primary key(run, seq)) without rowid;"
-    "create table places(run int, ns int, processor int, depth int,"
-    " address int, name text, primary key(run, ns, processor, depth))"
-    " without rowid;";
+    "create table if not exists %s.runs(run integer primary key,"
+    " boot int, start int, build text, settings text, began text, started int,"
+    " ended int, why text, report text, lost int);"
+    "create table if not exists %s.events(run int, seq int, ns int,"
+    " cpu int, event text, a int, b int, primary key(run, seq)) without rowid;"
+    "create table if not exists %s.places(run int, ns int,"
+    " processor int, depth int, address int, name text,"
+    " primary key(run, ns, processor, depth)) without rowid;"
+    "pragma %s.user_version=%d";
 /* What the last run did differently from the one before it. Time and processor
  * are left out, because they always differ. For four kinds of events, a is an
  * address, and people read those in hexadecimal digits. */
 #define SHOW_A(t) \
     " case when " t ".event in ('take', 'give', 'trap', 'trial')" \
-    " then printf('%x', " t ".a) else " t ".a end"
+    " then printf('%%x', " t ".a) else " t ".a end"
 static const char differences[] =
-    "create view differences as with"
+    "create view %s.differences as with"
     " last(run) as (select max(run) from runs),"
     " before(run) as (select max(run) from runs"
     "  where run < (select run from last)),"
@@ -49,6 +52,7 @@ static sqlite3 *db;
 static sqlite3_stmt *insert;
 static const char *off = "it has not begun"; /* why there is no history */
 
+static u64 first_run = 1; /* since the machine was started */
 /* the present run, as it is written into the table runs */
 static struct {
     u64 number, started;
@@ -62,7 +66,7 @@ u64 history_ns(u64 ticks) {
 }
 
 /* ---- statements of our own ---- */
-static int do_all(const char *sql) {
+int history_do(const char *sql) {
     char *why = 0;
     int bad = sqlite3_exec(db, sql, 0, 0, &why);
     if (bad) log("monitor: history: %s\n", why ? why : sqlite3_errstr(bad));
@@ -91,8 +95,16 @@ static int do_one(const char *sql, const char *kinds, ...) {
     return !bad;
 }
 
-/* the first number of the answer, or -1 */
-static i64 number(const char *sql) {
+int history_says(const char *sql, const char *text) {
+    sqlite3_stmt *s = 0;
+    int same = !sqlite3_prepare_v2(db, sql, -1, &s, 0) &&
+               sqlite3_step(s) == SQLITE_ROW &&
+               same_text((const char *)sqlite3_column_text(s, 0), text);
+    sqlite3_finalize(s);
+    return same;
+}
+
+i64 history_number(const char *sql) {
     sqlite3_stmt *s = 0;
     i64 n = -1;
     if (!sqlite3_prepare_v2(db, sql, -1, &s, 0) &&
@@ -102,10 +114,28 @@ static i64 number(const char *sql) {
     return n;
 }
 
+/* The same, but with values in the text, as sqlite3_mprintf() knows them */
+static int do_with(const char *format, ...) {
+    va_list values;
+    va_start(values, format);
+    char *sql = sqlite3_vmprintf(format, values);
+    va_end(values);
+    int good = sql && history_do(sql);
+    sqlite3_free(sql);
+    return good;
+}
+
+int history_make_tables(const char *database) {
+    return do_with(tables, database, database, database, database,
+                   HISTORY_FORM);
+}
+int history_make_differences(const char *database) {
+    return do_with(differences, database);
+}
+
 /* ---- the database, and what to do if SQLite fails ---- */
 static void open_database(void) {
     enum { SMALLEST = 64 };
-    char limit[60];
     sqlite3 *new = 0;
     db = 0;
     /* After a failure, this forgets the old memory without reading it. */
@@ -117,9 +147,8 @@ static void open_database(void) {
         sqlite3_deserialize(new, "main", file.file, 0, (i64)file.room, 0))
         return;
     db = new;
-    sqlite3_snprintf(sizeof limit, limit, "pragma max_page_count=%llu",
-                     file.room / PAGE);
-    if (!do_all(limit) || !do_all(tables) || !do_all(differences) ||
+    if (!do_with("pragma max_page_count=%llu", file.room / PAGE) ||
+        !history_make_tables("main") || !history_make_differences("main") ||
         sqlite3_prepare_v3(db, "insert into main.events values(?,?,?,?,?,?,?)",
                            -1, SQLITE_PREPARE_PERSISTENT, &insert, 0) ||
         live_start(db, nucleus) || sql_start(db, boot->ticks_per_ms))
@@ -139,6 +168,8 @@ static void begin_afresh(void) {
     } else if (run.number) {
         /* The events that are still in the ring go into the new one. */
         nucleus->events.next = nucleus->events.lost = 0;
+        first_run = run.number;
+        save_forget();
         if (!guarded(write_run)) off = "the database fails again";
         else return;
     } else
@@ -231,25 +262,55 @@ static void take_events(int last) {
     } while (news_count && last);
 }
 
-/* If the database is nearly full, the oldest runs lose their first events. The
- * end of a run is the part that people ask about. If no run has more than that,
- * the oldest one loses the rest as well. Never many rows at once, because
- * SQLite keeps what it deletes in memory until it has finished. */
+/* The end of a run is the part that people ask about. So the oldest runs lose
+ * their first events. If no run has more than its end, the oldest one loses that
+ * as well. Never many rows at once, because SQLite keeps what it deletes in
+ * memory until it has finished. */
+int history_thin(const char *in, u64 pages, u32 end) {
+    enum { FULL = 90, AT_ONCE = 5000 };
+    char sql[300];
+    sqlite3_snprintf(sizeof sql, sql, "pragma %s.page_count", in);
+    i64 used = history_number(sql);
+    sqlite3_snprintf(sizeof sql, sql, "pragma %s.freelist_count", in);
+    used -= history_number(sql);
+    if (used < (i64)(pages * FULL / 100)) return 0;
+    sqlite3_snprintf(sizeof sql, sql,
+                     "select run from %s.runs r where"
+                     " (select max(seq) from %s.events e where e.run = r.run) -"
+                     " (select min(seq) from %s.events e where e.run = r.run)"
+                     " > %u order by run limit 1", in, in, in, end);
+    i64 oldest = history_number(sql);
+    if (oldest < 0) {
+        sqlite3_snprintf(sizeof sql, sql, "select min(run) from %s.events", in);
+        oldest = history_number(sql);
+    }
+    return do_with("delete from %s.events where run = %lld and seq <"
+                   " (select min(seq) from %s.events where run = %lld) + %d",
+                   in, oldest, in, oldest, AT_ONCE);
+}
 static void make_room(sqlite3 *d) {
-    enum { FULL = 90, AT_ONCE = 5000, END = 10000 };
-    i64 used = number("pragma main.page_count") -
-               number("pragma main.freelist_count");
-    if ((u64)used < file.room / PAGE * FULL / 100) return;
-    i64 oldest = number(
-        "select run from main.runs r where"
-        " (select max(seq) from main.events e where e.run = r.run) -"
-        " (select min(seq) from main.events e where e.run = r.run) > 10000"
-        " order by run limit 1");
-    _Static_assert(END == 10000, "as in the statement above");
-    if (oldest < 0) oldest = number("select min(run) from main.events");
-    do_one("delete from main.events where run = ?1 and seq <"
-           " (select min(seq) from main.events where run = ?1) + ?2",
-           "ii", (u64)oldest, (u64)AT_ONCE);
+    enum { END = 10000 };
+    history_thin("main", file.room / PAGE, END);
+}
+
+u64 history_first_run(void) { return first_run; }
+u64 history_millisecond(void) { return boot->ticks_per_ms; }
+
+/* more is at least as large as the number of runs that we have, so no run gets
+ * the number of another one. Again only some rows at once. */
+int history_renumber(u64 more) {
+    u64 first = first_run + more;
+    int good = do_with("update main.runs set run = run + %llu;"
+                       "update main.places set run = run + %llu", more, more);
+    do
+        good = good &&
+               do_with("update main.events set run = run + %llu where (run, seq)"
+                       " in (select run, seq from main.events where run < %llu"
+                       "  order by run, seq limit 20000)", more, first);
+    while (good && sqlite3_changes(db));
+    run.number += more;
+    first_run = first;
+    return good;
 }
 
 static u64 written_lost;
@@ -262,6 +323,7 @@ static void write_lost(sqlite3 *d) {
 void history_look(void) {
     take_events(0);
     if (!news_count) return;
+    save_news(0);
     history_with(make_room);
     if (nucleus->events.lost + run.missed != written_lost)
         history_with(write_lost);
@@ -283,6 +345,7 @@ void history_run_begins(const char *settings) {
             put(&t, "%s%c", c > settings && c[-1] <= ' ' && t.length ? " " : "",
                 *c);
     history_with(begin_run);
+    save_news(1);
 }
 
 static const char *why;
@@ -300,6 +363,7 @@ static void ends(const char *because) {
     why = because;
     take_events(1);
     history_with(end_run);
+    save_news(1);
 }
 void history_run_ends(void) {
     report[0] = 0;
@@ -314,7 +378,7 @@ void history_run_crashed(void) {
 
 static void write_places(sqlite3 *d) {
     u64 now = history_ns(ticks());
-    do_all("begin");
+    history_do("begin");
     for (u32 i = 0; i < nucleus->boot->processor_count; i++) {
         struct standing s = nucleus_standing(nucleus, i);
         for (u32 depth = 0; depth <= CRASH_CALLERS; depth++) {
@@ -328,10 +392,12 @@ static void write_places(sqlite3 *d) {
                    (u64)depth, address, name);
         }
     }
-    do_all("commit");
+    history_do("commit");
 }
 void history_places(void) {
-    if (nucleus->boot && run.number) history_with(write_places);
+    if (!nucleus->boot || !run.number) return;
+    history_with(write_places);
+    save_news(1);
 }
 
 void history_describe(struct text *t) {
@@ -339,7 +405,10 @@ void history_describe(struct text *t) {
         put(t, "{\"off\": \"%s\"}", off);
         return;
     }
-    put(t, "{\"run\": %llu, \"lost\": %llu, \"bytes\": %llu, \"room\": %llu}",
+    put(t, "{\"run\": %llu, \"lost\": %llu, \"bytes\": %llu, \"room\": %llu, "
+           "\"card\": ",
         run.number, nucleus->events.lost + run.missed, history_file().bytes,
         file.room);
+    save_describe(t);
+    put(t, "}");
 }

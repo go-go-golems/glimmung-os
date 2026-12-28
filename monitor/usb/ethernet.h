@@ -8,7 +8,7 @@
 enum { FRAME = 1514 };
 
 /* Looks for an adapter and starts it. 0, or why there is none. The controller
- * has to be started before. */
+ * has to be started before, and the devices listed. */
 const char *ethernet_start(void);
 extern u8 ethernet_address[6]; /* the adapter's own */
 

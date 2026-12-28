@@ -288,8 +288,9 @@ test_sql() {
         post "select 1.5 * 2, x'00ff', 1 << 62, null, 'a\"b'" |
             grep -F '[3.0, "00ff", "4611686018427387904", null, "a\"b"]' &&
         post "select a.seq from events a, events b" | grep '"more": true' &&
+        glim start trial=tidy | grep "start 2 of" &&
         refused "select fail()" "has destroyed it" &&
-        glim state | grep "start 1 of .*running" &&
+        glim state | grep "start 2 of .*running" &&
         glim sql "select count(*) as n from events" | grep "^204\$" &&
         grep "The history begins again" "out/run/test-$name/serial.txt"
 }
@@ -297,16 +298,104 @@ test_sql() {
 test_full() {
     PROCESSORS=2 serves monitor_memory=64 trial=memory
     glim state || return 1
-    for i in $(seq 14); do glim again trial=memory >/dev/null || return 1; done
+    at=http://$(cat "out/run/test-$name/address")
+    for i in $(seq 49); do
+        curl -sf -m 5 -o "$out/$name-state.txt" -X POST \
+            -H "Glimmung-Key: $(cat out/key)" "$at/nucleus" || return 1
+        sleep 0.03
+    done
     sleep 0.5
     glim sql "select r.run, lost, count(e.seq) as n, max(e.seq) as last
         from runs r left join events e using (run) group by r.run" |
         tee "$out/$name-runs.txt"
-    awk 'NR > 1 { runs++; cut += $2 + $3 < 209000 }
-        END { exit $4 != 209592 || runs != 15 || !cut || cut == 15 }' \
+    awk 'NR > 1 { runs++; if (!$3) empty++; else if (!first) first = NR }
+        END { exit $4 != 209592 || runs != 50 || !empty || first != empty + 2 }' \
         "$out/$name-runs.txt" &&
         glim sql "pragma integrity_check" | grep ok &&
         ! grep "history: " "out/run/test-$name/serial.txt"
+}
+# a card that loses its power 5000 times, with the code of the monitor; and does
+# the test notice a card that lies, or a file that knows only one size?
+test_powercut() {
+    clang -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter -no-pie \
+        -o "$out/powercut" tests/powercut.c monitor/history/files.c \
+        monitor/history/system.c lib/base/base.c out/sqlite/sqlite3.o &&
+        "$out/powercut" 500 && "$out/powercut" 100 1 && "$out/powercut" 100 2
+}
+# is our part of a card found, and every damaged card refused?
+test_marks() {
+    clang -std=gnu11 -O2 -g -Wall -Wextra -Wno-unused-parameter \
+        -o "$out/marks" tests/marks.c monitor/history/card.c lib/base/base.c &&
+        rm -f "$out/marks.img" && tools/make-card "$out/marks.img" &&
+        "$out/marks" "$out/marks.img"
+}
+# The machine loses its power, and the next one still knows the runs from before.
+# Then the card is taken out and put back, and another computer reads it.
+test_kept() {
+    rm -f "$out/kept.img" "$out/kept.db"
+    tools/make-card "$out/kept.img" || return 1
+    on_card() {
+        for try in $(seq 80); do
+            glim sql "select count(*) as n from kept.events" 2>/dev/null |
+                grep "^$1\$" && return
+            sleep 0.1
+        done
+        return 1
+    }
+    log=out/run/test-$name/serial.txt
+    (
+        PROCESSORS=2 DISK=$out/kept.img serves trial=tidy
+        on_card 204 && glim start trial=leak | grep "start 2 of" && on_card 407
+    ) || return 1
+    # its firmware remembers nothing either, so this is boot 1 again
+    PROCESSORS=2 DISK=$out/kept.img serves trial=tidy
+    on_card 611 && glim sql "select run, start, why from runs" >"$out/kept-says.txt"
+    glim differences >>"$out/kept-says.txt"
+    tail -n +2 "$out/kept-says.txt" | head -3 | tr -s ' \n' ' ' |
+        grep "1 1 replaced 2 2 3 1" && grep "give .*give" "$out/kept-says.txt" ||
+        return 1
+    RUN=test-$name UNTIL="card as well" tools/ask-qemu "eject -f card"
+    glim again trial=leak | grep "start 2 of" || return 1
+    for try in $(seq 50); do
+        grep "only in memory" "$log" && break
+        sleep 0.1
+    done
+    glim sql "select max(run) as n from runs" | grep "^4\$" || return 1
+    RUN=test-$name UNTIL="only in memory" tools/ask-qemu \
+        "change card $out/kept.img raw"
+    on_card 814 && kill $machine && wait $machine
+    tools/read-card "$out/kept.img" "$out/kept.db" |
+        grep "4 runs with 814 events. SQLite says about it: ok" &&
+        ! grep "I stop here\|fault" "$log"
+}
+# A card with little room, 17 MiB for the database: the oldest events go, and
+# saving never stops. Each run brings about 10,000 events; the others it writes
+# too fast for the monitor.
+test_card_full() {
+    rm -f "$out/$name.img"
+    HISTORY_MIB=33 tools/make-card "$out/$name.img" || return 1
+    PROCESSORS=2 DISK=$out/$name.img serves trial=memory
+    glim state || return 1
+    at=http://$(cat "out/run/test-$name/address")
+    for i in $(seq 79); do
+        curl -sf -m 5 -o "$out/$name-state.txt" -X POST \
+            -H "Glimmung-Key: $(cat out/key)" "$at/nucleus" || return 1
+        sleep 0.03
+    done
+    ask="select (select max(seq) from kept.events where run = 80) =
+          (select max(seq) from main.events where run = 80) as whole,
+        (select count(*) from kept.events) as n,
+        (select count(*) from main.events) as m,
+        (select count(*) from kept.runs) as runs"
+    for try in $(seq 50); do
+        glim sql "$ask" | tee "$out/$name-says.txt" | grep "^1 " && break
+        sleep 0.1
+    done
+    # the last run is complete, and the card has less than the memory
+    awk 'NR == 2 { print; exit !($1 && $2 < $3 && $4 == 80) }' \
+        "$out/$name-says.txt" &&
+        glim sql "pragma kept.integrity_check" | grep ok &&
+        ! grep "only in memory\\|history: " "out/run/test-$name/serial.txt"
 }
 # It was built with other headers than the monitor, so the monitor would read
 # wrong fields.
@@ -350,6 +439,21 @@ test_plug() {
     RUN=test-$name UNTIL="is gone" tools/ask-qemu \
         "device_add usb-net,id=adapter,netdev=net,bus=usb.0,port=1.2"
     glim state | grep "start 1 of .*running"
+}
+# The same with a card in use, which is at the same controller. Each start of the
+# controller takes the card away as well, and it has to come back.
+test_card_plug() {
+    rm -f "$out/$name.img"
+    tools/make-card "$out/$name.img" || return 1
+    export DISK=$out/$name.img
+    test_plug || return 1
+    for try in $(seq 30); do
+        glim sql "select max(seq) as n from kept.events" | grep "^3\$" && break
+        sleep 0.1
+    done
+    [ "$(grep -c "the history is on the card as well" \
+        "out/run/test-$name/serial.txt")" -ge 2 ] &&
+        glim sql "pragma kept.integrity_check" | grep ok
 }
 # it says so, and does not wait for a second one
 # Two uploads at the same time: the second one is refused, and the first one is

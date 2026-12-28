@@ -112,6 +112,10 @@ check(
   (await page.textContent('#rows')).includes('trial=hang'),
   'the runs, with their settings',
 );
+check(
+  (await page.textContent('#kept')) === 'Only in memory',
+  'there is no card: ' + (await page.textContent('#kept')),
+);
 await page.click('text=Where each run stood');
 await page.waitForFunction(() =>
   /trial_hang \+ \d+.*trial_start/s.test(

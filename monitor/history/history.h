@@ -39,7 +39,26 @@ struct file_in_memory history_file(void);
 /* nanoseconds since the loader began */
 u64 history_ns(u64 ticks);
 
-/* library: adds the tables of live.c to the database. An SQLite error number. */
+/* These are for use inside of history_with(). The first two run statements of
+ * ours, and return 1 if that worked; history_says() also compares the first
+ * value of the answer. history_number() returns it, or -1. */
+int history_do(const char *statements);
+int history_says(const char *statement, const char *text);
+i64 history_number(const char *statement);
+/* the same tables in another database, and the view "differences" */
+enum { HISTORY_FORM = 1 }; /* changes with the tables */
+int history_make_tables(const char *database);
+int history_make_differences(const char *database);
+/* If that database has used 90 % of its pages: removes some of the oldest
+ * events, but not the last end of a run as long as there are others. 1 if it
+ * has removed something. */
+int history_thin(const char *database, u64 pages, u32 end);
+/* the first run since the machine was started, and its new number */
+u64 history_first_run(void);
+int history_renumber(u64 more);
+u64 history_millisecond(void); /* in ticks */
+
+/* adds the tables of live.c to the database. An SQLite error number. */
 int live_start(struct sqlite3 *db, struct nucleus *nucleus);
 /* system.c: how SQLite asks for the time */
 void system_start(const struct boot_info *boot);

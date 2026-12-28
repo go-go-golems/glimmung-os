@@ -12,6 +12,8 @@ the other still has its own.
 | `kernel/log.c` | lines of text, to the serial port and into memory | kernels |
 | `kernel/build_id.c` | the number that identifies this build | kernels |
 | `kernel/faults.c` | when an instruction fails: write the crash record, store it, restart | kernels |
+| `kernel/events.c` | what a kernel does, as a ring of small structures for a program to count and compare | kernels |
+| `kernel/layout.c` | a number computed from the headers of all structures that the monitor reads in the nucleus | kernels |
 | `kernel/stop.c` | hold a processor so that somebody else can look at its registers | kernels |
 
 `base/` uses nothing of ours. `kernel/` uses `base/`, the processor's code in
@@ -24,7 +26,7 @@ name:
 const char kernel_name[] = "nucleus";
 ```
 
-## Three names that are read from outside
+## Names that are read from outside
 
 The monitor finds these variables in the nucleus's file by their names, and reads
 them in the nucleus's memory:
@@ -32,11 +34,14 @@ them in the nucleus's memory:
 | Variable | Declared in | What the monitor does with it |
 |---|---|---|
 | `the_log` | `kernel/log.h` | copies new lines into its own log |
+| `the_events` | `kernel/events.h` | copies new events into its history |
+| `the_layout` | `kernel/layout.h` | refuses a nucleus with another number than its own |
 | `the_crash` | `kernel/faults.h` | notices a crash and shows the report |
 | `the_stop` | `kernel/stop.h` | holds the processors and reads their registers |
 
-If you rename one or change its layout, both kernels have to be new. Restart the
-machine then. Replacing only the nucleus is not enough.
+If you change the layout of one, both kernels have to be new. Replacing only the
+nucleus is not enough, and `the_layout` makes the monitor refuse it. Restart the
+machine then.
 
 ## What belongs in here
 
