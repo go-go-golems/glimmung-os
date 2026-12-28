@@ -97,4 +97,19 @@ void traps_start(u32 me) {
                      ::"m"(g), "m"(i), "i"(KERNEL_CODE), "r"(KERNEL_DATA),
                      "r"(0), "r"(TASK_STATE)
                      : "rax", "memory");
+    /* An NMI keeps others back until the next IRET (SDM volume 3A, section
+     * 7.7.2). If the monitor has held the kernel before us and replaced it there,
+     * that can still be so: seen in the simulator on an AMD processor. Then the
+     * monitor could not hold us. */
+    __asm__ volatile("mov %%rsp, %%rax\n\t"
+                     "push %0\n\t"
+                     "push %%rax\n\t"
+                     "pushfq\n\t"
+                     "push %1\n\t"
+                     "lea 1f(%%rip), %%rax\n\t"
+                     "push %%rax\n\t"
+                     "iretq\n"
+                     "1:"
+                     ::"i"(KERNEL_DATA), "i"(KERNEL_CODE)
+                     : "rax", "memory");
 }
