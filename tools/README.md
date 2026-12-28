@@ -6,7 +6,7 @@ folder.
 
 | Tool | What it does |
 |---|---|
-| `build.sh` | builds the loader and both kernels into `out/`, in about three seconds. The first time it compiles SQLite, too, which takes 13 more |
+| `build.sh` | builds the loader, both kernels and the programs into `out/`, in about three seconds. The first time it compiles SQLite and QuickJS, too, which takes a minute more |
 | `qemu.sh` | starts them in a simulated computer and shows the log |
 | `glim` | asks the monitor of a running machine: where does the nucleus stand? |
 | `ask-qemu` | asks the simulator instead: registers, page tables, physical memory |

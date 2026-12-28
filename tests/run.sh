@@ -146,14 +146,17 @@ test_trouble() { shows trouble; }
 test_turns() { shows turns || shows turns || shows turns; }
 test_thousand() { shows thousand; }
 test_fates() { shows fates; }
+# the engine answers lines, stops a loop, and survives the end of its memory
+test_js() { shows js && grep "js goes on with" \
+    "out/run/test-$name/serial.txt"; }
 # another program in the bundle, and the same nucleus, byte for byte
 test_same_nucleus() {
     cp out/card/nucleus.elf "$out/$name.elf"
     rm -rf "$out/$name-tree"
     mkdir -p "$out/$name-tree/out"
-    cp -r abi arch boot js lib monitor nucleus programs services tools vendor \
-        "$out/$name-tree/"
-    cp -r out/sqlite "$out/$name-tree/out/"
+    cp -r abi arch boot js lib monitor nucleus programs runtimes services tools \
+        vendor "$out/$name-tree/"
+    cp -r out/sqlite out/quickjs "$out/$name-tree/out/"
     cp programs/trouble.c "$out/$name-tree/programs/newcomer.c"
     "$out/$name-tree/tools/build.sh" &&
         grep -q newcomer "$out/$name-tree/out/card/programs.bin" &&
@@ -537,6 +540,17 @@ test_page() {
     glim state && node tests/page.mjs \
         "$(cat "out/run/test-$name/address")" ${PICTURES:+"$PICTURES"}
 }
+# services in JavaScript over HTTP, and everything that can go wrong with them
+test_services() {
+    PROCESSORS=2 serves
+    for try in $(seq 100); do
+        [ -s "out/run/test-$name/web-address" ] && break
+        sleep 0.1
+    done
+    python3 tests/services.py "$(cat "out/run/test-$name/web-address")"
+}
+# the part of them that is only JavaScript, under node
+test_host() { node tests/host.mjs; }
 test_alone() { boots "there is only one processor" monitor=on; }
 
 # this script calls itself for each of them

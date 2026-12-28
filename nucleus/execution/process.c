@@ -29,6 +29,7 @@ u64 ticks_ns(u64 ticks) {
     return ticks / each * 1000000 + ticks % each * 1000000 / each;
 }
 u64 clock_ns(u64 ticks) { return ticks_ns(ticks - boot->loader_started); }
+u64 clock_day(void) { return boot->clock * 1000000000; }
 u64 clock_ticks(u64 ns) {
     u64 each = boot->ticks_per_ms;
     if (ns / 1000000 > (1ull << 62) / each) return FOR_EVER;
@@ -64,7 +65,7 @@ static u64 lowest(const struct process *but) {
     for (u32 i = 0; i < PROCESSES; i++) {
         const struct process *p = &the_processes[i];
         if (p != but && p->in_use && p->thread == THREAD_READY)
-            low = MIN(low, p->used);
+            low = MIN(low, p->account);
     }
     return low;
 }
@@ -77,7 +78,7 @@ void process_starts(struct process *p, u64 entry, u64 stack, u64 argument) {
     };
     memcpy(p->fractions, first_fractions, FRACTIONS);
     u64 low = lowest(p);
-    p->used = low == FOR_EVER ? 0 : low;
+    p->account = low == FOR_EVER ? 0 : low;
     p->thread = THREAD_READY;
     p->report.state = PROCESS_RUNS;
 }
@@ -85,8 +86,8 @@ void process_starts(struct process *p, u64 entry, u64 stack, u64 argument) {
 static void wake(struct process *p) {
     /* Sleep is not saved up: it is one turn in front of the others at most. */
     u64 low = lowest(p), turn = TURN_MS * boot->ticks_per_ms;
-    if (low != FOR_EVER && low > turn && p->used < low - turn)
-        p->used = low - turn;
+    if (low != FOR_EVER && low > turn && p->account < low - turn)
+        p->account = low - turn;
     p->thread = THREAD_READY;
 }
 
@@ -181,7 +182,7 @@ static struct process *choose(void) {
     for (u32 i = 1; i <= PROCESSES; i++) {
         struct process *p = &the_processes[(last + i) % PROCESSES];
         if (p->in_use && p->thread == THREAD_READY &&
-            (!best || p->used < best->used))
+            (!best || p->account < best->account))
             best = p;
     }
     if (best) last = (u32)(best - the_processes);
@@ -251,6 +252,7 @@ _Noreturn void program_stopped(struct trap *t) {
     }
     u64 now = ticks();
     p->used += now - since;
+    p->account += now - since;
     since = now;
     requests_look(now); /* a time that is over comes before what is asked */
     if (t->vector == TRAP_CALL)

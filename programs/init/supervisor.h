@@ -23,4 +23,4 @@
  * installed. */
 _Noreturn void supervise(u64 bundle_bytes);
 /* init.c: a process from the bundle that has not been started, or a refusal */
-i64 prepare(const char *name, u64 most_pages, u64 *entry);
+i64 prepare_with(const char *name, u64 most_pages, u64 stack_pages, u64 *entry);

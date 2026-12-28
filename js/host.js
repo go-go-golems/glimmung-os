@@ -6,7 +6,7 @@
   'use strict';
   // init grants them in this order before it starts us
   const CONTROL = 257, PUBLIC = 258, SYSTEM = 259;
-  const NO_LIMIT = 0, PATIENCE = 2000, ROOM = 65536;
+  const NO_LIMIT = Infinity, PATIENCE = 2000, ROOM = 65536;
   const TIME = 0, REQUEST = 1, ENDPOINT = 3; // what native.wait() reports
   const REFUSED = { '-9': 'nobody took the question in time', '-10':
     'the service has ended or was too slow. What it did is unknown' };
@@ -186,11 +186,13 @@
       called(text).then(value => say(JSON.stringify({ value })),
         e => say(JSON.stringify({ error: sentence(e) })));
   }
-  return function turn(wait) {
+  function turn(wait) {
     const [kind, which] = native.wait(wait);
     native.limit(NO_LIMIT);
     if (kind === ENDPOINT) message(which);
     if (kind === REQUEST) settle(which);
     return kind !== TIME;
-  };
+  }
+  if (native.once) return turn; // tests/host.mjs calls it by itself
+  for (;;) turn(Infinity);
 })(native);

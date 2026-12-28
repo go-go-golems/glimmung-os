@@ -38,7 +38,8 @@ struct process {
     struct process_report report;
     int told; /* the creator has read the report of its end */
 
-    u64 used;       /* ticks of the processor */
+    u64 used;       /* ticks of the processor that it has had */
+    u64 account;    /* the same for the order of turns: raised after a sleep */
     u64 wait_until; /* ticks */
     u64 wait_to;    /* where it wants the happening */
     int news;       /* something that it could wait for has happened */
@@ -61,6 +62,7 @@ void process_end(struct process *p, u32 how, i64 result);
 u64 clock_ns(u64 ticks);
 u64 ticks_ns(u64 length);
 u64 clock_ticks(u64 ns);
+u64 clock_day(void); /* the ns from 1970 to the start of the machine */
 
 /* ---- handles.c ---- */
 i64 handle_new(struct process *p, struct object *o, u32 rights);

@@ -13,7 +13,7 @@
 enum call {
     CALL_END = 1, /* result: this program is done */
     CALL_LOG,     /* text, bytes: a line for the log, LOG_LINE at most */
-    CALL_CLOCK,   /* -> the time */
+    CALL_CLOCK,   /* 0 -> the time, 1 -> the same counted from 1970 */
     CALL_WAIT,    /* until, struct happening * */
 
     CALL_PROCESS_CREATE,  /* name, bytes, most pages -> handle */
@@ -34,7 +34,8 @@ enum call {
     CALL_TAKE,    /* endpoint, to, room, struct taken * -> bytes */
     CALL_REPLY,   /* request, from, bytes */
 
-    CALL_MEMORY_MORE, /* address, bytes: new pages for the program itself */
+    CALL_MEMORY_MORE, /* address, bytes: new pages for the program itself. If
+                       * they are more than its limit allows, it gets none */
     CALL_MEMORY_LEND, /* process, address there, address here, bytes. Only memory
                        * that was lent to this program and never goes away */
     CALLS

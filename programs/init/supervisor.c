@@ -5,6 +5,7 @@
 #include "supervisor.h"
 #include "../../abi/ring.h"
 #include "../../lib/program/bundle.h"
+#include "../../runtimes/quickjs/js.h"
 
 enum { SERVICES = 24, SOURCE = 60 << 10, INFO = 32 << 10, JS_PAGES = 4096 };
 enum { SECOND = 1000 };
@@ -88,7 +89,7 @@ static void end_instance(struct instance *i) {
 
 static const char *begin_instance(struct service *s, struct instance *i) {
     u64 entry;
-    i->process = prepare("js", JS_PAGES, &entry);
+    i->process = prepare_with("js", JS_PAGES, JS_STACK_PAGES, &entry);
     if (i->process < 0) {
         i->process = 0;
         return "there is no JavaScript here, or no memory for it";
@@ -381,7 +382,10 @@ static void asked(void) {
     }
     if (same_text(line, "source") && may_change)
         answer(t.request, s->now.source, s->now.source_bytes, "+");
-    else if (!s->now.process)
+    else if (same_text(line, "remove") && may_change) {
+        forget(s);
+        answer(t.request, "removed", 7, "+");
+    } else if (!s->now.process)
         refuse(t.request, *s->why ? s->why : "it does not serve yet");
     else if (same_text(line, "info"))
         answer(t.request, s->now.info, s->now.info_bytes, "+");
@@ -407,9 +411,6 @@ static void asked(void) {
         if (!tell(s->now.control, PASSED_ON, s, t.request, order,
                   make ? "" : rest, make ? 0 : bytes, 10 * SECOND))
             refuse(t.request, "too much is going on");
-    } else if (same_text(line, "remove") && may_change) {
-        forget(s);
-        answer(t.request, "removed", 7, "+");
     } else
         refuse(t.request, "this is not known here, or not allowed to you");
 }
@@ -418,7 +419,7 @@ static void asked(void) {
 static void begin_http(void) {
     u64 entry;
     struct process_report r;
-    http.process = prepare("http", 2048, &entry);
+    http.process = prepare_with("http", 2048, PROGRAM_STACK_PAGES, &entry);
     if (http.process < 0 ||
         grant(http.process, PROGRAM_NET_INTERRUPT, MAY_TAKE) < 0) {
         say("there is no network card, so there is no HTTP service");

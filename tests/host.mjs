@@ -11,6 +11,7 @@ function service(others = {}) {
     ended = [];
   const box = createContext({ console });
   const native = {
+    once: true,
     print: () => {}, now: () => 5, date: () => 5, limit: () => {},
     file: f => read('js/' + f),
     evaluate: (text, filename) => runInContext(text, box, { filename }),
