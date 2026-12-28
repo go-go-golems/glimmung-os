@@ -12,7 +12,7 @@ static struct visitor {
     u8 *room;
     struct request request;
     struct answer answer;
-    char reply[512];
+    char reply[1024];
 } visitors[CONNECTIONS];
 static char the_key[65];
 

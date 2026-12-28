@@ -1,4 +1,4 @@
-/* style.css — how the reader looks. Colours are in colors.css. */
+/* style.css — how the reader looks. Colours are in monitor/page/colors.css. */
 :root {
   --sans: Inter, system-ui, 'Segoe UI', 'Noto Sans', sans-serif;
   --code:

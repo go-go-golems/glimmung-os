@@ -1,33 +1,15 @@
 // test_browser.mjs — the way of a reader through the page, in a browser without
 // a window: node reader/test_browser.mjs [FOLDER FOR PICTURES]. It starts a
-// reader with an empty database of its own, never the one in use. PLAYWRIGHT
-// names the folder of the playwright package; without it, one from npm's cache
-// is taken.
+// reader with an empty database of its own, never the one in use.
 import { execFileSync, spawn } from 'node:child_process';
-import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
-import { createRequire } from 'node:module';
-import { homedir, tmpdir } from 'node:os';
+import { mkdtempSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { browser } from '../tools/browser.mjs';
 
-const need = createRequire(import.meta.url),
-  here = dirname(fileURLToPath(import.meta.url)),
-  shots = process.argv[2],
-  cache = join(homedir(), '.npm/_npx'),
-  packages = process.env.PLAYWRIGHT
-    ? [process.env.PLAYWRIGHT]
-    : (existsSync(cache) ? readdirSync(cache) : [])
-        .map(d => join(cache, d, 'node_modules/playwright'))
-        .filter(existsSync);
-let browser;
-for (const p of packages)
-  browser ??= await need(p)
-    .chromium.launch()
-    .catch(() => null);
-if (!browser) {
-  console.error('no browser: set PLAYWRIGHT to the folder of the package');
-  process.exit(2);
-}
+const here = dirname(fileURLToPath(import.meta.url)),
+  shots = process.argv[2];
 const port = 20000 + (process.pid % 20000),
   AT = 'http://127.0.0.1:' + port,
   env = {

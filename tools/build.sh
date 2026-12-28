@@ -37,8 +37,8 @@ loader_objects=$(compile loader boot/uefi/main.c boot/acpi.c boot/image.c \
 shared_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c boot/crash.c \
     lib/base/base.c lib/kernel/*.c)
 nucleus_objects=$(compile kernel nucleus/*.c nucleus/memory/*.c)
-monitor_objects=$(compile kernel monitor/*.c monitor/*/*.c boot/image.c \
-    boot/symbols.c)
+monitor_objects=$(compile kernel monitor/*.c monitor/*/*.c monitor/page/page.S \
+    boot/image.c boot/symbols.c)
 
 lld-link /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib \
     /machine:x64 /Brepro /out:out/card/EFI/BOOT/BOOTX64.EFI $loader_objects

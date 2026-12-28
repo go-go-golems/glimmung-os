@@ -27,6 +27,12 @@ PARTS = (
     "views.js",
     "app.js",
 )
+
+
+def part(name):
+    """Where it is. The colours are those of the monitor's page."""
+    return ("monitor/page/" if name == "colors.css" else "reader/") + name
+
 TYPES = {
     ".html": "text/html",
     ".js": "text/javascript",
@@ -129,7 +135,7 @@ def watching():
 
 
 def app_stamp():
-    return "|".join(tree.stamp("reader/" + n) for n in PARTS)
+    return "|".join(tree.stamp(part(n)) for n in PARTS)
 
 
 def pulse():
@@ -325,7 +331,7 @@ class Handler(BaseHTTPRequestHandler):
             if p.startswith("/api/"):
                 return self.send(self.answer(p, parse_qs(u.query)))
             if p.startswith("/reader/") and p[8:] in PARTS:
-                return self.static(os.path.join(HERE, p[8:]))
+                return self.static(tree.full(part(p[8:])))
             if p.startswith("/picture/") and PICTURE.search(p):
                 if tree.known(p[9:]):
                     return self.static(tree.full(p[9:]))

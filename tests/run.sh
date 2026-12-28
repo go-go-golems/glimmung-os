@@ -273,6 +273,12 @@ test_busy() {
         glim file "$out/$name-back.elf" &&
         cmp "$out/$name.elf" "$out/$name-back.elf"
 }
+# the page for a browser. PICTURES names a folder for pictures of it.
+test_page() {
+    PROCESSORS=3 serves trial=hang
+    glim state && node tests/page.mjs \
+        "$(cat "out/run/test-$name/address")" ${PICTURES:+"$PICTURES"}
+}
 test_alone() { boots "there is only one processor" monitor=on; }
 
 # this script calls itself for each of them

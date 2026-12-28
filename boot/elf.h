@@ -25,7 +25,7 @@ struct section {
     u32 link, info; /* for symbols, link is the section with their names */
     u64 alignment, entry_bytes;
 };
-enum { SECTION_SYMBOLS = 2 };
+enum { SECTION_SYMBOLS = 2, SECTION_RUN = 4 }; /* a type, and a flag */
 
 struct symbol {
     u32 name; /* where its text begins */

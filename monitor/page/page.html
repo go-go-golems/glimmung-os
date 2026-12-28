@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Glimmung monitor</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/colors.css" />
+    <link rel="stylesheet" href="/page.css" />
+    <script src="/page.js" defer></script>
+  </head>
+  <body>
+    <header>
+      <div class="now">
+        <h1 id="now" role="status">Asking the monitor</h1>
+        <p id="why" hidden></p>
+        <p id="facts"></p>
+      </div>
+      <div class="orders" id="orders">
+        <button type="button" id="freeze" class="first">Freeze</button>
+        <button type="button" id="again">Start again</button>
+        <button type="button" id="send">Send a nucleus</button>
+        <button type="button" id="reset" class="hard">Restart machine</button>
+        <input type="file" id="file" hidden />
+        <p id="said" role="status"></p>
+      </div>
+    </header>
+
+    <form id="unlock" hidden>
+      <h2>This page needs the key</h2>
+      <p>
+        Run <code>tools/glim open</code> on the computer that built the system.
+        Or paste what is in <code>out/key</code> there.
+      </p>
+      <input type="password" id="key" aria-label="Key" autocomplete="off" />
+      <button type="submit" class="first">Unlock</button>
+    </form>
+
+    <main id="main">
+      <section class="log" aria-label="Log">
+        <div class="bar">
+          <h2>Log</h2>
+          <input id="filter" type="search" placeholder="Show lines with …" />
+        </div>
+        <div id="lines" tabindex="0"></div>
+        <button type="button" id="newest" hidden>Go to the newest line</button>
+      </section>
+
+      <div class="side">
+        <section>
+          <h2>Processors</h2>
+          <ol id="processors"></ol>
+        </section>
+        <section>
+          <h2><label for="settings">Settings for the next start</label></h2>
+          <textarea id="settings" rows="2" placeholder="trial=hang"></textarea>
+        </section>
+        <section>
+          <h2>Memory</h2>
+          <form id="look">
+            <input
+              id="at"
+              aria-label="Address or name"
+              placeholder="Address or name, such as the_log"
+            />
+            <select id="bytes" aria-label="Bytes">
+              <option value="64">64 bytes</option>
+              <option value="256" selected>256 bytes</option>
+              <option value="1024">1024 bytes</option>
+            </select>
+            <button type="submit">Show</button>
+          </form>
+          <label class="keep"
+            ><input type="checkbox" id="keep" /> Keep looking, and mark what
+            changes</label
+          >
+          <p id="place" hidden></p>
+          <div id="memory" hidden></div>
+        </section>
+      </div>
+    </main>
+  </body>
+</html>

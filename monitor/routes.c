@@ -255,9 +255,35 @@ void routes_look(void) {
     if (reset_at && milliseconds() > reset_at) processor_reset();
 }
 
+/* ---- the page for a browser (monitor/page/) ---- */
+#define PAGE_FILE(name) extern const u8 name[], name##_end[]
+PAGE_FILE(page_html);
+PAGE_FILE(page_css);
+PAGE_FILE(page_js);
+PAGE_FILE(page_colors);
+
+static void page_file(struct answer *a, const char *kind, const u8 *from,
+                      const u8 *end) {
+    a->kind = kind;
+    a->body = from;
+    a->bytes = (u32)(end - from);
+    /* The browser takes nothing from elsewhere, runs nothing that is written
+     * into the page, and shows the page in no frame of another one. */
+    a->more = "Content-Security-Policy: default-src 'none'; script-src 'self'; "
+              "style-src 'self'; connect-src 'self'; img-src data:; "
+              "base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+}
 static void page(const struct request *q, struct answer *a) {
-    put(&a->text, "This is the monitor of Glimmung OS. "
-                  "Ask it with tools/glim.\n");
+    page_file(a, "text/html; charset=utf-8", page_html, page_html_end);
+}
+static void page_looks(const struct request *q, struct answer *a) {
+    page_file(a, "text/css; charset=utf-8", page_css, page_css_end);
+}
+static void page_program(const struct request *q, struct answer *a) {
+    page_file(a, "text/javascript; charset=utf-8", page_js, page_js_end);
+}
+static void colors(const struct request *q, struct answer *a) {
+    page_file(a, "text/css; charset=utf-8", page_colors, page_colors_end);
 }
 
 static const struct {
@@ -266,6 +292,9 @@ static const struct {
     int open; /* it tells nothing, so nobody needs a key */
 } routes[] = {
     { "GET", "/", page, 1 },
+    { "GET", "/page.css", page_looks, 1 },
+    { "GET", "/page.js", page_program, 1 },
+    { "GET", "/colors.css", colors, 1 },
     { "GET", "/state", state, 0 },
     { "GET", "/log", log_since, 0 },
     { "GET", "/memory", memory, 0 },
