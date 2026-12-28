@@ -18,7 +18,7 @@ static void mark(struct frames *f, u64 start, u64 pages, int taken) {
             f->taken[n / 64] &= ~(1ull << n % 64);
 }
 
-/* The first address from start on where pages pages do not touch a used range */
+/* The first address from start on where so many pages touch no used range */
 static u64 beside_used(const struct boot_info *boot, u64 start, u64 pages) {
     for (u32 i = 0; i < boot->used_count; i++) {
         const struct used_range *u = &boot->used[i];

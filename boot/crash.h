@@ -31,7 +31,7 @@ _Static_assert(sizeof(struct crash) <= 512, "the record stays small");
 void crash_seal(struct crash *c);           /* sets the checksum */
 int crash_is_whole(const struct crash *c);  /* 1 if the checksum fits */
 
-/* The record as lines of text. Each begins with who, the program that says it. */
+/* The record as lines of text. Each begins with who: the program that says it. */
 void crash_text(struct text *t, const struct crash *c, const char *who);
 
 /* ---- the firmware's variables: names, and an owner's number that we made up

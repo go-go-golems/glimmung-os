@@ -12,6 +12,9 @@
 # record, this script says so and fails: a kernel that dies silently does not
 # write "end of run". A file crashes.txt on the card is copied to that folder.
 #
+# DISK=FILE starts from a card that tools/make-card has made, in a USB card
+# reader as on the laptop.
+#
 # With KEEP=1 the machine stays as it is until the seconds are over, and
 # tools/ask-qemu can look into it.
 set -eu
@@ -24,11 +27,21 @@ mkdir -p "$run"
 : >"$run/glimmung.cfg"
 for line; do echo "$line" >>"$run/glimmung.cfg"; done
 
-# a FAT partition's contents, made without mounting anything
 rm -f "$run/card.img" "$run/crashes.txt" "$log"
-truncate -s 64M "$run/card.img"
-mformat -i "$run/card.img" -F ::
-mcopy -s -i "$run/card.img" "$card"/* "$run/glimmung.cfg" ::
+if [ -n "${DISK:-}" ]; then
+    fat=$DISK@@1M
+    drive="-drive if=none,id=card,format=raw,file=$DISK -device qemu-xhci
+        -device usb-storage,drive=card,removable=on,bootindex=1"
+    mcopy -o -i "$fat" "$run/glimmung.cfg" ::
+else
+    # a FAT partition's contents, made without mounting anything
+    fat=$run/card.img
+    drive="-drive if=none,id=card,format=raw,file=$fat
+        -device ide-hd,drive=card,bootindex=1"
+    truncate -s 64M "$fat"
+    mformat -i "$fat" -F ::
+    mcopy -s -i "$fat" "$card"/* "$run/glimmung.cfg" ::
+fi
 
 [ -e "$run/variables.fd" ] ||
     cp /usr/share/OVMF/OVMF_VARS_4M.fd "$run/variables.fd"
@@ -39,9 +52,7 @@ qemu-system-x86_64 -machine q35,smm=on -accel kvm -cpu host \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
     -drive if=pflash,format=raw,unit=1,file="$run/variables.fd" \
-    -drive if=none,id=card,format=raw,file="$run/card.img" \
-    -device ide-hd,drive=card,bootindex=1 \
-    -net none -serial file:"$log" 2>"$run/qemu.txt" &
+    $drive -net none -serial file:"$log" 2>"$run/qemu.txt" &
 qemu=$!
 trap 'kill $qemu 2>/dev/null || true' EXIT INT TERM
 
@@ -67,7 +78,7 @@ wait $qemu 2>/dev/null || true
 # without the firmware's own lines and its commands for colours and the cursor
 sed -i 's/\x1b\[[0-9;=?]*[A-Za-z]//g; s/\r//g; /^BdsDxe: /d' "$log"
 sed -n '/^loader:/,$p' "$log"
-mcopy -n -i "$run/card.img" ::crashes.txt "$run/crashes.txt" 2>/dev/null || true
+mcopy -n -i "$fat" ::crashes.txt "$run/crashes.txt" 2>/dev/null || true
 [ -z "$silent" ] ||
     { echo "qemu.sh: the machine restarted without a crash record"; exit 1; }
 [ -n "${KEEP:-}" ] || [ $tenths -gt 0 ] || { echo "qemu.sh: no end after ${WAIT:-20} s"; exit 1; }

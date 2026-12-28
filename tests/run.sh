@@ -101,13 +101,36 @@ test_record() {
 # this trap is not a mistake: the program goes on
 test_breakpoint() { boots "and on it goes" trial=breakpoint; }
 
+# a whole card in a USB reader: start, crash, restart and report
+test_card() {
+    # it replaces the image of the last test, because that is one of ours
+    tools/make-card "$out/card.img" || return 1
+    DISK=$out/card.img survives null "writing to 10, where nothing is mapped"
+}
+# What must not be written is refused: this computer's own disks and their
+# parts, files of others, devices that are no disks. --check never writes.
+test_refuse() {
+    cp AGENTS.md "$out/not-a-card"
+    bad=0
+    for x in $(lsblk -nrpo NAME,RM -e 7 | awk '$2 == 0 { print $1 }') \
+        /dev/null "$out/not-a-card"; do
+        tools/make-card --check "$x" && bad=1
+    done
+    tools/make-card "$out/not-a-card" && bad=1
+    cmp AGENTS.md "$out/not-a-card" && [ $bad = 0 ]
+}
+
 # this script calls itself for each of them
 if [ "${1:-}" = --one ]; then
     name=$2
-    if "test_$name" >"$out/$name.txt" 2>&1; then
-        echo "ok      $name"
+    began=$(date +%s%N)
+    "test_$name" >"$out/$name.txt" 2>&1 && good=1 || good=0
+    took=$((($(date +%s%N) - began) / 100000000))
+    took=$((took / 10)).$((took % 10))
+    if [ $good = 1 ]; then
+        echo "ok      $name, $took s"
     else
-        echo "FAILED  $name: $out/$name.txt"
+        echo "FAILED  $name, $took s: $out/$name.txt"
         exit 1
     fi
     exit

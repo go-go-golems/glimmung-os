@@ -10,8 +10,8 @@ trap_entries:
 	.set number, 0
 	.rept 256
 	.p2align 4
-	.if number == 8 || (number >= 10 && number <= 14) || number == 17 || number == 21
-	.else
+	.set has_code, number == 8 || (number >= 10 && number <= 14)
+	.if !(has_code || number == 17 || number == 21)
 	push	$0
 	.endif
 	push	$number

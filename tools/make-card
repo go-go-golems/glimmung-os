@@ -1,0 +1,155 @@
+#!/usr/bin/env python3
+"""make-card — prepare a memory card that starts what tools/build.sh has built.
+
+  tools/make-card out/card-disk.img    the same as a file, for tools/qemu.sh
+  sudo tools/make-card /dev/sdX        a card. EVERYTHING ON IT IS LOST
+  tools/make-card --check /dev/sdX     only say whether it would be accepted
+
+A card gets a partition table (GPT) with two partitions:
+
+  boot    1 GiB, FAT32: the loader, the kernels and glimmung.cfg
+  debug   8 GiB, no file system: where the monitor keeps its history. Its first
+          block has a mark, and the monitor writes nowhere without it
+
+The rest stays free. A disk is refused if it is not a removable card, if
+anything on it is in use, or if its size is unusual for a card. For a card you
+have to type its size before anything is written."""
+import os, re, stat, struct, subprocess, sys, uuid, zlib
+
+SECTOR, BLOCK, MIB, GIB = 512, 4096, 1 << 20, 1 << 30
+BOOT_AT, BOOT_SIZE, DEBUG_SIZE = MIB, GIB, 8 * GIB
+SMALLEST, LARGEST = 10 * GIB, 600 * 10**9
+# the first is the standard's number for a partition that firmware starts from,
+# the second is ours, from uuidgen
+BOOT_TYPE = "c12a7328-f81f-11d2-ba4b-00a0c93ec93b"
+DEBUG_TYPE = "23dbfd18-fb41-48e2-a1f4-08e8a1621d7f"
+MARK = b"GLIMDEBUG 1\n".ljust(16, b"\0")
+os.environ["PATH"] += ":/usr/sbin:/sbin"
+here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+
+def read(*path):
+    try:
+        with open(os.path.join(*path)) as f:
+            return f.read().strip()
+    except OSError:
+        return ""
+
+
+def run(*words, text=None):
+    r = subprocess.run([str(w) for w in words], input=text, text=True,
+                       capture_output=True)
+    if r.returncode:
+        sys.exit(f"make-card: {words[0]} failed: {r.stderr.strip()}")
+    return r.stdout
+
+
+def objection(device):
+    """Why this disk must not be written, or "". It only reads what Linux says
+    about the disk, never the disk."""
+    device = os.path.realpath(device)
+    name, disk = os.path.basename(device), ""
+    if not stat.S_ISBLK(os.stat(device).st_mode):
+        return "it is not a disk"
+    disk = os.path.join("/sys/block", name)
+    if not os.path.isdir(disk):
+        return "it is a part of a disk, and a card is written as a whole"
+    if read(disk, "removable") != "1" and read(disk, "device/type") != "SD":
+        return "it is not removable"
+    size = int(read(disk, "size") or 0) * SECTOR
+    if not SMALLEST <= size <= LARGEST:
+        return f"it has {size / 1e9:.1f} GB, which is no card we would use"
+    parts = [d for d in os.listdir(disk) if d.startswith(name)]
+    numbers = {read(disk, "dev")} | {read(disk, p, "dev") for p in parts}
+    for line in read("/proc/self/mountinfo").splitlines():
+        if line.split()[2] in numbers:
+            return "a part of it is mounted at " + line.split()[4]
+    for line in read("/proc/swaps").splitlines()[1:]:
+        if os.path.basename(line.split()[0]) in [name, *parts]:
+            return "it is used as swap memory"
+    for p in ["", *parts]:
+        if os.listdir(os.path.join(disk, p, "holders")):
+            return "another disk is built on it"
+    return ""
+
+
+def confirm(device):
+    """A person has to look at the card's data and repeat one of them."""
+    disk = "/sys/block/" + os.path.basename(os.path.realpath(device))
+    size = f"{int(read(disk, 'size')) * SECTOR / 1e9:.1f}"
+    print(f"{device}: {read(disk, 'device/vendor')} "
+          f"{read(disk, 'device/model') or read(disk, 'device/name')}, "
+          f"{size} GB")
+    print(run("lsblk", "-o", "NAME,SIZE,FSTYPE,LABEL", device), end="")
+    print("Everything on it will be lost.")
+    if input("Type its size in GB to go on: ").strip() != size:
+        sys.exit("make-card: that is another size. Nothing was written.")
+
+
+def may_replace(path):
+    """An existing file has to be an image that this program has made."""
+    if not os.path.exists(path):
+        return True
+    with open(path, "rb") as f:
+        f.seek(BOOT_AT + BOOT_SIZE)
+        return stat.S_ISREG(os.stat(path).st_mode) and f.read(16) == MARK
+
+
+def write(path):
+    table = f"""label: gpt
+start={BOOT_AT // SECTOR}, size={BOOT_SIZE // SECTOR}, type={BOOT_TYPE}, name="GLIMMUNG BOOT"
+size={DEBUG_SIZE // SECTOR}, type={DEBUG_TYPE}, name="GLIMMUNG DEBUG"
+"""
+    # Linux learns about the new partitions only at the end. Otherwise a desktop
+    # would mount them while we write.
+    run("sfdisk", "--no-reread", "--no-tell-kernel", "--wipe", "always", path,
+        text=table)
+    run("mkfs.vfat", "-F", 32, "-n", "GLIMMUNG", "--offset", BOOT_AT // SECTOR,
+        path, BOOT_SIZE // 1024)
+    fat = f"{path}@@{BOOT_AT}"
+    card = os.path.join(here, "out/card")
+    files = sorted(os.path.join(card, f) for f in os.listdir(card))
+    run("mcopy", "-s", "-i", fat, *files, "::")
+
+    parts = re.findall(r"start= *(\d+), size= *(\d+), .*?uuid=([0-9A-F-]+)",
+                       run("sfdisk", "--dump", path))
+    start, sectors, unique = parts[1]
+    # The mark repeats the partition's own number and size. A copy of it at
+    # another place, or on another card, does not fit.
+    mark = (MARK + uuid.UUID(unique).bytes_le +
+            struct.pack("<Q", int(sectors) * SECTOR))
+    mark += struct.pack("<I", zlib.crc32(mark))
+    with open(path, "r+b") as f:
+        f.seek(int(start) * SECTOR)
+        f.write(mark.ljust(BLOCK, b"\0"))
+        f.flush()
+        os.fsync(f.fileno())
+
+
+def main():
+    words = [w for w in sys.argv[1:] if w != "--check"]
+    if len(words) != 1:
+        sys.exit(__doc__)
+    path = words[0]
+    if not path.startswith("/dev/"):
+        if "--check" in sys.argv or not may_replace(path):
+            sys.exit(f"make-card: {path} is no image of ours, so it stays")
+        with open(path, "wb") as f:
+            f.truncate(SMALLEST)  # takes only the room that is written
+        write(path)
+        return print(f"make-card: {path} is ready. "
+                     f"DISK={path} tools/qemu.sh starts it.")
+    why = objection(path)
+    if why:
+        sys.exit(f"make-card: {path} is refused: {why}")
+    if "--check" in sys.argv:
+        return print(f"make-card: {path} would be accepted")
+    confirm(path)
+    if why := objection(path):  # it may have been mounted meanwhile
+        sys.exit(f"make-card: {path} is refused: {why}")
+    write(path)
+    run("blockdev", "--rereadpt", path)
+    print(f"make-card: {path} is ready")
+
+
+main()
