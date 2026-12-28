@@ -30,6 +30,43 @@ stores inside it. Your number will differ, because your kernel differs. By the
 end you can say where these eight bytes were in the file, where they are in
 memory, and how the processor found them.
 
+## Before you start
+
+You need a computer with Linux and an Intel or AMD processor. On Ubuntu, this
+installs everything that the labs use:
+
+```sh
+sudo apt install qemu-system-x86 ovmf clang lld llvm mtools python3 curl
+```
+
+| Package | What it is for |
+|---|---|
+| `qemu-system-x86` | QEMU, a program that simulates a whole PC. Our system runs in it until the laptop's turn comes. |
+| `ovmf` | the firmware for that PC, the program that starts ours |
+| `clang`, `lld`, `llvm` | the compiler, the linker, and tools to look into their output |
+| `mtools` | copies files into a disk image without mounting it |
+| `python3`, `curl` | for our own small tools and tests |
+
+QEMU lets your real processor execute the simulated PC's instructions. For
+this, Linux has an interface called KVM, and you need the right to use it:
+
+```sh
+test -w /dev/kvm && echo yes
+```
+
+If that does not say `yes`, run `sudo usermod -aG kvm $USER`, log out and in
+again, and repeat the test. If the file `/dev/kvm` does not exist, virtualization
+is switched off in your computer's firmware settings.
+
+Now prepare a folder to work in. Run this in the folder of this repository, and
+it makes a new one beside it:
+
+```sh
+tools/lab 1 ../my-lab-1
+```
+
+How to use that folder is explained in the [handbook's introduction](README.md).
+
 ## What you need to know
 
 ### Who runs first?
@@ -39,9 +76,13 @@ chip on the main board. This program is the **firmware**. It makes the memory
 usable, finds the disks and shows the maker's logo. Then it looks for an
 operating system.
 
-The laptop's firmware follows a specification called UEFI, and so does the
-firmware that QEMU uses. UEFI fixes what the firmware looks for: on a disk with
-a partition in the FAT format, the file
+The laptop's firmware follows a specification called
+[UEFI](https://uefi.org/specs/UEFI/2.10/), and so does the
+firmware that QEMU uses. UEFI fixes what the firmware looks for
+([section 3.5.1.1](https://uefi.org/specs/UEFI/2.10/03_Boot_Manager.html#removable-media-boot-behavior)):
+on a disk with a partition in the FAT format
+([section 13.3](https://uefi.org/specs/UEFI/2.10/13_Protocols_Media_Access.html#file-system-format)),
+the file
 
 ```text
 EFI/BOOT/BOOTX64.EFI

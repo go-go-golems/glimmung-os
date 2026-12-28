@@ -79,15 +79,10 @@ git show lab-03:arch/x86_64/traps.c
 
 ## Tools
 
-The labs run in a simulated computer, QEMU, on Linux. On Ubuntu:
-
-```sh
-sudo apt install qemu-system-x86 ovmf clang lld llvm mtools
-```
-
-Our runs used QEMU 8.2.2 and clang 18.1.3. Your account needs access to
-`/dev/kvm`, with which QEMU lets your real processor execute the simulated
-machine's instructions.
+The labs run in a simulated computer, QEMU, on Linux. What to install, and how
+to check that it works, is at the beginning of
+[lab 1](01-the-first-line.md#before-you-start). Our runs used QEMU 8.2.2 and
+clang 18.1.3.
 
 | Command | What it does |
 |---|---|
