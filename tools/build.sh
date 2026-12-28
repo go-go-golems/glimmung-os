@@ -19,6 +19,31 @@ loader="--target=x86_64-pc-windows-msvc -mno-stack-arg-probe $common"
 kernel="--target=x86_64-unknown-elf -mcmodel=kernel -fno-pic -mno-sse -mno-mmx
     -fno-omit-frame-pointer -fno-optimize-sibling-calls -fno-builtin $common"
 
+# The headers whose structures the monitor reads in the nucleus's memory, as one
+# number. The preprocessor takes the comments out (lib/kernel/layout.c).
+layout=$(clang $kernel -DLAYOUT=0 -E -P lib/kernel/layout.c | sha1sum |
+    cut -c 1-16)
+kernel="$kernel -DLAYOUT=0x${layout}ull"
+
+# SQLite, which only the monitor contains. It is compiled when something in
+# vendor/sqlite has changed, because that takes 13 seconds. It needs fractions,
+# so this part may use SSE.
+sql=out/sqlite
+if ! cat vendor/sqlite/*.txt vendor/sqlite/include/* vendor/sqlite/SHA256SUMS |
+    sha1sum | cmp -s - $sql/made-from; then
+    echo "build.sh: compiling SQLite"
+    mkdir -p $sql
+    (cd vendor/sqlite && sha256sum --quiet -c SHA256SUMS)
+    unzip -q -j -o vendor/sqlite/sqlite-amalgamation-*.zip '*/sqlite3.[ch]' \
+        -d $sql
+    clang --target=x86_64-unknown-elf -mcmodel=kernel -fno-pic -mno-red-zone \
+        -fno-omit-frame-pointer -fno-stack-protector -std=c11 -Os -g1 -w \
+        -nostdlibinc -isystem vendor/sqlite/include \
+        @vendor/sqlite/options.txt -c $sql/sqlite3.c -o $sql/sqlite3.o
+    cat vendor/sqlite/*.txt vendor/sqlite/include/* vendor/sqlite/SHA256SUMS |
+        sha1sum >$sql/made-from
+fi
+
 # compile KIND SOURCE...: prints the names of the object files
 compile() {
     kind=$1
@@ -37,8 +62,8 @@ loader_objects=$(compile loader boot/uefi/main.c boot/acpi.c boot/image.c \
 shared_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c boot/crash.c \
     lib/base/base.c lib/kernel/*.c)
 nucleus_objects=$(compile kernel nucleus/*.c nucleus/memory/*.c)
-monitor_objects=$(compile kernel monitor/*.c monitor/*/*.c monitor/page/page.S \
-    boot/image.c boot/symbols.c)
+monitor_objects="$(compile kernel monitor/*.c monitor/*/*.c monitor/*/*.S \
+    boot/image.c boot/symbols.c) $sql/sqlite3.o"
 
 lld-link /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib \
     /machine:x64 /Brepro /out:out/card/EFI/BOOT/BOOTX64.EFI $loader_objects

@@ -70,6 +70,16 @@ static inline u64 ticks(void) {
     return (u64)high << 32 | low;
 }
 
+/* The same, and the number that processor_start() has given to this processor.
+ * CPUID would tell it as well, but in a simulator that takes 1000 times as
+ * long. */
+enum { PROCESSOR_NUMBER = 0xc0000103 }; /* the register for it, an MSR */
+static inline u64 ticks_and_processor(u32 *processor) {
+    u32 low, high;
+    __asm__ volatile("rdtscp" : "=a"(low), "=d"(high), "=c"(*processor));
+    return (u64)high << 32 | low;
+}
+
 static inline void relax(void) { __asm__ volatile("pause"); }
 /* the boot record says how many ticks a millisecond has */
 static inline void wait_ticks(u64 n) {

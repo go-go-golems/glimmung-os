@@ -180,6 +180,20 @@ static u64 measure_clock(void) {
     return least / MILLISECONDS;
 }
 
+/* Seconds since 1970, or 0: the firmware does not know the time. The clock of a
+ * PC says nothing about its zone, and Linux sets it to UTC. */
+static u64 read_clock(void) {
+    struct efi_time t;
+    if (efi->runtime->get_time(&t, 0) || t.year < 1970) return 0;
+    /* A year that begins in March ends with the day that not every year has.
+     * Its months then have 153 days in five. */
+    u64 march = t.month > 2, year = t.year - !march,
+        month = march ? t.month - 3u : t.month + 9u;
+    u64 days = year * 365 + year / 4 - year / 100 + year / 400 +
+               (month * 153 + 2) / 5 + t.day - 1 - 719468;
+    return ((days * 24 + t.hour) * 60 + t.minute) * 60 + t.second;
+}
+
 static u64 find_acpi(void) {
     const struct guid acpi = ACPI_ID;
     for (u64 i = 0; i < efi->table_count; i++)
@@ -227,6 +241,7 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
         .settings = (u64)settings,
         .serial_port = 0x3f8,
         .loader_started = started,
+        .clock = read_clock(),
         .ticks_per_ms = measure_clock(),
     };
     draft.settings_bytes =

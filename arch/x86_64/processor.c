@@ -33,16 +33,21 @@ void processor_start(u64 tables) {
     write_cr4(CR4_WIDE_ENTRIES | CR4_MACHINE_CHECK);
     write_cr0(CR0_PAGING | CR0_OBEY_READ_ONLY | CR0_FLOAT_ERRORS |
               CR0_ALWAYS_1 | CR0_WAIT_FAULTS | CR0_PROTECTED);
+    write_msr(PROCESSOR_NUMBER, this_processor());
     traps_start();
 }
 
-void processor_for_firmware(u64 tables) {
-    write_cr3(tables);
+void processor_with_fractions(void) {
     write_cr4(CR4_WIDE_ENTRIES | CR4_MACHINE_CHECK | CR4_SSE);
     const u16 float_control = 0x037f;
     const u32 sse_control = 0x1f80;
     __asm__ volatile("fninit; fldcw %0; ldmxcsr %1"
                      ::"m"(float_control), "m"(sse_control));
+}
+
+void processor_for_firmware(u64 tables) {
+    write_cr3(tables);
+    processor_with_fractions();
 }
 
 /* A trap without a table of functions causes a second and a third one, and at

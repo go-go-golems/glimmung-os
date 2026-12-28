@@ -14,6 +14,11 @@
   glim file TO                 fetch the file of the nucleus that runs
   glim memory ADDRESS [BYTES]  ADDRESS is hexadecimal, or a name such as the_log
   glim symbol ADDRESS|NAME
+  glim sql STATEMENT           ask the history of all runs. The tables: runs,
+                               events, places, and live: processors, frames
+  glim differences             what this run did otherwise than the one before
+  glim events [-f]             the events of this run; -f: go on with new ones
+  glim history TO              fetch the history as a file for sqlite3
   glim reset                   restart the machine
 
 It asks the machine that tools/qemu.sh has started; RUN names the run. For
@@ -108,6 +113,56 @@ def dump(start, data):
         print(f"{start + i:016x}  {row.hex(' '):47}  {text}")
 
 
+def question(statement):
+    return json.loads(ask("POST", "/sql", statement.encode())[0])
+
+
+def shown(value):
+    """A number between -2 GiB and -1 GiB is an address in a kernel's image."""
+    if value is None:
+        return ""
+    if isinstance(value, int) and -(1 << 31) <= value < -(1 << 30):
+        return f"{value + (1 << 64):x}"
+    return str(value).replace("\n", " ")
+
+
+def table(columns, rows):
+    lines = [columns] + [[shown(v) for v in r] for r in rows]
+    widths = [max(len(r[i]) for r in lines) for i in range(len(columns))]
+    for r in lines:
+        print("  ".join(v.ljust(w) for v, w in zip(r, widths)).rstrip())
+
+
+def show_answer(answer):
+    if answer["rows"]:
+        table(answer["columns"], answer["rows"])
+    else:
+        print("no rows")
+    if answer["more"]:
+        print("glim: there are more rows. Use limit and offset, or fetch the "
+              "file with glim history", file=sys.stderr)
+
+
+def follow_events(go_on):
+    run = question("select max(run) from runs")["rows"][0][0]
+    seq = 0
+    while True:
+        rows = question(
+            "select run, seq, ns / 1e6, cpu, event, a, b from events "
+            f"where (run, seq) > ({run}, {seq}) "
+            "order by run, seq limit 500")["rows"]
+        for r in rows:
+            print(f"{r[0]:4} {r[1]:7} {r[2]:12.3f} ms  cpu {r[3]}  "
+                  f"{r[4]:8} {shown(r[5]):>18} {shown(r[6]):>12}")
+        sys.stdout.flush()
+        if rows:
+            run, seq = rows[-1][:2]
+        elif go_on:
+            time.sleep(0.2)
+        else:
+            break
+
+
 def is_number(word):
     return all(c in "0123456789abcdefx" for c in word.lower())
 
@@ -158,6 +213,15 @@ def main(command="", *words):
     elif command == "symbol" and files:
         found = ask("GET", "/symbols", at=f"{find(files[0]):x}")[0]
         print(place(json.loads(found)))
+    elif command == "sql" and words:
+        show_answer(question(" ".join(words)))
+    elif command == "differences":
+        show_answer(question("select * from differences limit 200"))
+    elif command == "events":
+        follow_events("-f" in words)
+    elif command == "history" and files:
+        with open(files[0], "wb") as f:
+            f.write(ask("GET", "/history.db")[0])
     elif command == "reset":
         print(ask("POST", "/reset")[0].decode(), end="")
     else:

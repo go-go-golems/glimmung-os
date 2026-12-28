@@ -104,6 +104,45 @@ check(
   'an unknown name',
 );
 
+// the history, in the place of the log
+await page.click('#to-history');
+await page.waitForSelector('#rows td');
+check(!(await page.isVisible('#lines')), 'the log makes room for it');
+check(
+  (await page.textContent('#rows')).includes('trial=hang'),
+  'the runs, with their settings',
+);
+await page.click('text=Where each run stood');
+await page.waitForFunction(() =>
+  /trial_hang \+ \d+.*trial_start/s.test(
+    document.querySelector('#rows').textContent,
+  ),
+);
+await picture('history');
+await page.fill('#question', 'delete from events');
+await page.click('#ask button[type=submit]');
+await page.waitForSelector('#answered.wrong');
+check(
+  (await page.textContent('#answered')).includes('not authorized'),
+  'only questions: ' + (await page.textContent('#answered')),
+);
+await page.fill('#question', "select '<img src=x onerror=alert(1)>' as x");
+await page.press('#question', 'Control+Enter');
+await page.waitForFunction(() =>
+  document.querySelector('#rows td')?.textContent.startsWith('<img'),
+);
+const [file] = await Promise.all([
+  page.waitForEvent('download'),
+  page.click('#save'),
+]);
+check(
+  readFileSync(await file.path()).subarray(0, 15).toString() ===
+    'SQLite format 3',
+  'the file is a database',
+);
+await page.click('#to-log');
+check(await page.isVisible('#lines'), 'back to the log');
+
 // the same nucleus with another trial crashes, and the page says why
 await page.fill('#settings', 'trial=null');
 await page.click('#again');

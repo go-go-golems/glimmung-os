@@ -44,6 +44,17 @@ const char *image_check(struct image *image, const void *file, size_t bytes) {
     return 0;
 }
 
+const void *image_at(const struct image *image, u64 address, u64 bytes) {
+    for (int i = 0; i < part_count(image); i++) {
+        const struct part *p = part_of(image, i);
+        u64 offset = address - p->virtual;
+        if (p->type == PART_LOAD && address >= p->virtual &&
+            offset <= p->in_file && bytes <= p->in_file - offset)
+            return image->file + p->offset + offset;
+    }
+    return 0;
+}
+
 u64 take_pages(struct region *r, u64 n) {
     if (n > (r->end - r->next) / PAGE) return 0;
     u64 page = r->next;

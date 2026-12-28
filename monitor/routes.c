@@ -7,6 +7,9 @@
 #include "../boot/symbols.h"
 #include "../lib/kernel/build_id.h"
 #include "../lib/kernel/log.h"
+#include "history/history.h"
+#include "history/sql.h"
+#include "json.h"
 #include "look.h"
 
 enum { UPLOAD = 16 << 20, SETTINGS = PAGE };
@@ -35,27 +38,11 @@ static u64 milliseconds(void) {
 }
 
 /* ---- JSON ---- */
-static void put_quoted(struct text *t, const char *s) {
-    put(t, "\"");
-    for (; *s; s++) {
-        if (*s == '"' || *s == '\\')
-            put(t, "\\%c", *s);
-        else if ((u8)*s < 32 || (u8)*s > 126)
-            put(t, "\\u%04x", (u32)(u8)*s);
-        else
-            put(t, "%c", *s);
-    }
-    put(t, "\"");
-}
-
 /* the name that belongs to an address: "trial_hang + 16" */
 static void put_name(struct text *t, u64 address) {
-    char room[128];
+    char room[128] = "";
     struct text name = { room, sizeof room, 0 };
-    u64 offset;
-    const char *s = symbol_at(&nucleus->image, address, &offset);
-    room[0] = 0;
-    if (s) put(&name, "%s + %llu", s, offset);
+    nucleus_name(nucleus, address, &name);
     put_quoted(t, room);
 }
 
@@ -65,11 +52,12 @@ static void put_place(struct text *t, u64 address) {
     put(t, "}");
 }
 
-static void put_way(struct text *t, u64 rip, const u64 *callers, u32 n) {
+/* where something stands, and from where that function was called */
+static void put_way(struct text *t, u64 at, const u64 *callers) {
     put(t, "\"at\": ");
-    put_place(t, rip);
+    put_place(t, at);
     put(t, ", \"called_from\": [");
-    for (u32 i = 0; i < n && callers[i]; i++) {
+    for (u32 i = 0; i < CRASH_CALLERS && callers[i]; i++) {
         if (i) put(t, ", ");
         put_place(t, callers[i]);
     }
@@ -83,36 +71,27 @@ static void put_crash(struct text *t, const struct crash *c) {
     put(t, "{\"milliseconds\": %llu, \"report\": ", c->milliseconds);
     put_quoted(t, report);
     put(t, ", ");
-    put_way(t, c->registers.rip, c->callers, CRASH_CALLERS);
+    put_way(t, c->registers.rip, c->callers);
     put(t, "}");
 }
 
 static void put_processor(struct text *t, u32 i) {
-    struct processor p;
-    u32 state = nucleus_processor(nucleus, i, &p);
+    struct standing s = nucleus_standing(nucleus, i);
     put(t, "{\"number\": %u, \"state\": \"%s\"", nucleus->boot->processors[i],
-        state == NOT_OURS  ? "not started"
-        : state == STOPPED ? "held"
-        : nucleus->held    ? "does not answer"
-        : nucleus->crashed ? "crashed"
-                           : "running");
-    if (state == STOPPED) {
-        u64 callers[CRASH_CALLERS];
+        s.state);
+    if (s.at && nucleus->held) { /* if it has crashed, "crash" says it */
         put(t, ", ");
-        put_way(t, p.registers.rip, callers,
-                nucleus_callers(nucleus, &p.registers, callers));
+        put_way(t, s.at, s.callers);
     }
     put(t, "}");
 }
 
 static void put_nucleus(struct text *t) {
     const struct nucleus *n = nucleus;
-    u8 id[8] = { 0 };
-    u64 note = symbol_address(&n->image, "build_id_note");
-    if (note) look(n->boot->tables, note + 16, id, sizeof id);
-    put(t, "{\"build\": \"");
-    for (u32 i = 0; i < sizeof id; i++) put(t, "%02x", id[i]);
-    put(t, "\", \"start\": %u, \"state\": \"%s\", \"processors\": [", n->starts,
+    char build[17];
+    nucleus_build(n, build);
+    put(t, "{\"build\": \"%s\", \"start\": %u, \"state\": \"%s\", \"processors\": [", build,
+        n->starts,
         n->crashed ? "crashed"
         : n->held  ? "held"
                    : "running");
@@ -134,8 +113,10 @@ static void state(const struct request *q, struct answer *a) {
     struct text *t = &a->text;
     put(t,
         "{\"monitor\": {\"build\": \"%s\", \"processor\": %u}, "
-        "\"boot\": %llu, \"milliseconds\": %llu, \"nucleus\": ",
+        "\"boot\": %llu, \"milliseconds\": %llu, \"history\": ",
         build_name(), boot->processors[0], boot->boot_number, milliseconds());
+    history_describe(t);
+    put(t, ", \"nucleus\": ");
     if (nucleus->boot)
         put_nucleus(t);
     else
@@ -191,10 +172,12 @@ static void symbols(const struct request *q, struct answer *a) {
 
 static void freeze(const struct request *q, struct answer *a) {
     const char *wrong = nucleus->boot ? nucleus_freeze(nucleus) : 0;
-    if (wrong)
+    if (wrong) {
         complain(a, 409, wrong);
-    else
-        state(q, a);
+        return;
+    }
+    history_places();
+    state(q, a);
 }
 static void go_on(const struct request *q, struct answer *a) {
     if (nucleus->boot) nucleus_continue(nucleus);
@@ -217,10 +200,28 @@ static void write_settings(const char *first) {
     }
 }
 
+/* The order matters: what the old nucleus has written can be read only after it
+ * writes no more, and before the new one takes its memory. */
+static const char *start(const void *file, u64 bytes, const char *lines) {
+    const char *wrong = nucleus_check(boot, file, bytes);
+    if (!wrong) wrong = nucleus_stop(nucleus, boot);
+    if (!wrong) {
+        routes_watch_nucleus();
+        history_run_ends();
+        write_settings(lines);
+        wrong = nucleus_start(nucleus, boot, file, bytes, settings);
+        history_run_begins(settings);
+    }
+    if (wrong) log("monitor: the nucleus does not run: %s\n", wrong);
+    return wrong;
+}
+
 const char *routes_first_nucleus(void) {
-    write_settings("");
-    return nucleus_start(nucleus, boot, (const void *)(DIRECT + boot->bundle),
-                         boot->bundle_bytes, settings);
+    return start((const void *)(DIRECT + boot->bundle), boot->bundle_bytes, "");
+}
+
+void routes_watch_nucleus(void) {
+    if (nucleus_watch(nucleus)) history_run_crashed();
 }
 
 /* The body is the file of a nucleus, or empty: the same one again. set=LINES
@@ -228,13 +229,11 @@ const char *routes_first_nucleus(void) {
 static void replace(const struct request *q, struct answer *a) {
     char lines[256] = "";
     query_text(q, "set", lines, sizeof lines);
-    write_settings(lines);
     const void *file = q->bytes ? q->body : nucleus->image.file;
     u64 bytes = q->bytes ? q->bytes : nucleus->image.bytes;
     upload_news = 0;
-    const char *wrong = nucleus_start(nucleus, boot, file, bytes, settings);
+    const char *wrong = start(file, bytes, lines);
     if (wrong) {
-        log("monitor: the nucleus does not run: %s\n", wrong);
         complain(a, 409, wrong);
         return;
     }
@@ -257,6 +256,10 @@ static void reset(const struct request *q, struct answer *a) {
 
 void routes_look(void) {
     if (reset_at && milliseconds() > reset_at) processor_reset();
+}
+
+static void sql(const struct request *q, struct answer *a) {
+    sql_ask(q, a, nucleus->held || nucleus->crashed);
 }
 
 /* ---- the page for a browser (monitor/page/) ---- */
@@ -308,6 +311,8 @@ static const struct {
     { "GET", "/nucleus", file, 0 },
     { "POST", "/nucleus", replace, 0 },
     { "POST", "/reset", reset, 0 },
+    { "POST", "/sql", sql, 0 },
+    { "GET", "/history.db", sql_file, 0 },
 };
 
 int route_is_open(const struct request *q) {
@@ -316,7 +321,8 @@ int route_is_open(const struct request *q) {
     return 0;
 }
 
-u8 *route_room(const struct request *q, u32 bytes) {
+u8 *route_room(const struct request *q, u32 bytes, u8 *small) {
+    if (same_text(q->path, "/sql")) return bytes <= SMALL_BODY ? small : 0;
     /* One upload at a time. One that has stopped is forgotten when nothing has
      * come for so long that its connection is closed (tcp.c, PATIENCE). */
     enum { SILENCE = 40000 };

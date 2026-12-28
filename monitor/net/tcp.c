@@ -175,6 +175,14 @@ void tcp_answer(u32 connection, const void *head, u32 head_bytes,
     c->answering = 1;
 }
 
+int tcp_still_sends(const void *body) {
+    for (u32 i = 0; i < CONNECTIONS; i++)
+        if (connections[i].state != FREE && connections[i].answering &&
+            connections[i].piece[1] == body)
+            return 1;
+    return 0;
+}
+
 /* ---- what arrives ---- */
 static struct connection *known(const struct peer *from, u32 port) {
     for (u32 i = 0; i < CONNECTIONS; i++) {

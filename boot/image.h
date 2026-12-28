@@ -28,6 +28,8 @@ struct image {
 
 /* 0 if file holds a kernel we can start, otherwise what is wrong with it */
 const char *image_check(struct image *image, const void *file, size_t bytes);
+/* What the file has for this address of the image, or 0: not so many bytes. */
+const void *image_at(const struct image *image, u64 address, u64 bytes);
 /* Copies the image into pages of r. Their address, or 0: there is no room. */
 u64 image_copy(const struct image *image, struct region *r);
 

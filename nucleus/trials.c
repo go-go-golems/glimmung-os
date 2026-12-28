@@ -1,5 +1,6 @@
 /* trials.c — see trials.h */
 #include "trials.h"
+#include "../lib/kernel/events.h"
 #include "../lib/kernel/log.h"
 #include "memory/frames.h"
 
@@ -27,6 +28,25 @@ static void trial_memory(void) {
     }
     log("trial memory: %llu of %llu frames kept what was written, %llu are "
         "free again\n", good, all, f->free);
+}
+
+/* Takes 100 frames and gives 99 of them back. No log line says which one is
+ * missing. */
+static void trial_leak(void) {
+    enum { TAKEN = 100, KEPT = 41 };
+    u64 list[TAKEN];
+    for (u32 i = 0; i < TAKEN; i++) list[i] = frame_take(&the_frames);
+    for (u32 i = 0; i < TAKEN; i++)
+        if (i != KEPT) frame_give(&the_frames, list[i]);
+    log("trial leak: %llu frames are free\n", the_frames.free);
+}
+/* the same without the mistake */
+static void trial_tidy(void) {
+    enum { TAKEN = 100 };
+    u64 list[TAKEN];
+    for (u32 i = 0; i < TAKEN; i++) list[i] = frame_take(&the_frames);
+    for (u32 i = 0; i < TAKEN; i++) frame_give(&the_frames, list[i]);
+    log("trial tidy: %llu frames are free\n", the_frames.free);
 }
 
 /* ---- instructions that fail on purpose. tests/run.sh looks for the word
@@ -114,13 +134,15 @@ static const struct {
     { "divide", trial_divide },     { "address", trial_address },
     { "stack", trial_stack },       { "breakpoint", trial_breakpoint },
     { "neighbour", trial_neighbour }, { "hang", trial_hang },
-    { "deaf", trial_deaf },
+    { "deaf", trial_deaf },         { "leak", trial_leak },
+    { "tidy", trial_tidy },
 };
 
 void trial_start(const char *name, const struct boot_info *b) {
     boot = b;
     for (size_t i = 0; i < COUNT(trials); i++)
         if (same_text(name, trials[i].name)) {
+            event(EVENT_TRIAL, (u64)trials[i].run, 0);
             trials[i].run();
             return;
         }

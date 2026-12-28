@@ -4,6 +4,7 @@
 #include "../arch/x86_64/cpu.h"
 #include "../arch/x86_64/launch.h"
 #include "../boot/symbols.h"
+#include "../lib/kernel/layout.h"
 #include "../lib/kernel/log.h"
 #include "look.h"
 
@@ -28,24 +29,45 @@ static struct boot_info facts_for_it(const struct boot_info *ours) {
     return b;
 }
 
-const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
-                          const void *file, u64 bytes, const char *settings) {
+const char *nucleus_check(const struct boot_info *ours, const void *file,
+                          u64 bytes) {
     struct image image;
     const char *wrong = image_check(&image, file, bytes);
     if (wrong) return wrong;
+    const u64 *layout = image_at(&image, symbol_address(&image, "the_layout"),
+                                 sizeof *layout);
+    if (!layout || *layout != the_layout)
+        return "it was built with other headers than this monitor. Restart the "
+               "machine with both";
     if (ours->processor_count < 2) return "there is only one processor";
-    const struct used_range *room = used_for(ours, USE_NEXT_KERNEL),
-                            *code = used_for(ours, USE_START_CODE);
-    if (!room || !code) return "the loader has left no room for it";
-    *n = (struct nucleus){ .image = image, .starts = n->starts };
+    if (!used_for(ours, USE_NEXT_KERNEL) || !used_for(ours, USE_START_CODE))
+        return "the loader has left no room for it";
+    return 0;
+}
 
-    /* The nucleus that runs there now is about to lose its memory. All its
-     * processors have to be out of it before. */
+const char *nucleus_stop(struct nucleus *n, const struct boot_info *ours) {
+    const struct used_range *code = used_for(ours, USE_START_CODE);
+    /* What it says about its own processors may be wrong. So all of them. */
     for (u32 i = 1; n->starts && i < ours->processor_count; i++)
         if (!processor_park(ours->processors[i], code->start,
                             ours->firmware_tables, ours->ticks_per_ms))
             return "one of its processors cannot be stopped";
+    return 0;
+}
 
+static u64 read_events(const void *from, u64 offset, void *to, u64 bytes) {
+    const struct nucleus *n = from;
+    u64 at = symbol_address(&n->image, "the_events");
+    return at ? look(n->boot->tables, at + offset, to, bytes) : 0;
+}
+
+const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
+                          const void *file, u64 bytes, const char *settings) {
+    const struct used_range *room = used_for(ours, USE_NEXT_KERNEL),
+                            *code = used_for(ours, USE_START_CODE);
+    *n = (struct nucleus){ .starts = n->starts, .events = { .read = read_events, .from = n } };
+    const char *wrong = image_check(&n->image, file, bytes);
+    if (wrong) return wrong;
     struct region r = { room->start, room->start + room->pages * PAGE, DIRECT };
     struct boot_info draft = facts_for_it(ours);
     draft.start_number = ++n->starts;
@@ -69,7 +91,16 @@ const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
     return 0;
 }
 
-u64 nucleus_log(struct nucleus *n, char *to, u64 room) {
+void nucleus_build(const struct nucleus *n, char name[17]) {
+    const u8 *note = image_at(
+        &n->image, symbol_address(&n->image, "build_id_note"), 16 + 8);
+    struct text t = { name, 17, 0 };
+    name[0] = 0;
+    for (u32 i = 0; note && i < 8; i++) put(&t, "%02x", note[16 + i]);
+}
+
+/* ---- its log and its crash ---- */
+static u64 next_words(struct nucleus *n, char *to, u64 room) {
     enum { KEPT = sizeof the_log.text };
     u64 written;
     if (!n->log || look(n->boot->tables, n->log + offsetof(struct log, written),
@@ -84,7 +115,7 @@ u64 nucleus_log(struct nucleus *n, char *to, u64 room) {
     return got;
 }
 
-int nucleus_has_crashed(struct nucleus *n) {
+static int has_crashed(struct nucleus *n) {
     if (n->crashed || !n->crash ||
         look(n->boot->tables, n->crash, &n->record, sizeof n->record) !=
             sizeof n->record ||
@@ -92,6 +123,18 @@ int nucleus_has_crashed(struct nucleus *n) {
         return 0;
     n->crashed = 1;
     return 1;
+}
+
+int nucleus_watch(struct nucleus *n) {
+    static char text[1024];
+    if (!n->boot) return 0;
+    int crashed = has_crashed(n); /* before the log, which says why */
+    /* its lines have its name in them already */
+    for (u64 got; (got = next_words(n, text, sizeof text));)
+        log_text(text, got);
+    if (crashed)
+        log("monitor: the nucleus has crashed. Everything else goes on.\n");
+    return crashed;
 }
 
 /* ---- holding it ---- */
@@ -169,23 +212,42 @@ void nucleus_continue(struct nucleus *n) {
     n->held = 0;
 }
 
-u32 nucleus_processor(const struct nucleus *n, u32 i, struct processor *p) {
-    u32 state = state_of(n, i);
-    if (state == STOPPED && look(n->boot->tables, place_of(n, i), p,
-                                 sizeof *p) != sizeof *p)
-        return RUNNING;
-    return state;
-}
-
-u32 nucleus_callers(const struct nucleus *n, const struct trap *t, u64 *list) {
-    /* the chain of saved RBP registers, as in faults.c */
-    u64 rbp = t->rbp, saved[2];
-    u32 count = 0;
-    while (count < CRASH_CALLERS && rbp &&
-           look(n->boot->tables, rbp, saved, sizeof saved) == sizeof saved) {
-        list[count++] = saved[1];
+/* the chain of saved RBP registers, as in faults.c */
+static void find_callers(const struct nucleus *n, u64 rbp, u64 *list) {
+    u64 saved[2];
+    for (u32 i = 0; i < CRASH_CALLERS && rbp &&
+                    look(n->boot->tables, rbp, saved, sizeof saved) ==
+                        sizeof saved;
+         i++) {
+        list[i] = saved[1];
         if (saved[0] <= rbp) break;
         rbp = saved[0];
     }
-    return count;
+}
+
+struct standing nucleus_standing(const struct nucleus *n, u32 i) {
+    struct standing s = { 0 };
+    struct processor p;
+    u32 state = state_of(n, i);
+    s.state = state == NOT_OURS  ? "not started"
+              : state == STOPPED ? "held"
+              : n->held          ? "does not answer"
+              : n->crashed       ? "crashed"
+                                 : "running";
+    if (state == STOPPED && look(n->boot->tables, place_of(n, i), &p,
+                                 sizeof p) == sizeof p) {
+        s.at = p.registers.rip;
+        find_callers(n, p.registers.rbp, s.callers);
+    } else if (n->crashed && !i) {
+        /* the only one that runs, until the nucleus starts the others */
+        s.at = n->record.registers.rip;
+        memcpy(s.callers, n->record.callers, sizeof s.callers);
+    }
+    return s;
+}
+
+void nucleus_name(const struct nucleus *n, u64 address, struct text *t) {
+    u64 offset;
+    const char *name = symbol_at(&n->image, address, &offset);
+    if (name) put(t, "%s + %llu", name, offset);
 }

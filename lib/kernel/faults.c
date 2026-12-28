@@ -10,12 +10,14 @@
 #include "../../boot/crash.h"
 #include "../../boot/uefi/efi.h"
 #include "build_id.h"
+#include "events.h"
 #include "log.h"
 #include "start.h"
 #include "stop.h"
 
 static const struct boot_info *boot;
 struct crash the_crash;
+int (*fault_catcher)(struct trap *t);
 static __attribute__((aligned(16))) u8 stack[16384];
 
 void faults_start(const struct boot_info *b) { boot = b; }
@@ -79,10 +81,12 @@ void trap(struct trap *t) {
         stop_wait(t);
         return;
     }
+    event(EVENT_TRAP, t->rip, t->vector);
     if (t->vector == TRAP_BREAKPOINT) {
         log("%s: breakpoint before %llx\n", kernel_name, t->rip);
         return;
     }
+    if (fault_catcher && fault_catcher(t)) return;
     /* A second fault comes from this file or from the firmware. Storing would
      * lead here again, so all that is left is to restart. Without permission to
      * call the firmware, the machine is not ours to restart. */

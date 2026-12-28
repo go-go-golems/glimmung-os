@@ -1,6 +1,7 @@
 /* frames.c — see frames.h */
 #include "frames.h"
 #include "../../arch/x86_64/paging.h"
+#include "../../lib/kernel/events.h"
 
 struct frames the_frames;
 
@@ -131,6 +132,7 @@ u64 frame_take(struct frames *f) {
         f->taken[word] |= 1ull << n % 64;
         f->next_word = word;
         f->free--;
+        event(EVENT_TAKE, n * PAGE, f->free);
         return n * PAGE;
     }
     return 0;
@@ -141,5 +143,6 @@ int frame_give(struct frames *f, u64 physical) {
     if (!n || n >= f->count || !frame_is_taken(f, physical)) return 0;
     f->taken[n / 64] &= ~(1ull << n % 64);
     f->free++;
+    event(EVENT_GIVE, physical, f->free);
     return 1;
 }

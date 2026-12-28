@@ -1,5 +1,6 @@
 /* main.c — the nucleus, from its first instruction in C. */
 #include "../arch/x86_64/cpu.h"
+#include "../lib/kernel/events.h"
 #include "../lib/kernel/log.h"
 #include "../lib/kernel/start.h"
 #include "memory/frames.h"
@@ -13,12 +14,14 @@ static void memory_start(const struct boot_info *boot) {
     char line[160];
     struct text why = { line, sizeof line, 0 };
     if (!frames_agree(&the_frames, boot, &why)) refuse(line);
+    event(EVENT_FRAMES, the_frames.free, the_frames.count);
     log("nucleus: %llu of %llu frames are free, %llu MiB\n", the_frames.free,
         the_frames.count, the_frames.free * PAGE >> 20);
 }
 
 _Noreturn void kernel_main(u64 record) {
     const struct boot_info *boot = kernel_start(record);
+    event(EVENT_START, boot->processor_count, 0);
     log("nucleus: boot %llu, start %u, %u processors, %llu ms after the "
         "loader began\n",
         boot->boot_number, boot->start_number, boot->processor_count,
@@ -37,6 +40,7 @@ _Noreturn void kernel_main(u64 record) {
         else
             trial_start(trial, boot);
     }
+    event(EVENT_END, 0, 0);
     log("nucleus: end of run\n");
     stop_here();
 }

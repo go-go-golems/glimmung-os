@@ -38,8 +38,10 @@ u64 query_number(const struct request *q, const char *key, u32 base,
 /* ---- routes.c has these ---- */
 /* 1 if this may be asked without the key */
 int route_is_open(const struct request *q);
-/* Where a body of this size may be written to, or 0: nowhere */
-u8 *route_room(const struct request *q, u32 bytes);
+/* Where a body of this size may be written to, or 0: nowhere. small has room
+ * for SMALL_BODY bytes and belongs to this request alone. */
+enum { SMALL_BODY = 16 << 10 };
+u8 *route_room(const struct request *q, u32 bytes, u8 *small);
 /* another part of that body has been written there */
 void route_room_used(void);
 void route(const struct request *q, struct answer *a);

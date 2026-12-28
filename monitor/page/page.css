@@ -239,6 +239,89 @@ main {
   left: 34px;
 }
 
+/* ---- the history, in the place of the log ---- */
+.other {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--quiet);
+}
+.other:hover {
+  color: var(--link);
+}
+#save {
+  margin-left: auto;
+}
+#ask {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  padding: 2px 28px 12px 34px;
+}
+#questions {
+  flex-basis: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 18px;
+}
+#questions button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--link);
+  font-weight: 400;
+}
+#questions button:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+#question {
+  flex-basis: 100%;
+  resize: vertical;
+  font: 400 12.5px/1.55 var(--code);
+}
+#answered {
+  flex: 1;
+  color: var(--quiet);
+}
+#answered.wrong {
+  color: var(--gone);
+}
+#rows {
+  flex: 1;
+  overflow: auto;
+  border-top: 1px solid var(--line);
+}
+#rows table {
+  border-collapse: collapse;
+  margin: 0 28px 24px 34px;
+  font: 400 12.5px/1.5 var(--code);
+}
+#rows th {
+  position: sticky;
+  top: 0;
+  background: var(--paper);
+  color: var(--quiet);
+  font: 500 12px/1.5 var(--sans);
+  text-align: left;
+}
+#rows th,
+#rows td {
+  padding: 5px 18px 5px 0;
+  vertical-align: top;
+  white-space: pre;
+}
+#rows td {
+  border-top: 1px solid var(--line);
+  max-width: 440px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#rows .number {
+  text-align: right;
+}
+
 /* ---- processors, settings, memory ---- */
 .side {
   overflow: auto;
@@ -365,9 +448,14 @@ body.over main {
     padding-right: 18px;
   }
   .bar,
+  #ask,
   #lines {
     padding-left: 18px;
     padding-right: 18px;
+  }
+  #rows table {
+    margin-left: 18px;
+    margin-right: 18px;
   }
   .side {
     overflow: visible;

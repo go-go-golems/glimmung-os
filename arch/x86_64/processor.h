@@ -11,5 +11,9 @@ void processor_start(u64 tables);
  * that the firmware expects when a kernel calls it (UEFI 2.10, 2.3.4). */
 void processor_for_firmware(u64 tables);
 
+/* From now on this processor calculates with fractions, too (SSE). Whoever
+ * interrupts such a program has to save more registers than traps.S does. */
+void processor_with_fractions(void);
+
 /* Restarts the machine without anybody's help. */
 _Noreturn void processor_reset(void);

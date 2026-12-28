@@ -37,13 +37,33 @@
     </form>
 
     <main id="main">
-      <section class="log" aria-label="Log">
+      <section class="log" aria-label="Log" id="log">
         <div class="bar">
           <h2>Log</h2>
+          <button type="button" class="other" id="to-history">History</button>
           <input id="filter" type="search" placeholder="Show lines with …" />
         </div>
         <div id="lines" tabindex="0"></div>
         <button type="button" id="newest" hidden>Go to the newest line</button>
+      </section>
+      <section class="log" aria-label="History" id="history" hidden>
+        <div class="bar">
+          <button type="button" class="other" id="to-log">Log</button>
+          <h2>History</h2>
+          <button type="button" id="save">Save as file</button>
+        </div>
+        <form id="ask">
+          <p id="questions"></p>
+          <textarea
+            id="question"
+            rows="4"
+            aria-label="Question in SQL"
+            spellcheck="false"
+          ></textarea>
+          <button type="submit" class="first" title="Ctrl and Enter">Ask</button>
+          <p id="answered" role="status"></p>
+        </form>
+        <div id="rows" tabindex="0"></div>
       </section>
 
       <div class="side">

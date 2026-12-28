@@ -8,7 +8,7 @@
 #include "../lib/base/base.h"
 
 #define BOOT_MAGIC 0x544f4f424d494c47ull /* "GLIMBOOT" */
-enum { BOOT_VERSION = 3 };
+enum { BOOT_VERSION = 4 };
 
 /* ---- how a kernel sees memory ----
  *
@@ -124,6 +124,7 @@ struct boot_info {
 
     u64 ticks_per_ms; /* of the processor's time stamp counter */
     u64 loader_started, loader_finished;
+    u64 clock; /* seconds since 1970 when the loader began, or 0: unknown */
 
     /* glimmung.cfg as text, and the file bundle */
     u64 settings, settings_bytes;

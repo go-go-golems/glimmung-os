@@ -19,6 +19,9 @@ void tcp_look(void);
 void tcp_answer(u32 connection, const void *head, u32 head_bytes,
                 const void *body, u32 body_bytes);
 
+/* 1 if this piece is a part of an answer that has not arrived yet */
+int tcp_still_sends(const void *body);
+
 /* http.c has these. A new connection begins, and bytes have arrived on it. All
  * of them have to be dealt with at once. */
 void http_begin(u32 connection);

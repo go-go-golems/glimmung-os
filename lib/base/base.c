@@ -2,16 +2,17 @@
  * into the tests on the workstation. */
 #include "base.h"
 
+/* The processor has an instruction for each of these two, and moves many bytes
+ * at once with it. */
 void *memset(void *to, int byte, size_t n) {
-    u8 *t = to;
-    while (n--) *t++ = (u8)byte;
+    void *t = to;
+    __asm__ volatile("rep stosb" : "+D"(t), "+c"(n) : "a"(byte) : "memory");
     return to;
 }
 
 void *memcpy(void *to, const void *from, size_t n) {
-    u8 *t = to;
-    const u8 *f = from;
-    while (n--) *t++ = *f++;
+    void *t = to;
+    __asm__ volatile("rep movsb" : "+D"(t), "+S"(from), "+c"(n)::"memory");
     return to;
 }
 

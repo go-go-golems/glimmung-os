@@ -9,5 +9,9 @@
  * so. A kernel that must not call the firmware leaves it here and stops. */
 extern struct crash the_crash;
 
+/* A kernel may set this. It is asked first, and may change the registers. If it
+ * returns 1, the program goes on with them, and nothing has crashed. */
+extern int (*fault_catcher)(struct trap *t);
+
 /* Before the first fault, because then it is too late to look for things. */
 void faults_start(const struct boot_info *boot);

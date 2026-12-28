@@ -7,6 +7,7 @@
 #include "../arch/x86_64/cpu.h"
 #include "../lib/kernel/log.h"
 #include "../lib/kernel/start.h"
+#include "history/history.h"
 #include "look.h"
 #include "net/http.h"
 #include "net/tcp.h"
@@ -27,23 +28,6 @@ static const char *configured(const char *key, const char *otherwise) {
                    sizeof value)
                ? value
                : otherwise;
-}
-
-/* ---- the nucleus ---- */
-
-/* its lines have its name in them already */
-static void pass_on_log(void) {
-    static char text[1024];
-    u64 n;
-    while ((n = nucleus_log(&nucleus, text, sizeof text))) log_text(text, n);
-}
-
-static void watch_nucleus(void) {
-    if (!nucleus.boot) return;
-    int crashed = nucleus_has_crashed(&nucleus);
-    pass_on_log();
-    if (crashed)
-        log("monitor: the nucleus has crashed. Everything else goes on.\n");
 }
 
 /* ---- the network ---- */
@@ -117,14 +101,13 @@ _Noreturn void kernel_main(u64 record) {
     else
         controller.configuration = 0;
 
+    history_start(&boot, &nucleus, &memory);
     const char *wrong = routes_first_nucleus();
-    if (wrong) {
-        log("monitor: the nucleus does not run: %s\n", wrong);
-        log("monitor: end of run\n");
-    }
+    if (wrong) log("monitor: end of run\n");
     prepare_network(&controller);
     for (;;) {
-        watch_nucleus();
+        routes_watch_nucleus();
+        history_look();
         keep_network();
         if (usb) usb_look();
         net_look();

@@ -33,9 +33,17 @@ struct efi_text_output {
 /* section 8: these stay callable after the firmware is gone otherwise */
 enum { VARIABLE_KEPT = 1, VARIABLE_BOOT = 2, VARIABLE_RUNTIME = 4 };
 enum { RESET_COLD, RESET_WARM, RESET_OFF };
+struct efi_time {
+    u16 year;
+    u8 month, day, hour, minute, second, unused;
+    u32 nanosecond;
+    short zone; /* minutes from UTC, or 2047: it is not known */
+    u8 summer, unused2;
+};
 struct efi_runtime {
     struct efi_header header;
-    void *get_time, *set_time, *get_wakeup, *set_wakeup, *set_virtual_map,
+    EFI efi_status (*get_time)(struct efi_time *, void *capabilities);
+    void *set_time, *get_wakeup, *set_wakeup, *set_virtual_map,
         *convert_pointer;
     EFI efi_status (*get_variable)(const wide *name, const struct guid *,
                                    u32 *attributes, u64 *bytes, void *data);

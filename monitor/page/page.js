@@ -272,6 +272,98 @@ $('look').onsubmit = e => {
 };
 $('bytes').onchange = () => before && look().catch(trouble);
 
+/* ---- the history: questions in SQL ---- */
+const QUESTIONS = {
+  Runs:
+    'select run, start, why, settings, lost,\n' +
+    '  round((ended - started) / 1e6, 1) as ms\n' +
+    'from runs order by run desc',
+  'What did this run do differently?': 'select * from differences limit 200',
+  'Its last events':
+    'select seq, round(ns / 1e6, 3) as ms, event, a, b from events\n' +
+    'where run = (select max(run) from runs)\norder by seq desc limit 200',
+  'Where each run stood':
+    'select run, processor, depth, name from places\n' +
+    'order by run desc, ns desc, processor, depth limit 100',
+  'Memory at this moment':
+    'select use, count(*) as frames, count(*) * 4 / 1024 as MiB\n' +
+    'from frames group by use order by 2 desc',
+};
+// A number between -2 GiB and -1 GiB is an address in a kernel's image.
+const shown = v =>
+  v === null
+    ? ''
+    : typeof v === 'number' && v >= -(2 ** 31) && v < -(2 ** 30)
+      ? (BigInt(v) + (1n << 64n)).toString(16)
+      : String(v);
+const answered = (text, wrong = false) => {
+  $('answered').textContent = text;
+  $('answered').className = wrong ? 'wrong' : '';
+};
+async function question(sql) {
+  $('question').value = sql;
+  answered('');
+  try {
+    const answer = await ask('/sql', { method: 'POST', body: sql });
+    const { columns, rows, more, held, milliseconds } = await answer.json();
+    const row = (tag, values) =>
+      make(
+        'tr',
+        '',
+        ...values.map(v =>
+          make(tag, typeof v === 'number' ? 'number' : '', shown(v)),
+        ),
+      );
+    $('rows').replaceChildren(
+      make('table', '', row('th', columns), ...rows.map(r => row('td', r))),
+    );
+    // these two are not stored, but read from a nucleus that may go on
+    const moving = !held && /\b(processors|frames)\b/i.test(sql);
+    answered(
+      `${more ? 'The first ' : ''}${count(rows.length, 'row', 'rows')} in ` +
+        `${milliseconds} ms.` +
+        (moving ? ' The nucleus was running meanwhile.' : ''),
+    );
+  } catch (e) {
+    if (!(e instanceof Refused)) throw e;
+    answered(e.message, true);
+  }
+}
+$('questions').append(
+  ...Object.entries(QUESTIONS).map(([name, sql]) => {
+    const b = make('button', '', name);
+    b.type = 'button';
+    b.onclick = () => question(sql).catch(trouble);
+    return b;
+  }),
+);
+$('ask').onsubmit = e => {
+  e.preventDefault();
+  question($('question').value).catch(trouble);
+};
+$('question').onkeydown = e =>
+  e.key === 'Enter' && (e.ctrlKey || e.metaKey) && $('ask').requestSubmit();
+const turn_to = history => {
+  $('history').hidden = !history;
+  $('log').hidden = history;
+  if (history && !$('question').value) question(QUESTIONS.Runs).catch(trouble);
+};
+$('to-history').onclick = () => turn_to(true);
+$('to-log').onclick = () => turn_to(false);
+$('save').onclick = async () => {
+  try {
+    const answer = await ask('/history.db', { patience: 60000 });
+    const a = make('a', '');
+    a.href = URL.createObjectURL(await answer.blob());
+    a.download = `history-of-boot-${state?.boot}.db`;
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  } catch (e) {
+    if (e instanceof Refused) answered(e.message, true);
+    else trouble(e);
+  }
+};
+
 /* ---- orders ---- */
 const said = (text, wrong = false) => {
   $('said').textContent = text;

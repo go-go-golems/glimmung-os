@@ -1,0 +1,23 @@
+/* events.c — see events.h */
+#include "events.h"
+#include "../../arch/x86_64/cpu.h"
+
+struct events the_events;
+
+const char *const event_names[EVENT_KINDS] = {
+    [0] = "unknown",          [EVENT_START] = "start",
+    [EVENT_FRAMES] = "frames", [EVENT_TAKE] = "take",
+    [EVENT_GIVE] = "give",    [EVENT_TRIAL] = "trial",
+    [EVENT_TRAP] = "trap",    [EVENT_END] = "end",
+};
+
+void event(enum event_kind kind, u64 a, u64 b) {
+    u64 n = __atomic_fetch_add(&the_events.begun, 1, __ATOMIC_ACQ_REL);
+    u32 processor;
+    struct event e = { .ticks = ticks_and_processor(&processor), .a = a, .b = b,
+                       .kind = (u16)kind };
+    e.processor = (u16)processor;
+    e.seal = n + 1;
+    e.seal = event_number(&e);
+    the_events.ring[n % EVENTS] = e;
+}

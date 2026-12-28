@@ -53,8 +53,14 @@ test_none() { with_nucleus none "nucleus.elf is missing"; }
 test_memory() {
     clang -std=gnu11 -g -Wall -Wextra -Werror -Wno-unused-parameter \
         -fsanitize=address,undefined -o "$out/memory" tests/memory.c \
-        boot/image.c nucleus/memory/frames.c lib/base/base.c &&
-        "$out/memory"
+        boot/image.c nucleus/memory/frames.c lib/base/base.c \
+        lib/kernel/events.c && "$out/memory"
+}
+# four threads write events, one reads them
+test_events() {
+    clang -std=gnu11 -O2 -g -Wall -Wextra -Werror -pthread -o "$out/events" \
+        tests/events.c monitor/history/ring.c lib/kernel/events.c &&
+        "$out/events"
 }
 # every frame that the nucleus calls free can be written
 test_frames() {
@@ -234,6 +240,81 @@ test_repair() {
     glim state | grep "crashed at .*$(line_of null)\$" &&
         glim start trial=breakpoint | grep "start 2 of .*running" &&
         sleep 0.2 && glim log | grep "and on it goes"
+}
+# Two runs, and what the second one did differently: it keeps one of 100 frames.
+# Then a crash. All of it is still there in the file that we fetch.
+test_history() {
+    PROCESSORS=2 serves trial=tidy
+    says=out/run/test-$name/says.txt
+    db=out/run/test-$name/history.db
+    glim start trial=leak | grep "start 2 of" || return 1
+    sleep 0.3
+    kept=$(glim sql "select a from events where run = 2 and event = 'take'
+        except select a from events where run = 2 and event = 'give'" |
+        sed -n 2p)
+    glim differences >"$says"
+    glim sql "select taken, use from frames where address = $kept" >>"$says"
+    glim again trial=null | grep "start 3 of" && sleep 0.3 &&
+        glim history "$db" || return 1
+    cat "$says"
+    grep "give .*give *$(printf %x "$kept") " "$says" &&
+        grep "1 *given out" "$says" &&
+        sqlite3 "$db" "pragma integrity_check;
+            select count(*) from events where run < 3;
+            select group_concat(coalesce(why, 'runs')) from runs;
+            select substr(name, 1, 10) from places where depth = 0;
+            select sum(lost) from runs" | tr '\n' ' ' | tee "$says" &&
+        grep "^ok 407 replaced,replaced,crashed trial_null 0 " "$says"
+}
+# What a statement must not do, and what happens if SQLite itself fails
+test_sql() {
+    PROCESSORS=2 serves trial=tidy
+    glim state || return 1
+    at=http://$(cat "out/run/test-$name/address")/sql
+    post() {
+        curl -s -m 9 -H "Glimmung-Key: $(cat out/key)" --data-binary "$1" "$at"
+    }
+    refused() { post "$1" | grep "$2"; }
+    [ "$(curl -s -o /dev/null -w "%{http_code}" -d "select 1" "$at")" = 403 ] &&
+        refused "delete from events" "not authorized" &&
+        refused "drop table runs" "not authorized" &&
+        refused "begin" "not authorized" &&
+        refused "attach 'x' as y" "not authorized" &&
+        refused "pragma writable_schema = 1" "not authorized" &&
+        refused "select 1; select 2" "one statement" &&
+        refused "selekt" "syntax error" && refused " " "no statement" &&
+        refused "with recursive c(x) as (select 1 union all select x + 1
+            from c) select count(*) from c" "interrupted" &&
+        post "select 1.5 * 2, x'00ff', 1 << 62, null, 'a\"b'" |
+            grep -F '[3.0, "00ff", "4611686018427387904", null, "a\"b"]' &&
+        post "select a.seq from events a, events b" | grep '"more": true' &&
+        refused "select fail()" "has destroyed it" &&
+        glim state | grep "start 1 of .*running" &&
+        glim sql "select count(*) as n from events" | grep "^204\$" &&
+        grep "The history begins again" "out/run/test-$name/serial.txt"
+}
+# A small database, and more events than fit: the oldest go, the newest stay
+test_full() {
+    PROCESSORS=2 serves monitor_memory=64 trial=memory
+    glim state || return 1
+    for i in $(seq 14); do glim again trial=memory >/dev/null || return 1; done
+    sleep 0.5
+    glim sql "select r.run, lost, count(e.seq) as n, max(e.seq) as last
+        from runs r left join events e using (run) group by r.run" |
+        tee "$out/$name-runs.txt"
+    awk 'NR > 1 { runs++; cut += $2 + $3 < 209000 }
+        END { exit $4 != 209592 || runs != 15 || !cut || cut == 15 }' \
+        "$out/$name-runs.txt" &&
+        glim sql "pragma integrity_check" | grep ok &&
+        ! grep "history: " "out/run/test-$name/serial.txt"
+}
+# It was built with other headers than the monitor, so the monitor would read
+# wrong fields.
+test_layout() {
+    PROCESSORS=2 serves
+    python3 tests/other-layout.py out/nucleus.elf "$out/$name.elf"
+    glim start "$out/$name.elf" 2>&1 | grep "built with other headers" &&
+        glim state | grep "start 1 of .*running"
 }
 # nobody without the key, no broken nucleus, nothing for pages from elsewhere
 test_key() {

@@ -9,7 +9,7 @@ static struct visitor {
     enum { IN_HEAD, IN_BODY, ANSWERED } state;
     u32 got; /* bytes of the part that is arriving */
     char *head, *text;
-    u8 *room;
+    u8 *small, *room; /* room: where the body goes */
     struct request request;
     struct answer answer;
     char reply[1024];
@@ -19,10 +19,11 @@ static char the_key[65];
 int http_start(const char *key, struct region *r) {
     memcpy(the_key, key, MIN(strlen(key), sizeof the_key - 1));
     for (u32 i = 0; i < CONNECTIONS; i++) {
-        u64 p = take_pages(r, (HEAD + TEXT) / PAGE);
+        u64 p = take_pages(r, (HEAD + TEXT + SMALL_BODY) / PAGE);
         if (!p) return 0;
         visitors[i].head = at(r, p);
         visitors[i].text = visitors[i].head + HEAD;
+        visitors[i].small = (u8 *)visitors[i].text + TEXT;
     }
     return 1;
 }
@@ -137,7 +138,7 @@ static void head_is_there(struct visitor *v) {
         turn_away(v, 400, "please say how long the body is");
         return;
     }
-    v->room = bytes ? route_room(q, (u32)MIN(bytes, ~0u)) : 0;
+    v->room = bytes ? route_room(q, (u32)MIN(bytes, ~0u), v->small) : 0;
     if (bytes && !v->room) {
         turn_away(v, 413, "there is no room for this body");
         return;
