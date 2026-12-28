@@ -12,7 +12,7 @@ RelatedFiles:
       Note: Parent design and roadmap for implementation tickets
 ExternalSources: []
 Summary: The educational operating system from UEFI to self-hosting, with JavaScript, headless HTTP development and Blink.
-LastUpdated: 2026-12-27T20:38:32.16939449-05:00
+LastUpdated: 2026-12-28T11:30:00-05:00
 WhatFor: Coordinate the seven implementation milestones and their child tickets.
 WhenToUse: Start here to understand the design or select the next milestone.
 ---
@@ -24,8 +24,17 @@ first. Follow one service from a declaration to a remote call, through
 replacement, and finally onto a Blink desktop. Sections 13 and 14 map the
 source tree and the demonstrations that define each milestone.
 
-The [seven roadmap tasks](tasks.md) remain open. Start with M1, the
-first observable headless boot. Each implementation gets its own ticket.
+The [seven roadmap tasks](tasks.md) remain open. Each implementation gets
+its own ticket. Two are open.
+
+- **GLIM-BOOT** (M1) is next. It boots and recovers the record of a crash.
+- **GLIM-MONITOR** (M2) builds the separate kernel that watches, stops and
+  restarts the nucleus during development. It also holds the study of
+  saved debug history and the card's partitions.
+
+On 28 December 2026 the monitor moved ahead of the nucleus. M2 and M3
+changed places. The diary, the reviews and guide 01 use the old numbers.
+
 [One request through Glimmung](design-doc/01-one-request-through-glimmung.md)
 records the original investigation of the privileged boundary.
 
@@ -36,7 +45,8 @@ The [first review](sources/first-reader.txt) and
 new-developer simulations by DeepSeek 4.1 Flash in Pi.
 
 The current PDF is **Glimmung OS Roadmap and Implementation Guide
-Second Edition** in `/ai/2026/12/27/GLIM-NUCLEUS` on reMarkable.
+Second Edition** in `/ai/2026/12/27/GLIM-NUCLEUS` on reMarkable. It
+predates the monitor.
 The original PDF and [unlisted Gist](https://gist.github.com/wesen/92f317e1d827a9bba4a8811dbeb7216f)
 preserve the first edition.
 
@@ -49,10 +59,12 @@ The third exercise executes code from that checkout in the host process.
 python3 -I scripts/01-dependencies.py sources/edges.txt
 python3 -I scripts/02-at-the-cut.py
 node scripts/03-counter.mjs /path/to/2026-12-24--f12-os
+python3 -I scripts/04-debug-partition.py /tmp/card
 ```
 
 - [Dependency graph](sources/dependencies.txt) shows which objects the old message code reaches.
 - [Receiver loss](sources/at-the-cut.txt) shows where retry duplicates an effect.
+- [Debug partition](sources/debug-partition.txt) lays out a card image, refuses damaged ones and measures the saved history.
 - [Service experiment](sources/counter.txt) records the generated JS client, documentation, fragment, setting and startup checks.
 
 [Diary](reference/01-diary.md) · [Changelog](changelog.md)

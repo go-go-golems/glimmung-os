@@ -16,11 +16,13 @@ RelatedFiles:
       Note: Local output and limits of the JavaScript experiment
     - Path: repo://ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/sources/describetest.txt
       Note: Baseline from the F12 host description suite
+    - Path: repo://ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/scripts/04-debug-partition.py
+      Note: Card layout and saved debug history, tried on an image file
     - Path: repo://ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/tasks.md
       Note: Milestone outcomes
 ExternalSources: []
 Summary: Build Glimmung from a headless F12 boot to a self-hosted OS with programmable services and a shared Blink desktop.
-LastUpdated: 2026-12-27T21:38:38-05:00
+LastUpdated: 2026-12-28T11:30:00-05:00
 WhatFor: Explain the system boundary, reusable F12 code, developer interfaces and milestones.
 WhenToUse: Start here before opening an implementation ticket or reviewing a change to the architecture.
 ---
@@ -200,8 +202,10 @@ The local window can come much later.
   the host a way to ask questions and issue commands.
   Developers often use a serial channel provided by a device called
   a UART to inspect and control a machine before its screen works.
-  Here HTTP is our first live development interface. We can read a
-  saved failure even earlier, but live HTTP needs a network.
+  Here HTTP is our first live development interface. During development
+  a separate small kernel, the **monitor**, serves it. It keeps answering
+  when the nucleus has stopped. The finished system has an HTTP service
+  of its own, which is an ordinary program.
 - **Blink**, Chromium's engine for laying out and painting web documents,
   gives the desktop and all applications one user interface (UI) toolkit. The counter
   can acquire a window without acquiring a second implementation.
@@ -220,9 +224,9 @@ number denotes a milestone in the new project.
 | Milestone | What becomes possible on the laptop |
 |---|---|
 | M1 | Boot and recover evidence of a failure with no screen. |
-| M2 | Isolate programs and switch the receiver of a call. |
-| M3 | Inspect and control the machine over a wired HTTP link. |
-| M4 | Install and call the JS counter over that link. |
+| M2 | Watch, stop and restart the nucleus from another computer. |
+| M3 | Isolate programs and switch the receiver of a call. |
+| M4 | Install and call the JS counter over HTTP. |
 | M5 | Keep data across power loss and manage the rest of the hardware. |
 | M6 | Use the same service from a local Blink desktop. |
 | M7 | Compile a component and ultimately rebuild and boot the OS itself. |
@@ -232,7 +236,8 @@ Section 2 explains why we are starting again. Sections 3–5 build up the
 machine that can run a service. Sections 6–9 follow the JavaScript,
 network request and replacement. We study the declaration before its
 HTTP addresses so you know what the addresses refer to. In the actual
-build the native HTTP listener comes first.
+build HTTP comes first, in the monitor. Section 3 introduces it, and
+every later milestone is developed with its help.
 
 Sections 10–12 extend those mechanisms to devices, a desktop and a
 compiler. Sections 13–15 are the implementation map, milestones and
@@ -369,7 +374,9 @@ tells the nucleus a time. The nucleus can wake any program at a requested
 time without knowing what a window is. A practical check follows from
 that decision. Build the nucleus, add a new service to the separate
 collection of startup programs and build again with the same tools.
-The bytes of the nucleus should remain identical.
+The bytes of the nucleus should remain identical. Section 3 adds a
+second check of the same kind. The nucleus we ship must be the same file
+as the nucleus we debug.
 
 ### One rule for deciding what belongs inside
 
@@ -441,10 +448,16 @@ could destroy a program before anyone had a chance to run it.
    physical memory map       ranges and their firmware types
    occupied ranges           images, stack, tables, log, record
    initial program bundle    location, length, index
+   processors                those this kernel may start
+   devices kept back         PCI functions it must not touch
    firmware tables           where hardware descriptions begin
    early timestamps          readings before clock calibration
    optional framebuffer      emergency text if one is available
 ```
+
+The nucleus uses the memory, processors and devices the record gives it
+and looks for no others. This costs little now. Later in this section
+it lets a second kernel share the laptop without the first one knowing.
 
 ### What if the next instruction fails?
 
@@ -467,7 +480,7 @@ The clock tells us when something happened. The alarm gets control back
 even if the running program never asks for the time.
 
 Here is the proposed order. The M1 test can stop after establishing
-the clock and recording a deliberate exception. M2 adds the first
+the clock and recording a deliberate exception. M3 adds the first
 user program, `init`.
 
 ```text
@@ -505,19 +518,25 @@ a long string.
 A log in RAM alone is of little use if reset loses it. UEFI also offers
 **firmware variables**, small named values accessed through firmware
 calls. Some persist through reset. Devloop saved the beginning and end
-of its log this way (`kernel/kmain.c:194–224,236–258`). Try storing just
-the last exceptional record and reading it back on the next boot. Verify
-runtime access and the available storage before depending on this path.
-The regular stream of events remains in memory.
+of its log this way (`kernel/kmain.c:194–224,236–258`), also from its
+crash handler (`kernel/kmain.c:312–333`). On the laptop it worked. After
+one run, Ubuntu read 295 lines of the log back out of the variables
+(`notes/hw-runs/2026-12-24-cycle11-driver.txt:293`). After another run
+they were empty, because that kernel hung before it could save anything
+(`2026-12-24-cycle27-driver.txt:34`). So the method is known to work and
+known to miss some failures.
+
+Two things are new for us. Our own loader reads the record, so no second
+operating system is needed. And we save one short record instead of a
+whole log. The crash handler must first switch to page tables that map
+the firmware's functions, as devloop's does. The regular stream of events
+remains in memory.
 
 For M1, first write a recognizable test record through the proposed
 path, reset, then have the loader retrieve it before booting the next
-test. Verify that the recovered bytes and build identity match. If
-the firmware cannot retain it, a diagnostic on an available firmware
-display can help investigate. It does not meet the headless requirement.
-M1 then needs another verified way to retain evidence before we can
-claim the fault test works. We cannot assume arbitrary RAM survives
-reset.
+test. Verify that the recovered bytes and build identity match. Do this
+in the simulator first and then once on the laptop. We cannot assume
+arbitrary RAM survives reset.
 
 A test build should deliberately fault at an instruction whose address
 we can find in that build's symbols. Compare the address recovered after
@@ -525,35 +544,134 @@ reset with the one we expected. The test needs no screen. It demonstrates
 recovery once handlers and retention are available. A fault even earlier
 can leave only the loader's last observation.
 
-### When does development become interactive?
+### Who can answer when the nucleus has stopped?
 
-**HTTP is the first live development interface.** M1 gives us evidence
-after a failure. M2 lets ordinary programs run in isolation. M3 is when
-the host can ask a live question. Read this tree as prerequisites.
-A native program contains instructions the CPU can run directly. The
-entire path to a diagnostic reply can run as native code.
+A saved record tells us about a failure after a reset. We would rather
+ask while the machine is still standing there. Suppose the nucleus waits
+forever for a lock, with interrupts switched off. It will never schedule
+a program again, so no program can tell us where it waits. Whoever
+answers must need nothing from the nucleus.
+
+The laptop has eight logical processors. In a **development boot** the
+first of them runs a second, very small kernel, the **monitor**. It has
+its own memory, page tables and stack. It takes none of the nucleus's
+locks and never waits for it.
 
 ```text
- nucleus
-   +-- init and its supervisor
-         +-- inspector can read the boot log
-         +-- discover a USB controller and authorize its driver
-               +-- find the Ethernet adapter on the USB bus
-                     +-- obtain a network address
-                           +-- accept a reliable TCP connection
-                                 +-- native HTTP listener
-                                       +-- inspection and recovery
-                                       +-- JS shell when ready (M4)
+ loader, development boot
+    |
+    +--> monitor                       nucleus
+         first processor               the other seven
+         its own memory and tables     its own memory and tables
+         one USB controller            every other device
+         HTTP and SQLite               programs, endpoints, trace
+             |                             ^
+             +---- reads its memory -------+
+             +---- stops, loads, starts ---+
 ```
 
-The inspector can begin while the network cable is still negotiating.
-Once the listener can answer, it can tell us that the JavaScript engine
-never started. Putting that engine on the path to every diagnostic
-would make precisely this failure hard to diagnose. No downloaded
-script, database or desktop is needed to reach the machine.
+The monitor does four things.
 
-Before we can run even the inspector, the nucleus must give it memory
-and processor time without giving it control of the entire laptop.
+- **Look.** It can read any physical memory. With the symbols of the
+  running build it turns an address into a function name, and a structure
+  in the nucleus into a row of a table.
+- **Freeze.** It sends the other processors a non-maskable interrupt
+  (NMI), which arrives even when ordinary interrupts are off. A short
+  handler in the nucleus saves the registers and waits. The finished
+  system needs the same handler, because one processor that fails must
+  be able to stop the others.
+- **Restart.** It receives a new nucleus over HTTP, resets the other
+  processors, clears their memory and starts them in the new image. The
+  laptop does not reboot and the network connection stays up.
+- **Remember.** It copies the trace into an SQLite database in its own
+  memory. The history of run 12 is still there when run 13 begins.
+
+Why does the monitor take the first processor? A processor is restarted
+with a message called INIT. After it, the first processor begins again
+in the firmware, while each of the others waits for a start address
+(Intel SDM, September 2026, volume 3A, section 11.4.2). Only the others
+can be restarted one by one. Give them their start address immediately.
+Devloop's `kernel/smp.c:447–454` records laptops that hung because
+processors were left waiting after INIT when the firmware needed them.
+
+A question about request 7 then looks like this.
+
+```sql
+select seq, thread, event from events
+where run = 13 and request = 7 order by seq;
+```
+
+### Three other places it could have lived
+
+- **As the first service of the nucleus.** This is the least work. It
+  stops when the nucleus stops, which is when we need it.
+- **Inside the nucleus.** It could read everything directly. A damaged
+  page table or a held lock would stop both, and the kernel we debug
+  would differ from the kernel we ship.
+- **Underneath, as a hypervisor.** The nucleus would run in a virtual
+  machine. This survives more failures and changes how the hardware
+  behaves. The monitor can grow into it if we meet failures that need it.
+
+### Keep it out of the finished system
+
+The loader's configuration selects a development or a production boot.
+A production boot has no monitor and gives the nucleus every processor
+and device. The nucleus file is the same in both, byte for byte. It
+reads what it may use from the boot record and never asks why something
+is missing.
+
+The monitor only observes, loads, stops and restarts. No service may
+depend on it. There is one temporary exception. Until M5 the monitor
+owns the only network adapter, so it passes network frames to the
+nucleus's programs (section 7). Devloop became hard to understand
+because experiments turned into dependencies. This is the rule that
+keeps the monitor from repeating that.
+
+### What the monitor cannot survive
+
+- **A machine reset.** An exception during the handling of a failed
+  exception makes the processor give up, and the laptop restarts. This
+  is called a triple fault. The saved record from M1 remains necessary, and
+  so does a watchdog, a timer that resets a machine which no longer answers.
+- **A stray write.** The nucleus runs with full privilege. It does not
+  map the monitor's memory, but a wrong page table entry could. A device
+  with a wrong address could write there too, until M5 restricts devices.
+- **A device that is still working.** Restarting the nucleus is clean
+  while it drives no devices. From M5 on, its devices must be stopped
+  first (section 10).
+
+The monitor polls and never rests. Measure battery life and fine timing
+in production boots.
+
+### Keep the history on the card
+
+The database in memory is lost at a reset, which is when we most want
+it. A copy on the microSD card survives. The card reader sits on the same
+USB controller as the network adapter (ports `0-5` and `0-4.1` in
+`notes/hw-runs/2026-12-25-cycle49-coldstart-from-the-card.txt`), so the
+monitor owns both.
+
+Divide a new card into two partitions and leave the rest for M5.
+
+| Partition | Size | Written by |
+|---|---|---|
+| Boot, FAT32 | 1 GiB | The workstation |
+| Debug history, raw blocks | 8 GiB | The monitor and nobody else |
+
+Live rows stay in memory. About once a second, and at every freeze or
+crash, the monitor copies the new ones to the card in one transaction.
+A sudden reset can therefore lose the last second. The record from M1
+covers its final event.
+
+The ticket's fourth exercise tried this layout on an image file. One
+trace event took 47 bytes, or 60 with an index on the request number.
+At that size 8 GiB hold more than a hundred million events. The design,
+the remaining work and the limits of that test are in ticket
+GLIM-MONITOR.
+
+We can now look into a machine whose nucleus has failed. It is time to
+give that nucleus something to do. How does it run a program without
+giving it control of the entire laptop?
 
 ## 4. How can two isolated programs share one operation?
 
@@ -664,7 +782,7 @@ The client here consumes a reply that has already arrived. It could
 equally well enter `wait` before A runs. A synchronous `ask` in the
 library sends and waits for the matching reply. An asynchronous client
 keeps the request number and continues handling other events. Both use
-one message transport. M2 starts with one pending call per client.
+one message transport. M3 starts with one pending call per client.
 The web server and JavaScript promises will need several.
 
 Keep ordinary messages small and copied. Reserve room for completing
@@ -756,7 +874,7 @@ menu on one CPU, first alone and then with the workers running.
 Each cell gives the medians from two measurements. Alone, the desktop
 looked much the same under either rule. The difference between roughly
 a second and a tenth of a second appeared only under contention. That
-is why the M2 test runs a competing program as well as a client.
+is why the M3 test runs a competing program as well as a client.
 
 Start by selecting the ready process with the least charged execution
 time. Rotate ties and bring a waking process up to the current scheduling
@@ -911,8 +1029,10 @@ If a counter fails, the HTTP inspector should still answer. If QuickJS
 fails, native inspection and boot management should still answer. If the
 USB driver fails, supervision may restart it, but a broken physical link
 prevents remote observation during that interval. If the nucleus itself
-hangs, no program scheduled by it can provide recovery. A separately
-armed watchdog and a retained failure record are the remaining tools.
+hangs, no program scheduled by it can provide recovery. In a development
+boot the monitor still answers and can start the nucleus again. In a
+production boot a separately armed watchdog and a retained failure record
+are the remaining tools.
 
 Test each failure separately. Document the last actor still able to do
 useful work. Do not claim the network can diagnose its own loss while
@@ -998,8 +1118,8 @@ machine and `bench.programs()` lists programs. `services` gives an
 authorized developer access to individual service contexts. `use`
 returns an ordinary client. We intend to keep these names.
 
-**Proposed M4 session.** M3 already provides a native listener. Now
-the JS shell is running, but the counter has yet to be installed.
+**Proposed M4 session.** The native HTTP service is running, and so is
+the JS shell, but the counter has yet to be installed.
 Let `counterSource` contain the text of the entire declaration in
 section 1. This session requires the shell and installation authority.
 The standalone Node exercise has neither.
@@ -1217,7 +1337,7 @@ that a failing cleanup does not prevent the next cleanup from running.
 | `js/describe.js` | Keep the generators. Import a generated module and compare its calls with the typed docs. |
 | `js/bench.js` | Retain `use`, client construction and the developer operations shown here. Bind them to the new registry, inspector and supervisor. |
 | `js/host.js` | Retain the declaration and handler contexts, validation and lifecycle. Replace the old kernel entry points with the new native library. |
-| `js/services/web/service.js` | Reuse the route vocabulary, documentation logic and test cases. Move routing and native recovery into the one early listener. |
+| `js/services/web/service.js` | Reuse the route vocabulary, documentation logic and test cases. Move routing into the native HTTP service of M4. |
 | `js/drivers/flight.js` | Exercise the existing fragment that extends both services and calls when radio services arrive. |
 
 The first useful migration test is already available. At F12 revision
@@ -1243,11 +1363,28 @@ be able to ask what the system is doing before there is any display
 driver on the laptop. HTTP is the external protocol. Local programs
 still communicate through endpoints.
 
-### What must work for the first reply?
+### Two listeners with different jobs
 
-Start with `GET /system`. An authorized host wants to learn which build
-is running. No code needs to run in a JS shell to answer that question.
-What does need to run? Work backwards from the HTTP listener. It reads
+A developer asks two kinds of question. “Why does nothing run any more?”
+is about the nucleus. “What does the counter offer?” is about a program
+running on it. Two listeners answer them.
+
+| | Monitor | HTTP service |
+|---|---|---|
+| Built in | M2 | M4 |
+| Runs as | its own kernel on the first processor | an ordinary program |
+| Present in | development boots | every boot |
+| Answers about | processors, memory, trace, nucleus images | services, programs, scripts |
+| Still answers after | the nucleus stops | QuickJS stops |
+
+They are not two versions of one thing. The monitor knows the layout of
+the nucleus and nothing about services. The HTTP service knows services
+and has only the rights that the supervisor gave it.
+
+### What must work for the monitor's first reply?
+
+Start with `GET /`. The host wants to learn which build is running.
+Work backwards from the listener. It reads
 a stream of bytes from a TCP connection. TCP needs an IP address and a
 working link to carry packets. For our first link an Ethernet adapter
 is connected through USB. Bring these parts up from the device outward.
@@ -1262,36 +1399,66 @@ ECM in the third configuration of the Framework RTL8156 card and the
 second configuration of the simulated adapter. Read the descriptors
 the device returns. Hard-coding either number would miss the other.
 
-The network service obtains an address and implements the TCP connections
-used by HTTP. Put packet processing, retransmission deadlines and link
-state here. Evaluate the existing F12 stack and its loss tests first.
-Retain working protocol code where its interfaces can be expressed in
-terms of received frames, deadlines and outgoing frames. Remove direct
-dependencies on the old kernel loop. Do not maintain a temporary TCP
-stack and a second production one.
+All of this runs in one loop on one processor and asks the devices for
+news instead of waiting for interrupts. Devloop's code already has this
+shape. Its USB driver can be built to poll (`kernel/xhci18.c:18–20`) and
+its TCP stack runs in a single loop (`kernel/net18.h:1–9`). Port these
+files, remove their references to the old kernel, and keep their loss
+tests.
 
-The native HTTP listener reads a bounded request, checks the caller's
-authority and routes it to an operation. A client can send a header or
+The first edition of this guide ruled out a second privileged USB driver
+and a second TCP stack. The monitor reverses that. A user-mode driver
+needs a working nucleus and device isolation before the first packet can
+arrive, and devloop kept its USB controller driver in the kernel. The monitor
+gives us the network before either exists. The cost is a second USB
+driver in M5. The protocol code need not be written twice, since the same
+source can be built into both.
+
+Both listeners read a bounded request, check the caller's
+authority and route it to an operation. A client can send a header or
 body in several TCP deliveries. It can also stop reading. Test both.
 Bound parsing, concurrent work and buffered output. Keep recovery
 requests serviceable when another client is watching a log or uploading
-a large image. Native routes and routes registered later by services use
-one listener and one routing policy.
+a large image.
+
+### How the nucleus's programs reach the network before M5
+
+In a development boot the monitor owns the only Ethernet adapter, and
+the HTTP service of M4 needs one too. The monitor passes frames through
+a ring in shared memory. The boot record describes that ring as a simple
+network card, and a small user program drives it like any other device.
+M5 replaces that program with the real driver. The network service above
+it does not change. Until then M4 has a network only in development boots.
+
+Two ways to share the adapter are open for the M4 ticket. The programs
+can have an Ethernet address of their own, if the adapter agrees to pass
+on frames for a second address. Devloop asked only for its own, broadcast
+and multicast frames (`kernel/cdc18.c:228–230`), so this is untested. Or
+both share one address and the monitor sorts connections by port number.
 
 ### What a developer can ask
 
-After the first connection, fetch `/system/log` to recover what
-happened before the cable came up. Then ask `/system/processes` which
-programs are still alive. A **cursor** marks the position through which
-the observer has already read events. Pass it back as `from=N` to read
-the next events.
+A **cursor** marks the position through which the observer has already
+read events. Pass it back as `from=N` to read the next ones. The monitor
+serves the following from M2 on.
 
-The following is the proposed reference. M3 supplies the native
-inspection and recovery path. Read these routes as an authorized
-developer. M3 must establish the protected connection before exposing
-inspection or control. M4 adds the developer shell and the language
-resources described below. Discovery should advertise which
-operations are available to this caller at this boot.
+```text
+ GET  /                   boot ID, builds, state of each processor
+ GET  /log?from=N         text records and cursor
+ GET  /trace?from=N       ordered events and cursor
+ GET  /memory?at=A&n=N    bytes of physical or nucleus memory
+ GET  /symbols?at=A       the function or variable at an address
+ POST /freeze             stop the nucleus and save its registers
+ POST /continue           let it go on
+ POST /nucleus            receive an image and its programs, start them
+ POST /sql                one statement over history and live tables
+ GET  /history.db         the history as an ordinary SQLite file
+ POST /reset              restart the laptop
+```
+
+The HTTP service of M4 serves the system as its programs see it. It is
+also the only inspector in a production boot. Discovery should advertise
+which operations are available to this caller at this boot.
 
 ```text
  GET  /system                 boot ID, build, readiness
@@ -1301,10 +1468,10 @@ operations are available to this caller at this boot.
  GET  /system/processes       live programs and CPU accounts
  GET  /services               service catalogue
  GET  /live?of=log,services   selected changes
- POST /system/install         stage a checked artifact
- POST /system/handover        request a new nucleus
- POST /system/reboot          request a reset
- POST /js/eval                developer shell in QuickJS (M4)
+ POST /js/eval                developer shell in QuickJS
+ POST /system/install         stage a checked artifact (M5)
+ POST /system/handover        request a new nucleus (M5)
+ POST /system/reboot          request a reset (M5)
 ```
 
 `/js/eval` selects the developer shell. It is not the evaluation context
@@ -1478,22 +1645,23 @@ and `POST /services/db/sql/eval` to submit a statement. SQL has no
 corresponding service script in this example. The C implementation goes
 in the optional source inventory.
 
-### Who is allowed to use the listener?
+### Who is allowed to use a listener?
 
-Treat the network as untrusted input even on the development link.
-The first deployment is an explicitly enabled development interface
-on the dedicated link. Before enabling control operations, the M3
-ticket must establish authenticated, protected access for the host.
+Whoever reaches the monitor owns the machine. It can read all memory and
+replace the kernel. Keep it on the cable between the workstation and the
+laptop. The build writes a random key into the development image, and
+every request carries it in a header. A page in a browser cannot add that
+header to a request for another site without asking first, and the
+monitor never agrees. Together this is enough for a tool that does not
+ship.
+
+The HTTP service of M4 starts on the same cable with the same kind of key.
+Before it leaves that cable, M5 must establish authenticated, protected
+access for the host.
 Enrollment is the step that lets the laptop recognize a particular
 workstation. Use an established secure transport and provisioning
 mechanism. Keep enrollment material independent of the optional database
-and out of logs. M3 decides how the first pairing happens.
-
-Before enrollment works, test the inspection handler inside the
-development fixture with a sample log. The live link can demonstrate
-connectivity without exposing the machine's private data. After pairing,
-test a read-only session before granting any control rights. Verify
-that it can read the approved snapshot but cannot install or reset.
+and out of logs.
 
 Separate read access from the right to evaluate, install, inspect private
 source, change the boot image or reset the machine. Check authorization
@@ -1745,7 +1913,10 @@ a new kernel asks more of us. Decide what each value should outlive.
   pointers do not become persistent just because someone serialized
   their numerical values. Obtain fresh bindings on each new boot.
 
-A new **kernel** is a separate operation. Stage and validate the new
+A new **kernel** is a separate operation. During development the monitor
+starts one without rebooting, and everything the old one held is gone.
+A production system in M5 has to hand over in an orderly way. Stage and
+validate the new
 image while the old system can still report a problem. Stop clients
 before providers, drain external work, revoke device access, stop the
 other CPUs, preserve explicitly retained ranges and then transfer control.
@@ -1763,8 +1934,8 @@ When we replace the counter, the nucleus can stop the old thread and
 know that it will execute no more instructions. Now replace the driver
 that receives Ethernet frames. Just before it died, it told the USB
 controller where to put the next frame. Can the next program safely
-use that memory? This is the first hardware question in M3. M5 extends
-the answer to other devices, storage and changes in power state.
+use that memory? This is the first hardware question in M5. The answer
+also covers other devices, storage and changes in power state.
 
 A driver understands a device's registers and command format. The
 nucleus knows who owns the right to access them. That division is what
@@ -1832,11 +2003,20 @@ buffers. Neither observation should be described as a demonstrated
 failure of the new laptop kernel. They tell us what the teardown tests
 must be able to detect.
 
-M3 therefore includes safe grants for the USB controller, DMA memory
-and interrupt routing. Test isolation on the actual configuration before
-delegating device programming. M5 extends the same mechanism to other
-devices and to recovery. Avoid a second privileged USB stack just to
-reach the first networked milestone.
+Until M5 this question does not arise for the nucleus, because only the
+monitor drives a device that writes to memory. M5 therefore begins with
+safe grants for the USB controller, DMA memory and interrupt routing. It
+then moves the network adapter from the monitor to a user program. Test
+isolation on the actual configuration before
+delegating device programming. In devloop it has been proved on the
+laptop with the SSD, and it is still switched off in daily use
+(`kernel/guard.h`, `GUARD_DEFAULT`). Then extend the same mechanism to
+other devices and to recovery.
+
+A production boot is the natural place for this work, since there the
+nucleus owns every device. While the monitor keeps the USB controller, it
+also keeps the card reader. Storage services in a development boot use
+the memory fixture below or a second ring like the one for the network.
 
 ### How does a preference survive a restart?
 
@@ -1852,7 +2032,9 @@ complete earlier writes according to the medium's persistence rules.
 Start with a block provider in memory. Its clients read, write and flush
 numbered blocks. Swap in the supported removable medium and run the same
 tests. The working plan uses a dedicated microSD card for the new
-OS. Identify that development volume before writing. The earlier
+OS. Its first two partitions hold the boot files and the monitor's
+history (section 3). The rest of the card is free for the services of
+this section. Identify that development volume before writing. The earlier
 devloop microSD card holds a bootable reference system. The laptop's
 internal SSD holds Ubuntu. Neither is the development volume.
 
@@ -2173,6 +2355,8 @@ Suppose the host has sent `increment(1)` and no answer comes back.
 Where would you look? Start at the last event in the trace from
 section 8. The following are **proposed paths in the new repository**.
 
+- Nothing answers at all. Ask the monitor to freeze the nucleus and show
+  where each processor stands.
 - No shell evaluation began. Follow the request in `system/http/`
   and `system/shell/`. Can the native inspector still answer?
 - The registry found the service, but A never took request 7. Check
@@ -2191,6 +2375,13 @@ library. The second contains the programs built on top of it.
    uefi/main.c       read files, obtain map, leave firmware
    image.c           load the privileged image
    bootinfo.h        boot facts shared with the nucleus
+ monitor/            development boots only
+   main.c            one polling loop
+   processors.c      freeze, reset and start the others
+   inspect.c         nucleus memory, symbols and structures
+   http.c            requests and routes
+   usb/  net/        controller, adapter, card reader, TCP
+   history/          SQLite, live tables, the debug partition
  arch/x86_64/
    entry.S           entry and register save / restore
    traps.c           exceptions and syscall entry
@@ -2277,6 +2468,9 @@ detect the same problem before another feature depends on it.
   packages as distinct artifacts. Keep a manifest that identifies the
   source revision, tools and contents of each. Validate that adding an
   application changes only the expected artifacts.
+- Build the monitor as its own artifact. The nucleus neither links to it
+  nor contains its name. Compare the nucleus files of the development and
+  the production image. They must be equal.
 - Link the nucleus explicitly. Keep the runtime engines, network library,
   application names and web assets out of it. Keep user libraries on
   the user side of `abi/`. Check linked imports in the build.
@@ -2311,13 +2505,13 @@ and collect the Blink port's requirements before freezing the ABI.
 ```text
  M1 boot and evidence
        |
- M2 isolated execution and communication
+ M2 monitor, HTTP and debug history
        |
- M3 native HTTP plus the first real device path
+ M3 isolated execution and communication
        |
  M4 live programmable headless system
        |
- M5 devices, storage, power and system services
+ M5 user-mode devices, storage, power and system services
        |
  M6 local applications with Blink
        |
@@ -2332,7 +2526,8 @@ and what evidence of it can we recover?
 Build the image layout, loader and smallest nucleus that can record its
 arrival, establish the memory map, install exception handling, calibrate
 time and reset. Record the earliest failures independently of USB,
-graphics and JavaScript. This is the place to establish the host build
+graphics and JavaScript. Work in the simulator with a serial log until the
+whole demonstration passes, then repeat it on the laptop. This is the place to establish the host build
 command and a repeatable way to select a test image on the F12.
 
 **Prerequisite for the fault test.** Demonstrate the headless
@@ -2354,13 +2549,40 @@ allocator. Then draw the actual map at the firmware transition. Predict
 which ranges the first allocation cannot use. Give the reader a deliberately
 wrong fixture and show exactly which check catches it.
 
-### M2. Nucleus
+### M2. Monitor
+
+**Question.** Can another computer diagnose and restart a nucleus that
+has stopped completely?
+
+Build the second kernel from section 3. First start it on one processor
+and a small test nucleus on another. Add freezing, reading memory with
+symbols, and restarting. Then bring up the USB controller, the Ethernet
+adapter, TCP and HTTP. Add the SQLite history in memory and its copy on
+the card last, so that every earlier step works without them. The test
+nucleus needs only what M1 built and a few deliberate ways to fail.
+
+**Demonstration.** Start a nucleus that waits forever with interrupts
+off. From the workstation, name the function and line where each processor
+stands. Upload a corrected nucleus and start it over the same TCP
+connection. Repeat with a nucleus that damages its own page tables. Ask
+one SQL question that compares the two runs. Switch the laptop off, start
+it again and ask about the earlier runs. Kill the database code on purpose
+and show that the monitor still answers. Boot the same nucleus file
+without the monitor and compare the checksums.
+
+**First lesson.** Take the saved registers of a stopped processor and the
+symbols of its build. Find the line on paper before asking the monitor.
+Then force a triple fault and explain why this time the answer comes from
+the M1 record.
+
+### M3. Nucleus
 
 **Question.** Can a client continue while its provider is replaced?
 
 Implement address spaces and user entry, then timer preemption, waits,
 process teardown, capabilities and endpoints. Add the native startup
-library and the first supervisor. Start with a client and two compiled
+library and the first supervisor. Use the monitor to load each build and
+to read its trace. Start with a client and two compiled
 implementations of the counter in the same boot bundle. The name,
 restart policy and counter protocol belong outside privileged code.
 
@@ -2372,50 +2594,25 @@ page ownership. Switch the counter while requests wait. Repeat the
 two-client echo experiment from section 2 with native clients and
 100 replacements. This tests the same delivery rule before HTTP or
 QuickJS exists. It does not reproduce the earlier transport timings.
+Repeat the final run in a production boot, without the monitor.
 Verify values, versions and totals. Introduce a wrong response to prove
 the test can fail. Exercise the two sides of the take boundary separately.
 
 **First lesson.** Stop the receiver before and after taking request 7.
 Predict which process can answer and what the client will learn.
 
-### M3. HTTP development UART
-
-**Question.** Can another computer diagnose a machine whose graphics,
-storage services and script engine have never started?
-
-Bring up PCI discovery, device ownership and the USB Ethernet path.
-Implement the minimal network stack integration, link state, native
-HTTP listener, protected development access, inspection, staged upload
-and recovery. Supply a host client that can discover the build, collect
-logs and follow a machine through a reboot. Reuse the actual stack for
-the rest of the operating system.
-
-**Prerequisite for remote control.** Pair an authorized host, verify
-the protected connection and prove that inspection alone grants no
-right to install, hand over or reset. Section 7 describes the sequence.
-
-**Demonstration.** From cold boot with no graphics dependency, retrieve
-the early records and live process list. Remove and reattach the adapter.
-Reconnect from the host and identify any missing records. Send partial
-requests and interrupt an upload while another client reads diagnostics.
-Show that an unauthorized origin cannot trigger a mutation. Prove a
-controlled reset and a kernel handover with an independently observed
-new build identity, recording any limits of the recovery path.
-
-**First lesson.** Follow one received Ethernet frame to the host's first
-valid response. Compare a missing link, a missing IP address and a
-listener that has not started. Each has a different last successful step.
-
 ### M4. Programmable OS
 
 **Question.** Can a developer discover and change the running system
 without rebuilding its nucleus?
 
+Add the native network and HTTP services, which reach the cable through
+the monitor's ring (section 7).
 Port the F12 grammar and generators with their tests, attach QuickJS
 to the native service runtime and add the shell, language-specific
 HTTP operations, live descriptions, events and replacement. Give a
 native service a generated JS client and a restricted sandbox. Keep
-the development listener and supervision usable without QuickJS.
+the HTTP service and supervision usable without QuickJS.
 
 **Demonstration.** On the headless F12, start from `/services`, discover
 the counter, fetch all four JS resources, run the client and obtain 41.
@@ -2433,6 +2630,9 @@ documentation, completion information and validation.
 
 **Question.** What must be given back before a resource can be reused?
 
+Begin with device grants, DMA isolation and a user-mode driver for the USB
+Ethernet adapter. This gives production boots a network. Add enrollment
+of a workstation and an orderly kernel handover.
 Extend device grants to storage, display, input, audio, radio and the
 remaining laptop hardware. Prove each device separately and then in
 combination. Add the memory and card block providers, SQLite, versioned
@@ -2446,7 +2646,9 @@ possible device access and the first legal reuse of each buffer. Test
 a revoked mapping from every CPU that could have cached it. Confirm
 stored data and services after a real cold boot. Compare independent
 database results after interruption. Bring a link and its clients back
-after removal. Compare power and missed work in alternating states.
+after removal. Show that inspection alone grants no right to install,
+hand over or reset, and that a page from an unrelated origin cannot
+trigger any of them. Compare power and missed work in alternating states.
 Plan suspend testing separately with a person at the machine.
 
 **First lesson.** Follow a physical frame through allocation, a device
@@ -2512,7 +2714,7 @@ needs, a measurement or a known error bound before evaluating the result.
 ## 15. How to check the evidence yourself
 
 Which parts of the account above can you check without an OS build?
-The new repository contains this guide, the three host exercises and
+The new repository contains this guide, the four host exercises and
 their recorded output. The OS and the interfaces in the proposed file
 map are future work. If you are reading the PDF alone, you can trace
 the numbers in sections 1, 2 and 9. The files are in the repository.
@@ -2526,8 +2728,9 @@ relative to that directory, alongside its `index.md`.
 ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/
 ```
 
-The first two exercises need only Python 3 and this ticket. For the
-third, replace the path with the root of a trusted earlier F12 checkout.
+The first two exercises need only Python 3 and this ticket. The fourth
+also needs `sfdisk`, `mkfs.vfat` and `fsck.fat`, and writes only to an
+image file in the directory you name. For the third, replace the path with the root of a trusted earlier F12 checkout.
 It executes that checkout's JavaScript in the host process. We used
 Node 24.18.0. With both checkouts, try the JS example first. With only
 this repository, try the two possible policies for a lost reply first.
@@ -2536,6 +2739,7 @@ this repository, try the two possible policies for a lost reply first.
 python3 -I scripts/01-dependencies.py sources/edges.txt
 python3 -I scripts/02-at-the-cut.py
 node scripts/03-counter.mjs /path/to/2026-12-24--f12-os
+python3 -I scripts/04-debug-partition.py /tmp/card
 ```
 
 1. Find the `message`, `loop` and `surface` rows in `sources/edges.txt`.
@@ -2553,6 +2757,10 @@ node scripts/03-counter.mjs /path/to/2026-12-24--f12-os
    updates the live doc, applies the setting and detects a missing
    setter. It also orders the startup graph and detects the cycle described
    in section 6. It does not run HTTP, Blink or the proposed nucleus.
+4. Predict which damaged cards the monitor must refuse to write to. Compare
+   with `sources/debug-partition.txt`. The script also measures the size of
+   a trace event and kills a program that is saving them. It uses
+   ordinary files. It does not test the card reader or a loss of power.
 
 For a broader baseline, from the F12 root run the existing suite with
 the local resource limits on the desk machine.
@@ -2582,6 +2790,10 @@ JS exercises the revision was
 - **How does execution begin?** Read `loader.c:329–433`, `kernel/start.S:1–20`
   and `kernel/kmain.c:567–630`. Follow the boot record and the switch
   to the new page tables.
+- **How can one processor restart another?** Read `kernel/smp.c:222–246`
+  for INIT and the start message, and `447–454` for the warning about
+  leaving a processor in between. `kernel/stuck.c:1–60` reports where a
+  hung kernel was, from an NMI.
 - **How does a client wait?** Read `user/glim.c:83–108`, then
   `kernel/ucall.c:161–195,226–260` and
   `kernel/message.c:207–231,261–279,380–398`.
@@ -2679,6 +2891,7 @@ revision `b440fa66ba1d`. Each title below follows the filename prefix
 These decisions become useful when the corresponding milestone has
 an implementation to measure. None is a prerequisite for a first boot.
 
+- **A monitor underneath the nucleus** could catch a triple fault and watch single memory cells. Devloop's `kernel/vmx.c` starts virtual machines on this laptop. Consider it when a failure escapes the separate processor.
 - **Binary encodings and budgets** belong to their first consuming child tickets, where memory and latency can be measured.
 - **Further language runtimes** follow the first JS client and SQL evaluator. Each adds only the import or evaluation operations it can actually provide.
 - **Engine and compiler backend choices** need a pinned build and independent workload comparison in M6 and M7.

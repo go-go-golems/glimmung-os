@@ -762,3 +762,110 @@ OK: uploaded Glimmung OS Roadmap and Implementation Guide Second Edition.pdf -> 
 ```
 
 The new name preserves the first PDF. Physical tablet sync was not tested.
+
+## Step 8: Put a separate monitor before the nucleus
+
+Manuel asked for the HTTP milestone to become a development system that keeps
+working when the nucleus does not. I checked what the laptop and devloop's code
+allow, moved the milestone ahead of the nucleus, and wrote the two first child
+tickets. I also tried the card layout and the saved history on an image file.
+
+**Numbers changed here.** The monitor is M2 and the nucleus is M3. Steps 1 to 7
+use the old numbers.
+
+### Prompt context
+
+**User prompts (verbatim)**
+
+> the goal for M3 is basically develop an "in kernel bringup/development system" (maybe it can be built as its first service? but it really is there to be toplevel debug when microkernel has issues). Ideally, it would also have sqlite in memory, so m aybe having it separate from the main kernel, but basically a shadow kernel. What do you think? how would you architect that? it would not ship in production.
+
+> Ok, so how would you update the tickets and design docs?
+
+> ok, updat these edits. also, examine what it would take to persist the sqlite for debugging, and if we can format the SD card to have a separate partition for that?
+
+> no need to branch, honestly. we can work on main
+
+> this is greenfield, copy over / adapt the AGENTS.md. Progress over caution, honestly.
+
+**Interpretation and intent** • A tool that can explain a dead nucleus, without
+becoming part of the product. Move quickly, on main.
+
+### What I did
+
+- Compared four places for the monitor: first service, inside the nucleus, its
+  own processor, underneath as a hypervisor. Chose its own processor.
+- Edited guide 02 in sections 1 to 7, 9, 10 and 13 to 15. Swapped two
+  milestones in `tasks.md` and kept their task IDs.
+- Created GLIM-BOOT and GLIM-MONITOR with designs and steps.
+- Wrote `scripts/04-debug-partition.py` and `sources/debug-partition.txt`.
+- Adapted `AGENTS.md` from the F12 project and copied `tools/careful.sh`, so
+  both projects share one turn for heavy work on `f`.
+
+### Why
+
+A user-mode USB driver needs a working nucleus and device isolation before the
+first packet arrives. Devloop kept that driver in its kernel, and its switch for
+isolation is off by default (`kernel/guard.h`). With a separate monitor the
+network comes first and helps to build the rest.
+
+### What worked
+
+- The Intel manual, order number 325462-093US, volume 3A, section 11.4.2, says
+  that after INIT the first processor runs the firmware's start code, while the
+  others wait for a start message. That decides which processor the monitor gets.
+- The cold start log of run 49 shows the card reader at USB port `0-5` and the
+  Ethernet adapter at `0-4.1`. Both are on the first controller. The monitor
+  needs only one controller for network and card.
+- Firmware variables are better known than guide 02 said. Run 11 read back 295
+  lines on the laptop, and run 27 found them empty after a hang.
+- The image experiment passed in 17 s. One event takes 46.8 bytes, or 59.6 with
+  an index on the request. 100 killed writers left whole databases.
+
+### What didn't work
+
+- My first draft of the milestone split still had driver isolation before
+  control over HTTP. The separate monitor made that unnecessary.
+- I first said that the production HTTP service simply moves to M4. It needs a
+  network adapter, and the monitor owns the only one. The guide now has a ring in
+  shared memory until M5.
+- I created a branch for this work. Manuel prefers main. The branch had no
+  commits and is gone.
+
+### What I learned
+
+Devloop's card driver is JavaScript (`js/services/card/service.js`), so saving
+to the card needs a small driver in C. The SQLite layer below it needs only
+read, write and flush.
+
+### What was tricky to build
+
+“The nucleus does not know the monitor” and “the monitor hands it network
+frames” sound like a contradiction. The boot record describes the ring as a
+network card. The nucleus treats it like any other device.
+
+### What warrants a second pair of eyes
+
+- The exception until M5: M4 has a network only in development boots.
+- Protection by a key in the image is meant for a direct cable only.
+- GPT on the card. Devloop's card uses MBR, and no start from GPT was tried on
+  this firmware.
+
+### What should be done in the future
+
+Start GLIM-BOOT, step 1. A new card of at least 16 GB is needed for its last
+step.
+
+### Code review instructions
+
+Read guide 02 from “Who can answer when the nucleus has stopped?” to the end of
+section 3, then the first half of section 7. Run
+`python3 -I scripts/04-debug-partition.py /tmp/card` and compare with
+`sources/debug-partition.txt`.
+
+### Technical details
+
+Line references were checked against F12 revision `204af8b2043e`, which the
+reading list names. The cited files are unchanged between it and `1dfb6179049a`.
+The experiment used Python's SQLite on ordinary files. It did not use devloop's
+storage layer, a card reader or a power cut. No card was formatted, no laptop
+code ran, and neither the reMarkable copy nor the Gist was updated.

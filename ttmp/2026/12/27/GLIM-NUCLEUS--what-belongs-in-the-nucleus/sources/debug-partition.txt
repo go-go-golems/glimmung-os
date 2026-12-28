@@ -1,0 +1,11 @@
+debug partition at 1025 MiB, 8 GiB
+refused  mark erased            no mark of ours
+refused  one bit in the mark    no mark of ours
+refused  GPT header damaged     GPT header checksum
+refused  GPT list damaged       GPT list checksum
+refused  no table at all        no GPT
+refused  devloop's own card     no GPT
+boot partition passes fsck.fat
+ 46.8 bytes an event, events; 165 million in 90% of 8 GiB
+ 59.6 bytes an event, with an index on request; 129 million in 90% of 8 GiB
+100 killed writers: databases whole, no torn batch, every confirmed batch present

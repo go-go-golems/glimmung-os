@@ -15,3 +15,7 @@ Made guide 02 the parent design. Added seven milestone tasks, traced service lan
 ## 2026-12-27
 
 Revised guide 02 for a developer new to devloop. Two fresh Pi sessions using deepseek-4.1-flash supplied the original critique and a follow-up reading. Replayed the three exercises and uploaded Second Edition to the reMarkable cloud alongside the original.
+
+## 2026-12-28
+
+Moved a separate development monitor ahead of the nucleus. M2 is now the monitor and M3 the nucleus. Production HTTP is part of M4, device isolation, enrollment and kernel handover are part of M5. Opened GLIM-BOOT and GLIM-MONITOR. Tried a card layout with a debug partition on an image file.

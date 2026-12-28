@@ -1,0 +1,110 @@
+# Working on Glimmung OS
+
+**Read the roadmap first**: `ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md` and the guide it points to.
+It says what we build, in which order, and what it leaves out.
+
+This file is adapted from the `AGENTS.md` of the earlier project, `~/code/wesen/2026-12-24--f12-os`. That project's system is called
+**devloop** here, after its directory `book/kern/devloop`. We build again from an empty tree and take the best parts along.
+
+## What this project is for
+
+A complete operating system for the Framework Laptop 12 that a person can use every day and understand. The system is one
+result. **The explanation is the other, and it matters as much.** We started over because devloop had grown into a pile that Manuel
+could no longer follow.
+
+- **Keep it small enough to read.** Every file has a reason that a newcomer can say in one sentence. Create a file when its first
+  caller appears.
+- **Validate.** A statement about hardware says how we know it: measured on the laptop (which run), seen in the simulator, read in a
+  source (which version, which line), or a guess.
+- **The nucleus knows no names.** No service, runtime, window or monitor appears in it. Adding a program leaves its file unchanged, and
+  development and production boot the same file.
+- **Nothing depends on the monitor.** It observes, loads, stops and restarts.
+
+## Progress over caution
+
+Manuel, 28 December 2026: "this is greenfield [...] Progress over caution, honestly."
+
+- **Work on `main`.** Manuel, the same day: "no need to branch, honestly. we can work on main". Commit each step that works. Push when asked.
+- Pick the obvious option, say which one, and go on. Ask only when the answer changes the design and cannot be found out.
+- There are no users and no old versions to support. Change formats and interfaces freely. Write no compatibility code.
+- Something that runs comes before something complete. A design document is as long as the next step needs.
+- **Everything on the F12 is disposable.** Manuel, 27 December 2026. Reboot it, change kernels, replace or delete anything on it, and
+  announce disruptive changes. This applies to the F12 only. Keep source, commits and run evidence in the project.
+- Two limits stay. **Sleep tests need Manuel's go and someone at the power button.** And a command that writes to a whole disk names a
+  removable card that was checked with `lsblk` just before.
+
+## What comes first
+
+- While a person is present, something they can see or try comes first. While nobody is there, the order of the roadmap counts.
+- Finished means: it runs, it is switched on, and Manuel knows how to try it. "Built, but off" is not finished.
+- Test once, where it matters. Again only after a failure or a change.
+- Measure only if the number decides something, and say what beforehand.
+- What needs a person goes on one list of at most five points, and no other work waits for it.
+- Every order to a helper begins with what will work at the end, and says when to stop.
+
+## How a piece of work goes
+
+1. **Ticket.** `docmgr ticket create-ticket --ticket GLIM-NAME --title "…" --topics kernel`. One for each milestone or new ability.
+   A small change needs only a commit message.
+2. **Design document, before the code**, in the ticket's `design-doc/`. It begins with what will work at the end, explains each part for
+   a newcomer, and lists steps that can each be tried.
+3. **Implement in those steps.** One commit for each, with a message that says what changed and what was tested.
+4. **Diary, while you work**: `reference/01-diary.md`, in the format of the `diary` skill. What was tried, exact errors, decisions
+   and reasons. Keep tasks and changelog up to date.
+5. **When the ticket is closed**: `docmgr doctor --ticket GLIM-NAME`, and a project report for the Obsidian vault
+   (`/home/manuel/code/wesen/go-go-golems/go-go-parc`, skill `obsidian-vault-writing`).
+
+Changes to a milestone's scope or order go into the roadmap guide in the same piece of work.
+
+| Skill | For |
+|---|---|
+| `docmgr` | tickets, tasks, changelog, links to files, `doctor` |
+| `diary` | the ticket's diary |
+| `ticket-research-docmgr-remarkable` | a large design that needs research first |
+| `textbook-authoring`, `revise-document-for-understandability` | guides, lessons and reports |
+| `remarkable-upload` | when Manuel asks for a document on the reMarkable |
+
+## How to write
+
+- Begin with the question and why it matters. Introduce each concept before using its name.
+- Follow one concrete example all the way, with real bytes, log lines and numbers.
+- Explain why, what would go wrong otherwise, and which other ways there were.
+- Include the wrong guesses and what corrected them.
+- No analogies: explain the thing itself. Plain words, full sentences, no filler.
+- Say what is known, what is a guess and what comes next.
+
+## JavaScript APIs: Manuel's guidelines
+
+They hold for every JavaScript API that we design. This is Manuel's text of 24 December 2026, word for word. Do not shorten or
+rephrase it.
+
+```text
+Create a JS API based on a fluent builder pattern around a core grammar of composable components that can be customized with lambdas (that can be run at build time, but also at runtime depending on the component / grammar), with an IR / DAG pattern, or a more direct one (say, mutations) if used for runtime stuff like an agent interacting with the environment. You don't need to build your own parser or interpreter, JS even if not sandboxed is fine. The JS can define parameters (sliders, etc...). Implementation can use proxy objects to return better diagnostics when the API is used improperly. You can use "fragments" to extend individual components methods / attributes.
+Output only examples, from simple to complex, on how to manage this.
+
+Also allow  different objects / constructs to take a doc() method with object doc({}) or doc(x => ...) in order to have dynamic docs, to do rich doc / highlights / autocomplete / etc...
+```
+
+Devloop's `js/grammar.js` implements this. Port it with its tests before inventing anything new.
+
+## Taking code from devloop and from others
+
+- Read devloop's file first, then decide between a port and a new file. The roadmap's tables say which. Name the source file and
+  revision in the commit message.
+- A port loses every reference to devloop's kernel loop, names and special cases. Its tests come along.
+- Manuel, 26 December 2026: "please try to rip any unix out of them. UNIX LAYER IS LAST RESORT." It holds for every library we
+  bring over. Files, processes, signals, environment variables and the C library's start are removed or replaced by our own calls.
+- Never write a citation from memory: open the file and check the line. The manuals are in the earlier project's `reference/`. That
+  repository is private, so do not copy them anywhere public.
+
+## The machines
+
+- **QEMU is for software, the laptop is for hardware.** Boot order, page tables, scheduling and protocols start in QEMU. Device work
+  goes to the laptop as soon as it builds without warnings.
+- **This computer, `f`, is Manuel's desk computer: spare its memory and its processor.** Building the kernels is small and may run
+  here. Simulators and long tests go through `tools/careful.sh COMMAND`, which shares its turn and its memory limit with the
+  earlier project. Whole browser builds go to `uu` (`tools/far.sh` in the earlier project).
+- `/tmp` is lost at a restart. What is worth keeping lies in the ticket.
+- Save the log of every laptop run in the ticket's `sources/`, including the failed ones.
+- Check web pages without opening a window on Manuel's screen.
+- Wrap code at 80 columns. `out/` is build output and is not committed.
