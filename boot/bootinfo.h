@@ -8,7 +8,7 @@
 #include "../lib/base/base.h"
 
 #define BOOT_MAGIC 0x544f4f424d494c47ull /* "GLIMBOOT" */
-enum { BOOT_VERSION = 2 };
+enum { BOOT_VERSION = 3 };
 
 /* ---- how a kernel sees memory ----
  *
@@ -116,6 +116,9 @@ struct boot_info {
     /* EFI_RUNTIME_SERVICES, or 0: this kernel must not call the firmware */
     u64 firmware_services;
     u64 acpi_root;
+    /* the configuration registers of all PCI devices, from bus 0 on; 0: the
+     * firmware has not said where they are */
+    u64 pci;
 
     u32 serial_port, unused2; /* 0: do not use it */
 

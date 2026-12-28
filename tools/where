@@ -10,6 +10,9 @@ import os, re, subprocess, sys
 
 ADDRESS = r"\bffffffff[89a-f][0-9a-f]{7}\b"
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# Ubuntu names a server here, and the symbolizer would ask it about our kernels,
+# for seconds at every call. It cannot know them.
+os.environ.pop("DEBUGINFOD_URLS", None)
 
 
 def ask(symbols, addresses):

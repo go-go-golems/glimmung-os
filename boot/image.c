@@ -115,7 +115,8 @@ static int map_memory(struct region *r, u64 root, u64 offset, u64 start,
         if (u->use != USE_KEPT_BACK || from >= end || to <= start) continue;
         return (start >= from ||
                 map_memory(r, root, offset, start, from, rights, boot)) &&
-               (end <= to || map_memory(r, root, offset, to, end, rights, boot));
+               (end <= to ||
+                map_memory(r, root, offset, to, end, rights, boot));
     }
     return map(r, root, offset + start, start, end - start, rights);
 }

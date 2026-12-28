@@ -1,5 +1,5 @@
-/* look.h — read and write another kernel's memory, by the addresses that it uses
- * itself.
+/* look.h — read and write another kernel's memory, by the addresses that it
+ * uses itself.
  *
  * The other kernel may be broken, and its page tables too. So the monitor never
  * loads them into the processor. It follows them step by step and checks each

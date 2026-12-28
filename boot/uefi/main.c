@@ -166,11 +166,18 @@ static void use(struct boot_info *boot, u64 start, u64 pages, enum use what) {
         (struct used_range){ .start = start, .pages = pages, .use = what };
 }
 
+/* If something else gets the processor in between, a measurement is too long,
+ * and so would be every waiting time of both kernels. It is never too short. So
+ * the smallest of ten counts. */
 static u64 measure_clock(void) {
-    enum { MICROSECONDS = 20000 };
-    u64 before = ticks();
-    efi->boot->stall(MICROSECONDS);
-    return (ticks() - before) / (MICROSECONDS / 1000);
+    enum { TIMES = 10, MILLISECONDS = 2 };
+    u64 least = ~0ull;
+    for (int i = 0; i < TIMES; i++) {
+        u64 before = ticks();
+        efi->boot->stall(MILLISECONDS * 1000);
+        least = MIN(least, ticks() - before);
+    }
+    return least / MILLISECONDS;
 }
 
 static u64 find_acpi(void) {
@@ -224,6 +231,7 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
     };
     draft.settings_bytes =
         read_file(root, L"glimmung.cfg", settings, sizeof settings - 1);
+    draft.pci = acpi_pci(draft.acpi_root);
     draft.processor_count =
         acpi_processors(draft.acpi_root, this_processor(), draft.processors,
                         COUNT(draft.processors));

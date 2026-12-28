@@ -60,3 +60,14 @@ u32 acpi_processors(u64 root, u32 first, u32 *list, u32 room) {
     }
     return n;
 }
+
+u64 acpi_pci(u64 root) {
+    const u8 *t = find_table(root, "MCFG");
+    /* After 8 more bytes come entries of 16 bytes: an address, a number for a
+     * group of buses, and the first and last bus. We want group 0 from bus 0
+     * on, which is all that small computers have. */
+    u64 end = t ? number(t + 4, 4) : 0;
+    for (u64 at = HEADER + 8; at + 16 <= end; at += 16)
+        if (!number(t + at + 8, 2) && !t[at + 10]) return number(t + at, 8);
+    return 0;
+}

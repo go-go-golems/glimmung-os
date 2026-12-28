@@ -32,8 +32,8 @@ const char *image_check(struct image *image, const void *file, size_t bytes);
 u64 image_copy(const struct image *image, struct region *r);
 
 /* Makes bytes bytes from virtual address v on show the memory at physical
- * address p. All three are multiples of 4096. The rights are MAP_WRITE and
- * MAP_NO_RUN. 0: r has no page left. */
+ * address p. All three are multiples of 4096. The rights are MAP_WRITE,
+ * MAP_NO_RUN and MAP_DEVICE. 0: r has no page left. */
 int map(struct region *r, u64 root, u64 v, u64 p, u64 bytes, u64 rights);
 /* Maps the parts of the image, each with the rights that its file asks for. */
 int map_image(struct region *r, u64 root, const struct image *image,
@@ -43,8 +43,8 @@ int map_image(struct region *r, u64 root, const struct image *image,
  * image, a stack, a boot record and the page tables. The caller has written
  * into *draft what it knows. The memory map, the settings and the bundle are
  * copied from where the draft says they are. Memory that the draft lists as
- * kept back does not appear in the kernel's own page tables. Returns the physical
- * address of the finished record, or 0: r is too small. */
+ * kept back does not appear in the kernel's own page tables. Returns the
+ * physical address of the finished record, or 0: r is too small. */
 u64 place_kernel(struct region *r, const struct image *image,
                  const struct boot_info *draft);
 /* The map may be read once more into the finished record, because it is copied

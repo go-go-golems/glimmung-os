@@ -16,6 +16,10 @@
 # DISK=FILE starts from a card that tools/make-card has made, in a USB card
 # reader as on the laptop.
 #
+# With monitor=on the machine gets a USB network adapter, and a port of this
+# computer leads to it: PORT, or one that is free. out/run/NAME/address says
+# which. BEHIND_HUB=1 puts the adapter behind a hub.
+#
 # With KEEP=1 the machine stays as it is until the seconds are over, and
 # tools/ask-qemu can look into it.
 set -eu
@@ -27,6 +31,24 @@ mkdir -p "$run"
 
 : >"$run/glimmung.cfg"
 for line; do echo "$line" >>"$run/glimmung.cfg"; done
+
+net="-net none"
+rm -f "$run/address"
+case " $* " in *" monitor=on "*)
+    port=${PORT:-$(python3 -c 'import socket
+s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')}
+    echo "127.0.0.1:$port" >"$run/address"
+    # The filter only has a timer, every 1000 us. The simulator's main loop
+    # sleeps while the monitor works, and does not see a new connection until
+    # its next timer. Without this one, that takes half a second.
+    net="-netdev user,id=net,restrict=on,hostfwd=tcp:127.0.0.1:$port-:80
+        -object filter-buffer,id=awake,netdev=net,interval=1000"
+    adapter="-device usb-net,id=adapter,netdev=net,bus=usb.0"
+    [ -z "${BEHIND_HUB:-}" ] ||
+        adapter="-device usb-hub,bus=usb.0,port=1 $adapter,port=1.3"
+    net="$net -device qemu-xhci,id=usb $adapter"
+    ;;
+esac
 
 rm -f "$run/card.img" "$run/crashes.txt" "$log"
 if [ -n "${DISK:-}" ]; then
@@ -53,7 +75,7 @@ qemu-system-x86_64 -machine q35,smm=on -accel kvm -cpu host \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
     -drive if=pflash,format=raw,unit=1,file="$run/variables.fd" \
-    $drive -net none -serial file:"$log" 2>"$run/qemu.txt" &
+    $drive $net -serial file:"$log" 2>"$run/qemu.txt" &
 qemu=$!
 trap 'kill $qemu 2>/dev/null || true' EXIT INT TERM
 

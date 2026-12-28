@@ -9,6 +9,8 @@
 
 #define PRESENT (1ull << 0)
 #define MAP_WRITE (1ull << 1)
+/* a device's registers: every access goes there at once, and in order */
+#define MAP_DEVICE (3ull << 3)
 #define LARGE (1ull << 7)
 #define MAP_NO_RUN (1ull << 63)
 #define ENTRY_ADDRESS 0x000ffffffffff000ull

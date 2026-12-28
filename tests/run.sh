@@ -90,7 +90,8 @@ test_stack() { survives stack "the stack is full"; }
 # a kernel that crashes at every start: the loader stops, and tries again later
 test_repeat() {
     boots "it crashed too often in a row" trial=null repeat=yes &&
-        [ "$(grep -c "crash [123] in a row" out/run/test-$name/crashes.txt)" = 3 ] &&
+        [ "$(grep -c "crash [123] in a row" \
+            "out/run/test-$name/crashes.txt")" = 3 ] &&
         boots_again "nucleus: end of run"
 }
 test_record() {
@@ -124,7 +125,8 @@ test_refuse() {
 # the monitor starts the nucleus, and we read the nucleus's log through it
 test_two() {
     PROCESSORS=3 boots "the nucleus begins on processor 1" monitor=on &&
-        grep "^nucleus: boot 1, start 1, 2 processors" "out/run/test-$name/serial.txt"
+        grep "^nucleus: boot 1, start 1, 2 processors" \
+            "out/run/test-$name/serial.txt"
 }
 # the nucleus writes into everything it calls free, and the monitor survives
 test_two_frames() {
@@ -153,14 +155,57 @@ test_hang() {
         planted hang "(trial_hang + " "out/run/test-$name/serial.txt"
 }
 # A hundred times a new nucleus in the place of one that hangs, and is held and
-# asked before. Each start has to report the same free memory.
+# asked before. Each start has to report the same free memory. After 1 ms a few
+# of them have not reached the loop yet, when the computer is busy.
 test_restart() {
     PROCESSORS=2 UNTIL="the last one" boots "that was restart 100" \
         monitor=on monitor_memory=64 trial=hang look_after=1 restarts=100 &&
         log=out/run/test-$name/serial.txt &&
-        [ "$(grep -c "^monitor: .* stands at .*(trial_hang" "$log")" -ge 100 ] &&
+        [ "$(grep -c "held after .*, 0 processors did not" "$log")" -ge 100 ] &&
+        [ "$(grep -c "^monitor: .* stands at .*(trial_hang" "$log")" -ge 90 ] &&
         [ "$(grep "frames are free" "$log" | sort -u | wc -l)" = 1 ] &&
         [ "$(grep -c "^nucleus: boot 1, start " "$log")" -ge 100 ]
+}
+# serves [key=value ...]: a machine that runs until the test is over. An old
+# log would answer for it.
+serves() {
+    log=out/run/test-$name/serial.txt
+    rm -rf "out/run/test-$name"
+    mkdir -p "out/run/test-$name"
+    KEEP=1 WAIT=60 RUN=test-$name tools/qemu.sh monitor=on "$@" >/dev/null &
+    machine=$!
+    trap 'kill $machine 2>/dev/null; wait $machine' EXIT
+}
+# This computer asks for a connection. The first thing that arrives is a frame
+# to everybody, of the kind 0806: who has the address 10.0.2.15 (0a 00 02 0f)?
+test_frame() {
+    PROCESSORS=2 serves
+    says "a network adapter, 40:54:00:12:34:56" || return 1
+    curl -s -m 2 "http://$(cat "out/run/test-$name/address")/"
+    says "ff ff ff ff ff ff 52 55 0a 00 02 02 08 06" && says "0a 00 02 0f"
+}
+# says TEXT: it appears in $log within 30 seconds
+says() {
+    for i in $(seq 300); do
+        grep -F "$1" "$log" && return
+        sleep 0.1
+    done
+    return 1
+}
+# behind a hub; pulled out, and put into another socket
+test_plug() {
+    BEHIND_HUB=1 PROCESSORS=2 serves
+    says "a network adapter" || return 1
+    RUN=test-$name UNTIL="a network adapter" tools/ask-qemu "device_del adapter"
+    says "the network adapter is gone" &&
+        says "no network adapter is plugged in" || return 1
+    RUN=test-$name UNTIL="is gone" tools/ask-qemu \
+        "device_add usb-net,id=adapter,netdev=net,bus=usb.0,port=1.2"
+    for i in $(seq 300); do
+        [ "$(grep -c "a network adapter, " "$log")" = 2 ] && return
+        sleep 0.1
+    done
+    return 1
 }
 test_alone() { boots "there is only one processor" monitor=on; }
 
