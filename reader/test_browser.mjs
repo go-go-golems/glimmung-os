@@ -45,7 +45,10 @@ let good = 0;
 const check = (ok, what) => (ok ? good++ : bad.push(what));
 const watch = p => {
   p.setDefaultTimeout(8000);
-  p.on('console', m => m.type() === 'error' && bad.push('console: ' + m.text()));
+  p.on(
+    'console',
+    m => m.type() === 'error' && bad.push('console: ' + m.text()),
+  );
   p.on('pageerror', e => bad.push(String(e.stack).slice(0, 300)));
   p.on('request', r => {
     if (!r.url().startsWith(AT) && !r.url().startsWith('data:'))
@@ -77,9 +80,12 @@ async function reading() {
   );
   check(l.x + l.width <= r.x + 1, 'the lab is left of its source');
   check(/\/lab\/01/.test(p.url()), 'the address is the lab');
-  const empty = await p.locator('.prose .blk.code').evaluateAll(
-    bs => bs.filter(b => b.offsetHeight > b.lastChild.offsetHeight + 60).length,
-  );
+  const empty = await p
+    .locator('.prose .blk.code')
+    .evaluateAll(
+      bs =>
+        bs.filter(b => b.offsetHeight > b.lastChild.offsetHeight + 60).length,
+    );
   check(!empty, empty + ' code blocks have empty space below them');
   await picture(p, 'lab');
   // a file and line in the text leads to that place, beside the lab
@@ -109,9 +115,15 @@ async function reading() {
   check((await p.locator('.ln.flash').count()) === 1, 'its line is shown');
   // the source of an earlier lab
   await p.goto(AT + '/src/nucleus/main.c?at=lab-01');
-  await p.locator(SHOWN + ' .ln').first().waitFor();
+  await p
+    .locator(SHOWN + ' .ln')
+    .first()
+    .waitFor();
   check(
-    (await p.locator(SHOWN + ' .head select').last().inputValue()) === 'lab-01',
+    (await p
+      .locator(SHOWN + ' .head select')
+      .last()
+      .inputValue()) === 'lab-01',
     'the source is as of lab 1',
   );
   await p.close();
@@ -119,7 +131,9 @@ async function reading() {
 
 // ---- comments: on lines, on a paragraph; an answer; notes; a draft
 async function talking() {
-  const c = await browser.newContext({ viewport: { width: 1300, height: 850 } }),
+  const c = await browser.newContext({
+      viewport: { width: 1300, height: 850 },
+    }),
     p = watch(await c.newPage());
   await p.goto(AT + '/src/boot/image.h');
   const no = n => p.locator(`.ln[data-n="${n}"] .no`);
@@ -145,7 +159,10 @@ async function talking() {
   });
   await p.getByText('So that the loader can use it.').waitFor();
   check(!(await p.locator('.thread.waiting').count()), 'it is answered');
-  check(await p.locator('.msg a.nm, .msg a[data-id]').count(), 'map() is a link');
+  check(
+    await p.locator('.msg a.nm, .msg a[data-id]').count(),
+    'map() is a link',
+  );
   await p.locator('.thread .btn', { hasText: 'Resolve' }).click();
   await p.locator('details.thread').waitFor();
   check((await p.locator('.ln.has').count()) === 0, 'a resolved one is quiet');

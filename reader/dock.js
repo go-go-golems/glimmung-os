@@ -1,13 +1,15 @@
-// dock.js — a window of tiles. A tile shows one view at a time behind a strip of
-// tabs; tiles sit side by side or stacked. The arrangement is a small tree:
+// dock.js — a window of tiles. A tile shows one view at a time behind a strip
+// of tabs; tiles sit side by side or stacked. The arrangement is a small tree:
 //   a tile   { t: 'tile', id, views: [key, ...], active: key }
 //   a split  { t: 'split', dir: 'row' | 'col', kids: [...], sizes: [...] }
-// where the sizes are fractions that sum to 1. Strips, gutters and views all lie
-// flat in one element and are placed by numbers worked out from the tree, so a
-// view that moves is never taken out of the page: it keeps its scroll position
-// and what is being written in it.
+// where the sizes are fractions that sum to 1. Strips, gutters and views all
+// lie flat in one element and are placed by numbers worked out from the tree,
+// so a view that moves is never taken out of the page: it keeps its scroll
+// position and what is being written in it.
+import { esc, tag } from './text.js';
+
 const EDGE = 0.22, // of a tile: a drop here splits it on that side
-  STRIP = 36, // px; app.css draws the strip as high
+  STRIP = 36, // px; style.css draws the strip as high
   LEAST = 0.08; // of a split: the smallest share a gutter leaves
 
 const el = (cls, tag = 'div') =>
@@ -29,8 +31,8 @@ export const split = (dir, kids, sizes) => ({
 });
 const tiles = n => (!n ? [] : n.t === 'tile' ? [n] : n.kids.flatMap(tiles));
 
-// Drop what is not allowed in a tree: a view twice, a tile without views, a split
-// with one child, and a split inside another of the same direction.
+// Drop what is not allowed in a tree: a view twice, a tile without views, a
+// split with one child, and a split inside another of the same direction.
 export function clean(n, seen = new Set()) {
   if (!n) return null;
   if (n.t === 'tile') {
@@ -107,7 +109,7 @@ export function rects(n, x, y, w, h, out = { tiles: [], gutters: [] }) {
 }
 
 // ---- the dock. `host` knows the views:
-//   title(key)  { label, hint, count }     what the tab says
+//   title(key)  { label, small, hint }     what the tab says
 //   kind(key)   'read' or 'src'             views of a kind share a tile
 //   mount(key)  the element of a view, made when it is first shown
 //   shown(key)  it is on the screen now    hidden(key), closed(key)
@@ -209,7 +211,8 @@ export function makeDock(root, host) {
       s = el('dstrip');
       s.dataset.tile = t.id;
       s.innerHTML =
-        '<div class="dtabs" role="tablist"></div><button type="button" class="tabact plus" aria-label="Open something in this tile" title="Open something in this tile">+</button>';
+        tag('div.dtabs', { role: 'tablist' }) +
+        tag('button.tabact', { title: 'Open something in this tile' }, '+');
       s.lastChild.onclick = e => {
         used.set(t.id, ++turn);
         host.menu(
@@ -224,9 +227,27 @@ export function makeDock(root, host) {
     const html = t.views
       .map(k => {
         const v = host.title(k),
-          on = k === t.active,
-          e = host.esc;
-        return `<div class="dtab${on ? ' on' : ''}" data-key="${e(k)}"><button type="button" class="lbl" role="tab" aria-selected="${on}" tabindex="${on ? 0 : -1}" title="${e(v.hint)}"><span>${e(v.label)}${v.small ? ` <small>${e(v.small)}</small>` : ''}</span>${v.count ? `<span class="count bad" title="new answers">${v.count}</span>` : ''}</button><button type="button" class="x" tabindex="-1" aria-label="Close ${e(v.label)}">×</button></div>`;
+          on = k === t.active;
+        return tag(
+          on ? 'div.dtab.on' : 'div.dtab',
+          { 'data-key': k },
+          tag(
+            'button.lbl',
+            {
+              role: 'tab',
+              'aria-selected': String(on),
+              tabindex: on ? 0 : -1,
+              title: v.hint,
+            },
+            esc(v.label),
+            v.small && ' ' + tag('small', {}, esc(v.small)),
+          ),
+          tag(
+            'button.x',
+            { tabindex: -1, 'aria-label': 'Close ' + v.label },
+            '×',
+          ),
+        );
       })
       .join('');
     if (s._html !== html) {
@@ -612,8 +633,8 @@ export function makeDock(root, host) {
       focus = key;
       render();
     },
-    // Put a view beside the tile that shows "by", on that side, or without a side
-    // among its tabs. One that is open elsewhere moves there
+    // Put a view beside the tile that shows "by", on that side, or
+    // among its tabs without a side. One that is open elsewhere moves there
     put(key, by, side) {
       const t = find(by);
       if (!t || narrow()) return this.open(key);
@@ -622,7 +643,7 @@ export function makeDock(root, host) {
     close,
     use,
     drag,
-    // the titles may have changed: a count, or a second file of the same name
+    // the titles may have changed: a second file of the same name
     retitle: () => tiles(drawn()).forEach(strip),
     arrange(t) {
       tree = t;

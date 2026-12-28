@@ -20,6 +20,7 @@ PARTS = (
     "dom.js",
     "dock.js",
     "pages.js",
+    "files.js",
     "threads.js",
     "views.js",
     "app.js",

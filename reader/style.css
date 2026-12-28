@@ -1,7 +1,8 @@
 /* style.css — how the reader looks. Colours are in colors.css. */
 :root {
   --sans: Inter, system-ui, 'Segoe UI', 'Noto Sans', sans-serif;
-  --code: 'Berkeley Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas,
+  --code:
+    'Berkeley Mono', 'JetBrains Mono', ui-monospace, Menlo, Consolas,
     'DejaVu Sans Mono', monospace;
 }
 * {

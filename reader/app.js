@@ -1,9 +1,9 @@
-// app.js — the reader's page: what is open and where, the list of files, the
-// card of a name, and keeping up with changes that the server announces.
+// app.js — the reader's page: what is open and where, the card of a name, and
+// keeping up with changes that the server announces.
 import { makeDock, split, tile } from './dock.js';
 import { $, $$, copy, get, make, menu, store, toast } from './dom.js';
+import { base, app as list, drawFiles, showFiles } from './files.js';
 import {
-  added,
   commitHTML,
   commitsHTML,
   diaryHTML,
@@ -12,7 +12,7 @@ import {
   ticketHTML,
   ticketsHTML,
 } from './pages.js';
-import { OLD, esc, known, rawURL, srcURL } from './text.js';
+import { OLD, esc, known, rawURL, srcURL, tag } from './text.js';
 import {
   app as talk,
   bookmark,
@@ -33,7 +33,7 @@ import {
 } from './views.js';
 
 let state = null, // the server's last answer to /api/state
-  base = store.get('base') || 'HEAD', // changes are shown since this commit
+  log = [], // the newest commits
   lastFile = '';
 const views = new Map(); // address -> what is shown there
 
@@ -50,7 +50,12 @@ function parse(url) {
   const u = new URL(url, location.href),
     p = decodeURIComponent(u.pathname),
     at = /^lab-\d+$/.exec(u.searchParams.get('at') || '')?.[0] || '',
-    is = (kind, more, key = u.pathname) => ({ key, kind, hash: u.hash, ...more });
+    is = (kind, more, key = u.pathname) => ({
+      key,
+      kind,
+      hash: u.hash,
+      ...more,
+    });
   if (u.origin !== location.origin) return null;
   if (LISTS[p]) return is(LISTS[p][0]);
   const [, first, rest] = /^\/(\w+)\/(.+)$/.exec(p) || [],
@@ -98,7 +103,7 @@ function open(url, { from, into, push = true } = {}) {
   const beside =
     from && !dock.has(p.key) && group(from) !== group(p.key) ? from : null;
   hideCard();
-  if (innerWidth < 800) files(false);
+  if (innerWidth < 800) showFiles(false);
   dock.open(p.key, { into, beside });
   reach(p);
 }
@@ -164,7 +169,7 @@ async function data(v) {
   if (v.kind === 'commit') return get('/api/commit' + q({ id: v.id }));
   if (v.kind === 'name') return get('/api/name' + q({ id: v.id, ...at }));
   if (v.kind === 'comments' || v.kind === 'notes') return get('/api/threads');
-  const f = await get('/api/file' + q({ path: v.path, base, ...at }));
+  const f = await get('/api/file' + q({ path: v.path, base: base(), ...at }));
   if (f.tag && !known.tagged[f.tag])
     known.tagged[f.tag] = await get('/api/files' + q({ at: f.tag }));
   return f;
@@ -227,13 +232,17 @@ const offline = x => {
 };
 async function once() {
   const was = state;
-  state = await get('/api/state?base=' + base);
+  state = await get('/api/state?base=' + base());
   known.files = state.files;
   bar();
-  tree();
+  drawFiles();
   if (!was) return;
   if (was.app !== state.app && !$('.stale')) {
-    const b = make('button', 'stale', 'The reader itself has changed. Load it again');
+    const b = make(
+      'button',
+      'stale',
+      'The reader itself has changed. Load it again',
+    );
     b.onclick = () => location.reload();
     $('.bar').after(b);
   }
@@ -249,8 +258,9 @@ async function once() {
   // what appears before the reader's eyes needs no message
   setTimeout(() => {
     for (const a of some.filter(a => isNew(a.id)))
-      toast('Claude answered on ' + (a.path?.split('/').pop() || 'your question'), () =>
-        open(threadURL({ path: a.path, id: a.thread })),
+      toast(
+        'Claude answered on ' + (a.path?.split('/').pop() || 'your question'),
+        () => open(threadURL({ path: a.path, id: a.thread })),
       );
   }, 600);
 }
@@ -284,7 +294,11 @@ async function update(v, force) {
     if (v.kind === 'file') bold(v);
   } else if (writing(v) && !force) {
     if ($('.notice', v.el)) return;
-    const n = make('button', 'notice', 'The text here has changed. Show it; what you are writing is kept');
+    const n = make(
+      'button',
+      'notice',
+      'The text here has changed. Show it; what you are writing is kept',
+    );
     n.onclick = () => update(v, true);
     v.sc.parentNode.before(n);
   } else await steady(v, () => draw(v, d));
@@ -309,8 +323,8 @@ async function steady(v, draw) {
   if (to) v.sc.scrollTop += to.getBoundingClientRect().top - y;
   else v.sc.scrollTop = old;
 }
-// The server's stream, while the window is shown. A hidden one asks now and then
-// instead: a browser allows only a few open connections to one server
+// The server's stream, while the window is shown. A hidden one asks now and
+// then instead: a browser allows only a few open connections to one server
 let stream = null,
   slow = 0;
 function listen() {
@@ -341,7 +355,11 @@ function bar() {
   $('#nav-comments').innerHTML =
     'Comments' +
     (count
-      ? ` <span class="count${n ? ' new' : ''}" title="${n ? 'new answers' : 'waiting for an answer'}">${count}</span>`
+      ? tag(
+          n ? 'span.count.new' : 'span.count',
+          { title: n ? 'new answers' : 'waiting for an answer' },
+          count,
+        )
       : '');
   name();
 }
@@ -359,8 +377,9 @@ function name() {
 const root = document.documentElement,
   dark = () =>
     (root.dataset.theme ||
-      (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')) ===
-    'dark';
+      (matchMedia('(prefers-color-scheme: dark)').matches
+        ? 'dark'
+        : 'light')) === 'dark';
 function theme(t) {
   if (t) root.dataset.theme = t;
   $('#theme').textContent = dark() ? 'Light' : 'Dark';
@@ -370,134 +389,6 @@ $('#theme').onclick = () => {
   store.set('theme', root.dataset.theme);
 };
 theme(store.get('theme'));
-
-// ---- the list of files
-const TOP = ['boot', 'arch', 'nucleus', 'monitor', 'lib', 'user', 'services'];
-let drawn = '',
-  found = [],
-  log = [];
-const opened = new Set(JSON.parse(store.get('folders') || '["boot/","nucleus/"]'));
-function tree() {
-  const q = $('#filter').value.trim().toLowerCase(),
-    cur = parse(dock?.focus || '/')?.path || lastFile,
-    { files, changed, threads } = state,
-    key = JSON.stringify([q, cur, files, changed, threads, found, known.old.length, [...opened], base]);
-  if (key === drawn) return;
-  drawn = key;
-  const link = (p, text) => {
-    const c = changed[p],
-      t = threads[p];
-    return `<a data-in href="${srcURL(p)}" title="${esc(p)}"${p === cur ? ' aria-current="page"' : ''}><span>${esc(text)}</span>${t?.[0] ? `<small class="${t[1] ? 'wait' : ''}" title="open comments">${t[0]} ✎</small>` : ''}${c ? `<small class="good">${added(c)}</small>` : ''}</a>`;
-  };
-  // a folder's contents are made when it is opened: devloop has 2,000 files
-  const folder = (pre, ps, text) => {
-    const on = opened.has(pre) || (cur || '').startsWith(pre),
-      dirs = new Map(),
-      own = [];
-    for (const p of on ? ps : []) {
-      const i = p.indexOf('/', pre.length);
-      if (i < 0) own.push(p);
-      else {
-        const d = p.slice(0, i + 1);
-        dirs.set(d, [...(dirs.get(d) || []), p]);
-      }
-    }
-    return `<details data-d="${esc(pre)}"${on ? ' open' : ''}><summary>${esc(text)}</summary>${[...dirs].map(([d, x]) => folder(d, x, d.slice(pre.length, -1))).join('')}${own.map(p => link(p, p.slice(pre.length))).join('')}</details>`;
-  };
-  const within = d => files.filter(p => p.startsWith(d)),
-    short = p => p.replace(/^ttmp\/[\d/]+\/([^/]+?)--[^/]*/, '$1'),
-    tops = [...new Set(files.filter(p => p.includes('/')).map(p => p.split('/')[0]))];
-  let h = '';
-  if (q) {
-    const some = [...files, ...known.old].filter(p => p.toLowerCase().includes(q));
-    h +=
-      (found.length
-        ? '<h3>Names</h3>' +
-          found
-            .slice(0, 14)
-            .map(
-              n =>
-                `<a class="fn" data-in href="${rawURL(n.path, n.line)}"><span>${esc(n.name)}</span><small>${esc(n.path.startsWith(OLD) ? 'devloop' : n.path.split('/').pop())}</small></a>`,
-            )
-            .join('')
-        : '') +
-      '<h3>Files</h3>' +
-      (some.slice(0, 80).map(p => link(p, short(p))).join('') ||
-        '<p class="dim">No file has that name.</p>');
-  } else {
-    const ch = Object.keys(changed).sort(),
-      tickets = [
-        ...new Set(
-          within('ttmp/')
-            .map(p => /^ttmp\/\d+\/\d+\/\d+\/[^/]+\//.exec(p)?.[0])
-            .filter(Boolean),
-        ),
-      ].reverse(),
-      code = [
-        ...TOP.filter(d => tops.includes(d)),
-        ...tops.filter(d => !TOP.includes(d) && !['handbook', 'ttmp'].includes(d)),
-      ];
-    h +=
-      '<h3>Labs</h3>' +
-      within('handbook/')
-        .map(p => link(p, p.slice(9, -3).replace(/^0?(\d+)-/, '$1  ').replaceAll('-', ' ')))
-        .join('') +
-      '<h3>Source</h3>' +
-      code.map(d => folder(d + '/', within(d + '/'), d)).join('') +
-      files.filter(p => !p.includes('/')).map(p => link(p, p)).join('') +
-      '<h3>Tickets</h3>' +
-      tickets.map(d => folder(d, within(d), d.split('/')[4].split('--')[0])).join('') +
-      (known.old.length
-        ? '<h3>The earlier project</h3>' + folder(OLD, known.old, 'devloop')
-        : '') +
-      `<h3>Changed since</h3><select class="btn" id="base" aria-label="Show changes since">${log
-        .map((c, i) => {
-          const id = i ? c.id : 'HEAD';
-          return `<option value="${id}"${id === base ? ' selected' : ''}>${i ? esc(`${c.id} ${c.subject}`) : 'the last commit'}</option>`;
-        })
-        .join('')}</select>` +
-      (ch.length > 25 && !opened.has('changed')
-        ? `<details data-d="changed"><summary>${ch.length} files</summary></details>`
-        : ch.map(p => link(p, short(p))).join('') || '<p class="dim">Nothing.</p>');
-  }
-  $('#tree').innerHTML = h;
-  $$('#tree details').forEach(
-    d =>
-      (d.ontoggle = () => {
-        if (d.open === opened.has(d.dataset.d)) return;
-        opened[d.open ? 'add' : 'delete'](d.dataset.d);
-        store.set('folders', JSON.stringify([...opened]));
-        if (d.open) tree();
-      }),
-  );
-  const s = $('#base');
-  if (s)
-    s.onchange = () => {
-      base = s.value;
-      store.set('base', base);
-      refresh().then(() => views.forEach(v => v.kind === 'file' && update(v)));
-    };
-}
-$('#filter').oninput = async e => {
-  const q = e.target.value.trim();
-  tree();
-  found = q.length > 1 ? await get('/api/find?q=' + encodeURIComponent(q)) : [];
-  if (q === e.target.value.trim()) tree();
-};
-$('#filter').onkeydown = e => {
-  if (e.key === 'Enter') $('#tree a')?.click();
-  if (e.key === 'Escape') {
-    e.target.value = '';
-    e.target.oninput(e);
-    e.target.blur();
-  }
-};
-function files(on) {
-  document.body.classList.toggle('nofiles', !on);
-  $('#menu').setAttribute('aria-pressed', on);
-  if (innerWidth >= 800) store.set('nofiles', on ? '' : '1');
-}
-$('#menu').onclick = () => files(document.body.classList.contains('nofiles'));
 
 // ---- the card of a name
 const card = $('#card');
@@ -527,19 +418,22 @@ async function showCard(a) {
     below = r.bottom + 6,
     over = r.top - h - 6;
   card.style.top =
-    (below + h < innerHeight ? below : over > 0 ? over : Math.max(8, innerHeight - h - 8)) + 'px';
+    (below + h < innerHeight
+      ? below
+      : over > 0
+        ? over
+        : Math.max(8, innerHeight - h - 8)) + 'px';
   card.style.left =
     Math.max(8, Math.min(r.left, innerWidth - card.offsetWidth - 12)) + 'px';
 }
-// in a text a name leads to its source, and its card appears if the pointer rests
+// In a text a name leads to its source. Its card appears if the pointer rests
 document.addEventListener('pointerover', e => {
   const a = e.target.closest?.('a[data-id]');
   if (card.contains(e.target)) return clearTimeout(soon);
   clearTimeout(soon);
   if (a && a.closest('.prose') && e.pointerType === 'mouse')
     soon = setTimeout(() => showCard(a), 550);
-  else if (!card.hidden && card.dataset.rest)
-    soon = setTimeout(hideCard, 350);
+  else if (!card.hidden && card.dataset.rest) soon = setTimeout(hideCard, 350);
   if (a) card.dataset.rest = a.closest('.prose') ? '1' : '';
 });
 document.addEventListener(
@@ -599,7 +493,10 @@ document.addEventListener('contextmenu', e => {
     more = p ? linkItems(p, v?.key || dock.focus) : [],
     text = v?.sc && v.F && !e.target.closest('.thread, .side, .head, .end');
   if (text) return textMenu(e, v, more);
-  if (!p && !(v && (v.kind in WORK || v.kind === 'commit' || v.kind === 'name')))
+  if (
+    !p &&
+    !(v && (v.kind in WORK || v.kind === 'commit' || v.kind === 'name'))
+  )
     return;
   if (!p)
     more.push([
@@ -612,17 +509,17 @@ document.addEventListener('contextmenu', e => {
 });
 document.addEventListener('keydown', e => {
   if (e.key === 'Escape') hideCard();
-  if (e.key === '/' && !e.target.closest('input, textarea, select')) {
-    e.preventDefault();
-    files(true);
-    $('#filter').focus();
-  }
 });
 addEventListener('popstate', () => open(location.href, { push: false }));
 
 // ---- the dock
 const HALVES = [0.45, 0.55]; // so that 80 columns of source fit
-const keep = keys => tile(keys, keys.includes(dock.focus) ? dock.focus : keys[0]);
+// one tile for some views; the one in use, or one that was seen, is in front
+const keep = keys =>
+  tile(
+    keys,
+    keys.find(k => k === dock.focus) || keys.find(dock.shown) || keys[0],
+  );
 function sideBySide(dir) {
   const all = dock.all(),
     read = all.filter(k => group(k) === 'read'),
@@ -645,7 +542,6 @@ $('#layouts').onclick = e =>
     ['Everything in one tile', '', () => dock.arrange(keep(dock.all()))],
   ]);
 const dock = makeDock($('#dock'), {
-  esc,
   mount,
   title: label,
   kind: group,
@@ -667,7 +563,7 @@ const dock = makeDock($('#dock'), {
       history.replaceState(null, '', k || '/');
     store.set('layout', JSON.stringify(dock.save()));
     name();
-    if (state) tree();
+    if (state) drawFiles();
   },
   menu: (into, by) =>
     menu(
@@ -695,7 +591,11 @@ const dock = makeDock($('#dock'), {
       'Find a page, a file or a name',
     ),
   empty: () =>
-    make('p', 'page dim', 'Nothing is open. <a data-in href="/">Show the labs</a>'),
+    make(
+      'p',
+      'page dim',
+      'Nothing is open. <a data-in href="/">Show the labs</a>',
+    ),
 });
 
 Object.assign(talk, {
@@ -703,10 +603,16 @@ Object.assign(talk, {
   refresh,
   counts: () => state && bar(),
 });
+Object.assign(list, {
+  state: () => state,
+  log: () => log,
+  current: () => parse(dock.focus || '/')?.path || lastFile,
+  since: () =>
+    refresh().then(() => views.forEach(v => v.kind === 'file' && update(v))),
+});
 Object.assign(reading, { open, viewOf, state: () => state });
 
 (async () => {
-  files(innerWidth >= 800 && store.get('nofiles') !== '1');
   try {
     [known.old, log] = await Promise.all([
       get('/api/old'),
@@ -719,12 +625,12 @@ Object.assign(reading, { open, viewOf, state: () => state });
     return;
   }
   const url = here();
-  if (base !== 'HEAD' && !log.some(c => c.id === base)) base = 'HEAD';
+
   try {
     if (dock.load(JSON.parse(store.get('layout')))) dock.render();
   } catch {}
   open(url, { push: false });
-  drawn = '';
-  tree();
+  history.replaceState(null, '', url);
+  drawFiles();
   listen();
 })();

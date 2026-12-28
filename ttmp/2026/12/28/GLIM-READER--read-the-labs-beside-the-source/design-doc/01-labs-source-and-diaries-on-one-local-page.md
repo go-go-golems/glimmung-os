@@ -46,20 +46,22 @@ version with one press.
 ## The parts
 
 ```text
- the browser                          reader/server.py, 127.0.0.1:8767
-   app.html  colors.css  style.css
-   app.js    what is open, and where    tree.py     files now, at a lab's
-   dock.js   tiles and tabs                         tag, and of devloop
-   text.js   text to HTML               names.py    what a name in the
-   pages.js  labs, tickets, commits                 source means
-   threads.js  comments and notes       project.py  labs, tickets, diaries,
-                                                    and what mentions a name
-                                        store.py    comments and notes
-                                        comments.py answering them
+ the browser                            reader/server.py, 127.0.0.1:8767
+   app.html, style.css, colors.css
+   app.js      what is open, and where    tree.py     files now, at a lab's
+   dock.js     tiles and tabs                         tag, and of devloop
+   files.js    the list at the left       names.py    what a name in the
+   views.js    a file, a document                     source means
+   pages.js    labs, tickets, commits,    project.py  labs, tickets, diaries,
+               a name                                 and who mentions a name
+   threads.js  comments and notes         store.py    comments and notes
+   text.js     text to HTML               comments.py answering them
+   dom.js      small helpers
 ```
 
 The server sends JSON and the page makes HTML of it. Python's standard
 library and the browser's own modules are enough, and nothing is built.
+`reader/check.sh` runs the four tests.
 
 ## What does a name mean?
 
@@ -83,8 +85,11 @@ the text between comments and strings instead: the names of types, macros,
 and the member names in `{ .magic = ... }`. Labels in assembly files and
 symbols of the linker script come from patterns.
 
-A file that clang does not know, or that does not compile at the moment, is
-read with patterns alone. So are devloop's files. Then a card says that its
+A C file that has no command there, such as `tests/memory.c`, is compiled with
+plain `clang -std=gnu11`. The first version read it with patterns instead, and
+then its variable `map` counted as six uses of the function `map()`.
+
+A file that does not compile at the moment is read with patterns alone. So are devloop's files. Then a card says that its
 answers come from a text search.
 
 | Kept from two compilations | How |
@@ -92,9 +97,28 @@ answers come from a text search.
 | `boot/image.c` is compiled for the loader and for the kernel | the same place in the same file is the same name |
 | two kernels each have a `kernel_main` | a use belongs to the definition in the nearest folder |
 
+## How should a lab be written so that its links work?
+
+A lab is ordinary Markdown in `handbook/NN-name.md`. Its first heading is
+`# Lab N: Title`, and its first paragraph appears on the first page.
+
+| In the text | Leads to |
+|---|---|
+| `` `boot/image.c` ``, `` `boot/image.c:90` ``, `:90-95` | the file, the line, the lines |
+| `` `image.c` `` | the file, if only one has that name |
+| `` `map()` `` or `` `map` ``, `struct boot_info` | the definition; a card appears if the pointer rests on it |
+| ` ```c boot/image.c:90 ` | the block of code gets a line above it that says where it is from |
+| devloop's `` `loader.c:329` `` | devloop, if the same paragraph says "devloop" |
+| `[text](02-other-lab.md#a-heading)` | another lab and its heading |
+
+A plain word is never a link, because `use` and `at` are also names in our
+source. Line numbers are those of the lab's own tag, so they stay right. The
+list of changed files at the end of a lab and the way to the next lab come
+from the tags; the lab does not have to contain them.
+
 ## What was taken from the F12 reader?
 
-The F12 project has a reader of 8,963 lines for a book of 23 chapters, for
+The F12 project has a reader of 8,963 lines, 899 of them tests, for a book of 23 chapters, for
 imported books and for runs on the laptop
 (`/home/manuel/code/wesen/2026-12-24--f12-os/reader`, revision `b8823af`).
 
@@ -105,6 +129,9 @@ imported books and for runs on the laptop
   folder by the diaries of the tickets.
 - **Left out:** the textbook, imported books, runs on the laptop, copies of
   Linux files, and the list of updates.
+
+What remains has about 6,600 lines without the tests, against 8,064. The HTML
+is written with one helper, `tag()`, that escapes every attribute.
 
 ## Devloop as a second source
 
@@ -142,4 +169,7 @@ code beside it.
 
 A call through a pointer leads to the pointer's member, not to the function
 that it holds. Code that the current options switch off with `#if` is not in
-the tree. Uses in assembly are found by their text.
+the tree. Uses in assembly are found by their text. The source at a lab's tag
+is compiled with the options of today's build, because the build's own list is
+not kept in git; a file that needs an option of its time falls back to
+patterns.

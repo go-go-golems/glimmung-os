@@ -1,7 +1,7 @@
-// threads.js — comments with their answers, and notes to oneself: how one looks,
-// how it is written, and which answers have been read.
+// threads.js — comments with their answers, and notes to oneself: how one
+// looks, how it is written, and which answers have been read.
 import { $, $$, button, make, post, store, toast } from './dom.js';
-import { esc, rich, srcURL, when } from './text.js';
+import { esc, rich, srcURL, tag, when } from './text.js';
 
 // app.js puts these in: open(url), refresh(), counts()
 export const app = {};
@@ -32,16 +32,28 @@ export const threadURL = t =>
   (t.path ? srcURL(t.path) : t.kind === 'note' ? '/notes' : '/comments') +
     '#t-' +
     t.id;
+const quote = (title, text) =>
+  tag('div.was', {}, tag('b', {}, title), esc(text));
 const onWords = s =>
-  `<div class="was"><b>On these words:</b>${esc(s.length > 600 ? s.slice(0, 600) + ' …' : s)}</div>`;
+  quote('On these words:', s.length > 600 ? s.slice(0, 600) + ' …' : s);
+const GONE = 'These lines have changed since. They were:';
 const top = (t, where, text) =>
-  (where && (t.path || t.url)
-    ? `<a class="where" data-in href="${esc(threadURL(t))}">${esc(text)}</a>`
-    : '') +
-  (t.exact === false
-    ? `<div class="was"><b>These lines have changed since. They were:</b>${esc(t.quote.join('\n'))}</div>`
-    : '') +
-  (t.sel ? onWords(t.sel) : '');
+  [
+    where &&
+      (t.path || t.url) &&
+      tag('a.where', { 'data-in': true, href: threadURL(t) }, esc(text)),
+    t.exact === false && quote(GONE, t.quote.join('\n')),
+    t.sel && onWords(t.sel),
+  ]
+    .filter(Boolean)
+    .join('');
+const text = (t, m) => rich(m.text, { path: t.path || '', meaning: t.meaning });
+const acts = waiting =>
+  tag(
+    'div.act',
+    {},
+    tag('span.stat.wait', {}, waiting && 'Waiting for an answer'),
+  );
 
 // where: say which file it is on, for a list of threads
 export function threadEl(t, where) {
@@ -76,17 +88,31 @@ function fill(e, t, where) {
         const id = t.id + ':' + m.id,
           fresh = claude(m) && isNew(id),
           back = t.waiting && i > lastAnswer;
-        return `<div class="msg ${m.author}"${fresh ? ` data-u="${id}"` : ''}><span class="who"><b>${claude(m) ? 'Claude' : 'You'}</b> ${esc(when(m.ts))}${fresh ? ' <b class="wait">New</b>' : ''}${back ? ` <button type="button" class="back" data-m="${m.id}">Take back</button>` : ''}</span>${rich(m.text, { path: t.path || '', meaning: t.meaning })}</div>`;
+        return tag(
+          'div.msg.' + m.author,
+          { 'data-u': fresh && id },
+          tag(
+            'span.who',
+            {},
+            tag('b', {}, claude(m) ? 'Claude' : 'You'),
+            ' ' + esc(when(m.ts)),
+            fresh && ' ' + tag('b.wait', {}, 'New'),
+            back && tag('button.back', { 'data-m': m.id }, 'Take back'),
+          ),
+          text(t, m),
+        );
       })
       .join('') +
-    `<div class="act"><span class="stat">${t.waiting ? '<span class="wait">Waiting for an answer</span>' : ''}</span></div>`;
+    acts(t.waiting);
   // what nobody has answered yet can be taken back
   $$('.back', said).forEach(b => {
     const take = value =>
-      post(`/api/threads/${t.id}/withdraw`, { id: +b.dataset.m, value }).then(
-        () => value && toast('Taken back.', () => take(false), 'Undo'),
-        x => toast(x.message),
-      ).then(app.refresh);
+      post(`/api/threads/${t.id}/withdraw`, { id: +b.dataset.m, value })
+        .then(
+          () => value && toast('Taken back.', () => take(false), 'Undo'),
+          x => toast(x.message),
+        )
+        .then(app.refresh);
     b.onclick = () => take(true);
   });
   $('.act', said).append(
@@ -105,7 +131,18 @@ function fillNote(e, t, where) {
   e.className = 'thread mine';
   said.innerHTML =
     top(t, where, t.path ? place(t) : t.title || t.url || '') +
-    `<div class="msg"><span class="who"><b>${m.text ? 'Note to myself' : 'Bookmark'}</b> ${esc(when(m.ts))}</span>${m.text ? rich(m.text, { path: t.path || '', meaning: t.meaning }) : ''}</div><div class="act"><span class="stat"></span></div>`;
+    tag(
+      'div.msg',
+      {},
+      tag(
+        'span.who',
+        {},
+        tag('b', {}, m.text ? 'Note to myself' : 'Bookmark'),
+        ' ' + esc(when(m.ts)),
+      ),
+      m.text && text(t, m),
+    ) +
+    acts();
   $('.act', said).append(
     button(m.text ? 'Edit' : 'Add a note', 'btn', () => {
       if ($('.write', e)) return $('textarea', e).focus();
@@ -166,10 +203,22 @@ export function under(e, t) {
 
 // ---- writing: the draft survives a reload, and the text a failed save
 export function composer(host, key, name, send, gone) {
+  const hint =
+    name === 'Save note'
+      ? 'A note to yourself'
+      : 'Ask a question or leave a comment';
   const w = make(
     'form',
     'write',
-    `<textarea class="field" aria-label="${esc(name)}" placeholder="${name === 'Save note' ? 'A note to yourself' : 'Ask a question or leave a comment'}"></textarea><div class="act"><button class="btn primary">${esc(name)}</button><button type="button" class="btn">Cancel</button><span class="dim">Ctrl+Enter sends</span><span class="wait" role="alert"></span></div>`,
+    tag('textarea.field', { 'aria-label': name, placeholder: hint }) +
+      tag(
+        'div.act',
+        {},
+        tag('button.btn.primary', {}, esc(name)),
+        tag('button.btn', { type: 'button' }, 'Cancel'),
+        tag('span.dim', {}, 'Ctrl+Enter sends'),
+        tag('span.wait', { role: 'alert' }),
+      ),
   );
   const ta = $('textarea', w),
     [ok, no] = $$('button', w),
@@ -221,7 +270,10 @@ const LISTS = {
     title: 'Comments',
     begin: 'Ask a general question',
     say: 'Ask',
-    none: 'No comments yet. Select some words in a lab, a document or a file, and use the right mouse button. Or press a line number in a file, or the + beside a paragraph.',
+    none:
+      'No comments yet. Select some words in a lab, a document or a file, ' +
+      'and use the right mouse button. Or press a line number in a file, or ' +
+      'the + beside a paragraph.',
   },
   notes: {
     groups: [
@@ -231,7 +283,10 @@ const LISTS = {
     title: 'My notes',
     begin: 'New note',
     say: 'Save note',
-    none: 'Nothing here yet. Use the right mouse button on a line, a paragraph or some selected words, and choose “Note to myself” or “Bookmark”. Notes stay on this computer, and Claude is not shown them.',
+    none:
+      'Nothing here yet. Use the right mouse button on a line, a paragraph ' +
+      'or some selected words, and choose “Note to myself” or “Bookmark”. ' +
+      'Notes stay on this computer, and Claude is not shown them.',
   },
 };
 export function drawThreads(v, all) {
@@ -252,7 +307,10 @@ export function drawThreads(v, all) {
       () => s.remove(),
     );
   };
-  page.append(button(l.begin, 'btn', () => write().focus()), list);
+  page.append(
+    button(l.begin, 'btn', () => write().focus()),
+    list,
+  );
   for (const [name, f] of l.groups) {
     const some = ts.filter(f);
     if (some.length)

@@ -1,5 +1,5 @@
-// views.js — a file and a document in a tile: their lines and paragraphs, how to
-// comment on them, and the menu of the right mouse button.
+// views.js — a file and a document in a tile: their lines and paragraphs, how
+// to comment on them, and the menu of the right mouse button.
 import { $, $$, button, copy, make, menu, post, store } from './dom.js';
 import { docSideHTML, fileSideHTML, labEndHTML } from './pages.js';
 import {
@@ -13,6 +13,7 @@ import {
   rawURL,
   slug,
   srcURL,
+  tag,
 } from './text.js';
 import { bookmark, composer, fresh, threadEl, under } from './threads.js';
 
@@ -59,6 +60,13 @@ export function arrive(v) {
     flash(e);
   }
 }
+const heading = (path, folder, name) =>
+  tag(
+    'h1',
+    { title: path },
+    tag('small', {}, esc(folder)),
+    tag('span', {}, esc(name)),
+  ) + tag('span.sp');
 // what is above the text in a tile, and what scrolls
 export function frame(v, bare) {
   const head = make('div', 'head'),
@@ -108,14 +116,14 @@ export function drawFile(v, f) {
     tags = app.state().tags,
     changed = f.hunks.length > 0,
     { head, body, sc } = frame(v);
-  head.innerHTML = `<h1 title="${esc(f.path)}"><small>${esc(f.path.slice(0, -name.length))}</small><span>${esc(name)}</span></h1><span class="sp"></span>`;
+  head.innerHTML = heading(f.path, f.path.slice(0, -name.length), name);
   if (ours && tags.length) {
     const s = make('select', 'btn');
     s.setAttribute('aria-label', 'Which version of the file');
     s.innerHTML =
       '<option value="">as it is now</option>' +
       tags
-        .map(t => `<option value="${t}">as of lab ${+t.slice(4)}</option>`)
+        .map(t => tag('option', { value: t }, `as of lab ${+t.slice(4)}`))
         .join('');
     s.value = f.at;
     s.classList.toggle('then', !!f.at);
@@ -151,8 +159,11 @@ export function drawFile(v, f) {
   v.put = t => (t.at ? under(line(v, t.to), t) : top.append(threadEl(t)));
 
   function lines() {
-    code.className = `lines${v.wrap ? '' : ' nowrap'}${v.showOld ? ' showold' : ''}`;
-    const added = new Set(),
+    code.className = 'lines';
+    code.classList.toggle('nowrap', !v.wrap);
+    code.classList.toggle('showold', v.showOld);
+    const say = 'Comment on line ',
+      added = new Set(),
       gone = new Map();
     for (const h of f.hunks) {
       for (let i = h.at; i < h.at + h.n && i <= html.length; i++) added.add(i);
@@ -160,9 +171,8 @@ export function drawFile(v, f) {
     }
     const old = i =>
       ((v.showOld && gone.get(i)) || [])
-        .map(
-          s =>
-            `<div class="ln old"><span class="no"></span><span class="tx">${esc(s)}</span></div>`,
+        .map(s =>
+          tag('div.ln.old', {}, tag('span.no'), tag('span.tx', {}, esc(s))),
         )
         .join('');
     code.innerHTML =
@@ -170,11 +180,16 @@ export function drawFile(v, f) {
         .map((h, i) => {
           const n = i + 1,
             cls =
-              (added.has(n) ? ' new' : '') +
-              (gone.has(n) && !v.showOld ? ' cut' : '');
+              (added.has(n) ? '.new' : '') +
+              (gone.has(n) && !v.showOld ? '.cut' : '');
           return (
             old(n) +
-            `<div class="ln${cls}" data-n="${n}"><button type="button" class="no" tabindex="-1" aria-label="Comment on line ${n}">${n}</button><span class="tx">${h}</span></div>`
+            tag(
+              'div.ln' + cls,
+              { 'data-n': n },
+              tag('button.no', { tabindex: -1, 'aria-label': say + n }, n),
+              tag('span.tx', {}, h),
+            )
           );
         })
         .join('') + old(html.length + 1);
@@ -304,21 +319,24 @@ export function drawDoc(v, f, labs) {
   const folder = f.path
     .slice(0, -name.length)
     .replace(/^ttmp\/[\d/]+([^/]+?)--[^/]*/, '$1');
-  head.innerHTML = `<h1 title="${esc(f.path)}"><small>${esc(folder)}</small><span>${esc(name)}</span></h1><span class="sp"></span>`;
+  head.innerHTML = heading(f.path, folder, name);
   head.append(button('Source', 'btn', () => app.open(rawURL(f.path))));
-  if (meta.Ticket)
+  if (meta.Ticket) {
+    const url = '/ticket/' + encodeURIComponent(meta.Ticket),
+      more = [meta.DocType, meta.LastUpdated?.slice(0, 10)].filter(Boolean);
     box.append(
       make(
         'p',
         'eyebrow',
-        `<a data-in href="/ticket/${encodeURIComponent(meta.Ticket)}">${esc(meta.Ticket)}</a>${[meta.DocType, meta.LastUpdated?.slice(0, 10)].filter(Boolean).map(x => ' · ' + esc(x)).join('')}`,
+        tag('a', { 'data-in': true, href: url }, esc(meta.Ticket)) +
+          more.map(x => ' · ' + esc(x)).join(''),
       ),
     );
+  }
   sc.append(box);
   const all = paragraphs(v, box, f, ctx),
     heads = all.filter(b => /^h[23]$/.test(b.kind));
-  if (heads.length > 2)
-    side(v, head, body, docSideHTML(f, heads), 'Outline');
+  if (heads.length > 2) side(v, head, body, docSideHTML(f, heads), 'Outline');
   if (lab) box.append(make('footer', 'end', labEndHTML(f, labs)));
 }
 // Each paragraph has a + for a comment. v.ask(first, last, sel) starts one on

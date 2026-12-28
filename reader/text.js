@@ -23,6 +23,19 @@ export const esc = s =>
       })[c],
   );
 
+// An element as HTML: tag('a.dim', { href }, inner, ...). Values of attributes
+// are escaped here; "inner" is HTML already. What is false or null is left out.
+export function tag(what, attrs = {}, ...inner) {
+  const [name, ...classes] = what.split('.'),
+    all = { class: classes.filter(Boolean).join(' '), ...attrs },
+    text = Object.entries(all)
+      .filter(([, v]) => v !== '' && v !== false && v != null)
+      .map(([k, v]) => (v === true ? ' ' + k : ` ${k}="${esc(v)}"`))
+      .join(''),
+    html = inner.flat(9).filter(x => x || x === 0);
+  return `<${name}${text}>${html.join('')}</${name}>`;
+}
+
 // ---- addresses
 const enc = p => p.split('/').map(encodeURIComponent).join('/');
 const lineHash = (a, b) => (a ? `#L${a}${b && +b !== +a ? '-' + b : ''}` : '');
@@ -94,7 +107,8 @@ function refs(text, ctx, code, old) {
       n = meant(w, ctx, old);
     if (!n || (m[2] && n.kind !== 'type')) continue;
     if (m[3] && !code && text[m.index + w.length + 1] !== ')') continue;
-    if (m[4] && (!code || (n.kind === 'variable' && !w.includes('_')))) continue;
+    if (m[4] && (!code || (n.kind === 'variable' && !w.includes('_'))))
+      continue;
     const at = n.path.startsWith(OLD) ? '' : ctx.at;
     add(
       m.index,
@@ -265,7 +279,8 @@ export function highlight(text, lang, ctx, f = {}) {
       const n = f.names[s[2]],
         url = srcURL(n.path, n.line, 0, ctx.at);
       return put(
-        `<a class="nm ${n.kind}${s[3] ? ' def' : ''}" data-id="${esc(n.id)}" href="${esc(url)}">`,
+        `<a class="nm ${n.kind}${s[3] ? ' def' : ''}"` +
+          ` data-id="${esc(n.id)}" href="${esc(url)}">`,
         w,
         '</a>',
       );
@@ -307,7 +322,11 @@ export function highlight(text, lang, ctx, f = {}) {
         file = cls === 's' && lang === 'c' && included(m[0]);
       if (cls === 'c') comment(m[0], o, '</span>');
       else if (file)
-        put(`${o}<a data-in href="${srcURL(file, 0, 0, ctx.at)}">`, m[0], '</a></span>');
+        put(
+          `${o}<a data-in href="${srcURL(file, 0, 0, ctx.at)}">`,
+          m[0],
+          '</a></span>',
+        );
       else put(o, m[0], '</span>');
       step(m[0]);
       continue outer;
@@ -330,9 +349,8 @@ export function highlight(text, lang, ctx, f = {}) {
 // ---- Markdown: the part of it that documents and comments use
 // Where a link in a document leads: a relative one to a file of the repository
 function target(url, ctx) {
-  const own = /^(?:http:\/\/(?:127\.0\.0\.1|localhost):8767)?(\/(?!\/).*)$/.exec(
-    url,
-  );
+  const own =
+    /^(?:http:\/\/(?:127\.0\.0\.1|localhost):8767)?(\/(?!\/).*)$/.exec(url);
   if (own) return { in: own[1] };
   if (/^https?:\/\//.test(url)) return { out: url };
   if (/^[\w+.-]+:/.test(url) || !ctx.path) return null;
@@ -354,12 +372,13 @@ function picture(url, ctx) {
   const t = /\.(png|jpe?g|gif|webp)$/i.test(url) && target(url, ctx);
   return t?.in ? t.in.replace(/^\/src\//, '/picture/').replace(/\?.*/, '') : '';
 }
+const OUT = { target: '_blank', rel: 'noopener noreferrer' };
 const anchor = (t, inner) =>
   !t
     ? inner
     : t.in
-      ? `<a href="${esc(t.in)}" data-in>${inner}</a>`
-      : `<a href="${esc(t.out)}" target="_blank" rel="noopener noreferrer">${inner}</a>`;
+      ? tag('a', { href: t.in, 'data-in': true }, inner)
+      : tag('a', { href: t.out, ...OUT }, inner);
 // one line: `code`, **bold**, *italics*, [links](to), files and names. A link's
 // own text gets no links inside it
 function inline(s, ctx, old, inLink) {
@@ -397,8 +416,8 @@ export const rich = (text, ctx = {}) =>
 // the lines between two --- at the top of a document: how many there are
 export const frontLines = ls =>
   ls[0] === '---' ? ls.indexOf('---', 1) + 1 : 0;
-// A document, block by block. A comment has nothing hidden: neither lines at its
-// top nor <!-- -->
+// A document, block by block. A comment has nothing hidden: neither lines at
+// its top nor <!-- -->
 export function blocks(text, comment) {
   const out = [],
     ls = text.split('\n');
@@ -475,7 +494,7 @@ function listHTML(text, one) {
         '</li>'
       );
     });
-  return `<${kind}${m && m[1] !== '1' ? ` start="${m[1]}"` : ''}>${items.join('')}</${kind}>`;
+  return tag(kind, { start: m && m[1] !== '1' && m[1] }, items);
 }
 function tableHTML(text, one) {
   // a | inside `code` or after a backslash belongs to the cell
@@ -494,7 +513,12 @@ function tableHTML(text, one) {
         .map((c, i) => `<${t}${num[i] || ''}>${c}</${t}>`)
         .join('') +
       '</tr>';
-  return `<div class="tw"><table><thead>${row(head, 'th')}</thead><tbody>${body.map(l => row(l, 'td')).join('')}</tbody></table></div>`;
+  const rows = body.map(l => row(l, 'td'));
+  return tag(
+    'div.tw',
+    {},
+    tag('table', {}, tag('thead', {}, row(head, 'th')), tag('tbody', {}, rows)),
+  );
 }
 export const slug = s =>
   s
@@ -515,7 +539,11 @@ function partHTML(b, ctx, join) {
       body = highlight(b.text, known_, ctx).join('\n');
     return (
       (path
-        ? `<a class="from" data-in href="${srcURL(path, m[2], m[3], ctx.at)}">${esc(from)}</a>`
+        ? tag(
+            'a.from',
+            { 'data-in': true, href: srcURL(path, m[2], m[3], ctx.at) },
+            esc(from),
+          )
         : '') + `<pre><code>${body}</code></pre>`
     );
   }
@@ -529,7 +557,7 @@ function partHTML(b, ctx, join) {
   // a picture alone is a figure, and the text in the brackets its caption
   const alone = /^!\[([^\]]+)\]\([^()\s]+\)$/.exec(b.text.trim());
   if (alone && one(b.text).startsWith('<img'))
-    return `<figure>${one(b.text)}<figcaption>${one(alone[1])}</figcaption></figure>`;
+    return tag('figure', {}, one(b.text), tag('figcaption', {}, one(alone[1])));
   return `<${b.kind}>${one(b.text)}</${b.kind}>`;
 }
 
