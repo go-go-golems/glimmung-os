@@ -17,6 +17,8 @@ PARTS = (
     "colors.css",
     "style.css",
     "text.js",
+    "diagrams.js",
+    "vendor/mermaid.min.js",
     "dom.js",
     "dock.js",
     "pages.js",
@@ -34,7 +36,9 @@ TYPES = {
     ".jpeg": "image/jpeg",
     ".gif": "image/gif",
     ".webp": "image/webp",
+    ".svg": "image/svg+xml",
 }
+PICTURE = re.compile(r"\.(png|jpe?g|gif|webp|svg)$")
 PAGES = re.compile(
     r"/|/(?:home|tickets|diary|commits|comments|notes)"
     r"|/(?:lab|src|doc|name|ticket|commit)/.+"
@@ -322,7 +326,7 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(self.answer(p, parse_qs(u.query)))
             if p.startswith("/reader/") and p[8:] in PARTS:
                 return self.static(os.path.join(HERE, p[8:]))
-            if p.startswith("/picture/") and tree.BINARY.search(p):
+            if p.startswith("/picture/") and PICTURE.search(p):
                 if tree.known(p[9:]):
                     return self.static(tree.full(p[9:]))
             elif PAGES.fullmatch(p):

@@ -163,8 +163,16 @@ async function talking() {
     await p.locator('.msg a.nm, .msg a[data-id]').count(),
     'map() is a link',
   );
+  // it can be folded, and stays so when the page is loaded again
+  await p.locator('.thread summary').click();
+  await p.locator('.thread:not([open])').waitFor();
+  check(!(await p.locator('.msg').first().isVisible()), 'folded: no messages');
+  await p.reload();
+  await p.locator('.thread:not([open])').waitFor();
+  await p.locator('.thread summary').click();
+  await p.locator('.thread[open]').waitFor();
   await p.locator('.thread .btn', { hasText: 'Resolve' }).click();
-  await p.locator('details.thread').waitFor();
+  await p.locator('.thread.done:not([open])').waitFor();
   check((await p.locator('.ln.has').count()) === 0, 'a resolved one is quiet');
   // elsewhere somebody writes to it: the page shows that
   await post(`/api/threads/${id}/message`, { text: 'And one thing more.' });
@@ -177,7 +185,7 @@ async function talking() {
   await p.keyboard.press('Control+Enter');
   await p.locator('.thread.mine').waitFor();
   await p.goto(AT + '/notes');
-  await p.locator('.view.notes').getByText('Read this again').waitFor();
+  await p.locator('.view.notes .msg').getByText('Read this again').waitFor();
   await p.goto(AT + '/comments');
   const all = p.locator('.view.comments .thread');
   await all.first().waitFor();

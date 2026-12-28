@@ -94,7 +94,9 @@ function everything() {
   const news = Object.keys(changed).sort();
   return [
     title('Labs'),
-    within('handbook/').map(p => file(p, labName(p))),
+    within('handbook/')
+      .filter(p => p.endsWith('.md'))
+      .map(p => file(p, labName(p))),
     title('Source'),
     source,
     files.filter(p => !p.includes('/')).map(p => file(p, p)),

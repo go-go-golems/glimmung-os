@@ -53,6 +53,14 @@ same(
   '<figure><img src="/picture/docs/a.png" alt="A page, `ec`" loading="lazy"><figcaption>A page, <code>ec</code></figcaption></figure>',
 );
 same(
+  one('```mermaid Who asks *whom*\nA->>B: <b>\n```'),
+  '<figure class="drawn"><mermaid-picture><pre>A-&gt;&gt;B: &lt;b&gt;</pre></mermaid-picture><figcaption>Who asks <i>whom</i></figcaption></figure>',
+);
+same(
+  one('```svg\n<svg onload="x"/>\n```'),
+  '<figure class="drawn"><img src="data:image/svg+xml,%3Csvg%20onload%3D%22x%22%2F%3E" alt="A drawing"></figure>',
+);
+same(
   one('- a\n  - b\n  - c\n- [x] d <!-- t:1 -->\n\n3. z'),
   '<ul><li>a<ul><li>b</li><li>c</li></ul></li><li class="task done">d</li></ul><ol start="3"><li>z</li></ol>',
 );

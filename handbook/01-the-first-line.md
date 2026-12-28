@@ -79,8 +79,9 @@ own functions and variables cannot be moved around like that.
 
 So the processor has a translation built in. A program uses **virtual
 addresses**, and for every access the processor looks up which physical address
-is meant. The tables for this lookup are called **page tables**, and the kernel
-decides what is in them. Memory is translated in pieces of 4096 bytes, called
+is meant. The tables for this lookup are called **page tables**
+([Intel manual, volume 3A, section 5.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3280)),
+and the kernel decides what is in them. Memory is translated in pieces of 4096 bytes, called
 **pages**. Our kernel is linked for `ffffffff80000000`, and the loader writes
 tables that translate this address to wherever the kernel really is.
 
@@ -97,7 +98,8 @@ pieces:
 
 Each table is one page with 512 entries of 8 bytes. The first table's physical
 address is in a register of the processor named CR3. Each of the four numbers
-selects an entry, and the entry says where the next table is:
+selects an entry, and the entry says where the next table is
+([section 5.5.4](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3282)):
 
 | Table at | Entry | Contents | Meaning |
 |---|---|---|---|
@@ -113,9 +115,11 @@ there they are:
 1c1dd218: 0xb0 0xf6 0x7d 0x64 0xb3 0x4b 0x9e 0xd6
 ```
 
+![The same translation as a picture. The numbers in the tables are the contents of the entries, without the leading zeros.](pictures/01-page-walk.svg)
+
 An address of a page always ends in three hexadecimal zeros, which are 12 bits.
-So an entry can use its lowest 12 bits for something else, and its highest bits too. These are the ones that
-we set:
+So an entry can use its lowest 12 bits for something else, and its highest bits
+too. These are the ones that we set:
 
 | Bit | Name here | Meaning if it is 1 |
 |---|---|---|
@@ -127,6 +131,39 @@ we set:
 The last entry in our example has bit 63 set (`8…`) and bit 1 clear
 (`…021`): the build ID can be neither changed nor executed. Bit 5 is set in all
 four entries. The processor sets it when it uses an entry.
+
+### The processor remembers translations
+
+This walk costs four reads from memory, and it would be necessary for every
+instruction and every variable. So the processor keeps the results. The place
+where it keeps them is called **TLB**, *translation lookaside buffer*
+([section 5.10.2](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3302)).
+An entry
+in it has the number of a page, where that page is, and what is allowed there.
+The numbers of the three tables on the way are not in it.
+
+![The TLB is asked first. The page tables are read only if the translation is missing there.](pictures/01-tlb.svg)
+
+This makes programs fast, but it also has a consequence for everybody who writes
+page tables: the processor does not notice when you change an entry in memory.
+It may go on using the old translation from its TLB. There are two ways to tell
+it ([section 5.10.4.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3308)):
+
+| Instruction | What it removes from the TLB |
+|---|---|
+| `invlpg ADDRESS` | the translation of this one page |
+| `mov ..., %cr3` | all translations, except for pages that are marked as global. We never mark any. |
+
+In the other direction nothing can be relied on either: the processor may forget
+a translation at any time, and it may remember one for an address that no
+program has used yet.
+
+Our loader needs neither of these precautions. It writes its tables completely
+before the processor uses them, and loading CR3 removes what was remembered of
+the firmware's tables. In lab 2 the kernel changes to its second set of tables,
+again by loading CR3. If the old translations stayed, a null pointer would
+still work for a while, and we would search for that mistake in the wrong
+place.
 
 ### Where the loader gets both numbers from
 
@@ -146,6 +183,27 @@ whole way, before we look at the parts:
 6. It writes page tables that connect the two addresses.
 7. It leaves the firmware, puts the address of the first table into CR3 and
    jumps to the virtual address.
+
+```mermaid Who does what until the kernel's first instruction. The numbers are from the log above.
+sequenceDiagram
+    participant F as Firmware
+    participant L as Loader
+    participant M as Memory
+    participant K as Kernel
+    F->>M: copy BOOTX64.EFI to a free place
+    F->>L: efi_main(self, table of functions)
+    L->>F: read nucleus.elf
+    F-->>L: its bytes
+    Note over L: image_check: it wants to be at<br/>ffffffff80000000 and needs 19 pages
+    L->>F: AllocatePages: 19 pages, please
+    F-->>L: they are at 1c1dc000
+    L->>M: copy the kernel's parts to 1c1dc000
+    L->>M: write page tables:<br/>ffffffff80000000 is at 1c1dc000
+    L->>F: ExitBootServices
+    Note over F: gone, except for a few functions
+    Note over L: CR3 = 1bfdd000<br/>from here on our tables count
+    L->>K: jump to ffffffff80000000
+```
 
 **The virtual address is in the kernel's file.** We chose it, in the linker
 script `arch/x86_64/kernel.ld`: `. = 0xffffffff80000000;`. The linker used it
@@ -231,6 +289,8 @@ ffffffff80002000-ffffffff80013000 -rw    its variables
 ffffffffbfff0000-ffffffffc0000000 -rw    its stack
 ```
 
+![Two address spaces. The lines show where each part of the kernel's memory really is. The place of the stack was not in the log, so the picture names no number for it.](pictures/01-two-address-spaces.svg)
+
 A kernel often knows only a physical address, for example that of the next
 page table. The **direct map** at `DIRECT` gives it a virtual address for each
 of them: add one constant. The page below the stack is not mapped. A function
@@ -271,7 +331,8 @@ The firmware wants to be sure that we know the newest map. Reading the map
 returns a key, and `ExitBootServices` accepts only the current key. The first
 call may shut down a part of the firmware and change the map, which makes our
 key invalid. Then we read the map again and try once more. The UEFI
-specification asks for exactly this in section 7.4.6. It adds a rule that is
+specification asks for exactly this in
+[section 7.4.6](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#efi-boot-services-exitbootservices). It adds a rule that is
 easy to overlook: after the first attempt, successful or not, the loader may
 call only the firmware's memory functions. It must not even print why the
 attempt failed. So `say()` in our loader falls silent from then on.
@@ -507,8 +568,8 @@ Two lines need an explanation. The map is read twice, because building the
 tables needs it, but allocating the tables changes it. That is harmless: an
 allocation changes how the memory is divided and not where memory exists.
 
-And EFER: a processor treats bit 63 of an entry as an error unless this
-register allows it. The simulator's firmware had already set it. We set it
+And EFER ([section 2.2.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215)):
+a processor treats bit 63 of an entry as an error unless this register allows it. The simulator's firmware had already set it. We set it
 anyway. Devloop once relied on a register bit that the simulator's firmware
 sets and the laptop's does not, and that mistake shows only on the laptop.
 
@@ -563,9 +624,19 @@ run it.
   text file and no file.
 - The format of page-table entries is from the *Intel 64 and IA-32
   Architectures Software Developer's Manual* (325462-093US), volume 3A,
-  section 5.5, and the register EFER from section 2.2.1. The firmware's
-  functions are from the UEFI specification 2.10, sections 7.2 and 7.4.
-- The specification is online, and these four sections are short:
+  [section 5.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3280),
+  and the register EFER from
+  [section 2.2.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215).
+  What a TLB keeps is in
+  [section 5.10.2](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3302),
+  and what removes it in
+  [section 5.10.4.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3308).
+  These links open Intel's own copy at the right page. It has 5364 pages and
+  27 MB, so the first one takes a moment.
+- The firmware's functions are from the UEFI specification 2.10, sections
+  [7.2](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#memory-allocation-services) and
+  [7.4](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#image-services).
+- That specification is online, and these four sections are short:
   - [2.1.1 UEFI Images](https://uefi.org/specs/UEFI/2.10/02_Overview.html#uefi-images):
     the firmware puts a program like our loader wherever it finds room. A
     program can bring a list of addresses that have to be corrected then. In our

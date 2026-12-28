@@ -57,13 +57,52 @@ const acts = waiting =>
 
 // where: say which file it is on, for a list of threads
 export function threadEl(t, where) {
-  const e = make(t.resolved ? 'details' : 'section');
+  const e = make('details'),
+    head = document.createElement('summary');
   e.dataset.id = t.id;
-  if (t.resolved) e.append(document.createElement('summary'));
-  e.append(make('div', 'said'));
+  head.title = 'Fold or unfold. With Shift: all on this page';
+  // With Shift, the others follow. It is saved here, because the browser's own
+  // event for it comes later, and perhaps not before the page is left
+  head.onclick = x => {
+    x.preventDefault();
+    const open = !e.open,
+      all = $$('details.thread', e.closest('.dview') || document);
+    for (const o of x.shiftKey ? all : [e]) {
+      const now = open ? 'open' : 'shut';
+      o.open = open;
+      // only what differs from the usual is remembered
+      store.set('fold:' + o._now.id, now === usual(o._now) ? '' : now);
+    }
+  };
+  e.append(head, make('div', 'said'));
   fill(e, t, where);
+  e.open = (store.get('fold:' + t.id) || usual(t)) === 'open';
+  if (store.get('draft:reply:' + t.id) || store.get('draft:edit:' + t.id))
+    e.open = true;
   if (store.get('draft:reply:' + t.id)) reply(e);
   return e;
+}
+const usual = t => (t.resolved ? 'shut' : 'open');
+// the line that stays when a thread is folded
+function fillHead(e, t) {
+  const m = t.messages[0],
+    note = t.kind === 'note',
+    n = t.messages.length,
+    fresh = t.messages.some(m => claude(m) && isNew(t.id + ':' + m.id));
+  $('summary', e).innerHTML =
+    tag(
+      'span.kind',
+      {},
+      note ? (m.text ? 'Note' : 'Bookmark') : t.resolved ? 'Resolved' : 'Comment',
+    ) +
+    tag('span.first', {}, esc(m.text.slice(0, 200))) +
+    tag(
+      'span.n',
+      {},
+      fresh && tag('b.wait', {}, 'New '),
+      t.waiting && tag('b.wait', {}, 'Waiting '),
+      !note && `${n} ${n === 1 ? 'message' : 'messages'}`,
+    );
 }
 const reply = e =>
   $('.write textarea', e) ||
@@ -72,13 +111,17 @@ const reply = e =>
   );
 // (Re)write a thread's messages. What is being typed below them stays
 function fill(e, t, where) {
+  const before = e._now;
   e._t = JSON.stringify(t);
+  e._now = t;
+  fillHead(e, t);
+  if (before && before.resolved !== t.resolved) {
+    e.open = !t.resolved;
+    store.set('fold:' + t.id, '');
+  }
   if (t.kind === 'note') return fillNote(e, t, where);
   e.className =
     'thread' + (t.waiting ? ' waiting' : '') + (t.resolved ? ' done' : '');
-  if (t.resolved)
-    $('summary', e).textContent =
-      'Resolved: ' + t.messages[0].text.slice(0, 90);
   const said = $('.said', e),
     lastAnswer = t.messages.findLastIndex(claude);
   said.innerHTML =
@@ -184,15 +227,7 @@ export function sync(root, ts, put, where) {
   for (const t of ts) {
     const e = have.get(t.id);
     if (!e) put(t);
-    else if (e._t !== JSON.stringify(t)) {
-      if ((e.tagName === 'DETAILS') === t.resolved) fill(e, t, where);
-      else {
-        const n = threadEl(t, where),
-          w = $('.write', e);
-        if (w && !$('.write', n)) n.append(w);
-        e.replaceWith(n);
-      }
-    }
+    else if (e._t !== JSON.stringify(t)) fill(e, t, where);
   }
 }
 // after the threads that already follow an element

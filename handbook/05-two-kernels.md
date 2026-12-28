@@ -64,8 +64,9 @@ stops. Whoever forbade it will know where to look.
 
 The loader and the nucleus have used one processor so far. The others wait in a
 loop of the firmware. The first processor can send messages to the others, by
-means of a small device beside each of them, the **local APIC**. We need two
-kinds now:
+means of a small device beside each of them, the **local APIC**
+([Intel manual, volume 3A, section 13.6.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3589)).
+We need two kinds now:
 
 - **INIT**: stop, forget everything, wait.
 - **Start**: begin at this page.
@@ -75,7 +76,10 @@ The start message has 8 bits for the page. So it can only name one of the first
 like one from 1978. It executes 16-bit instructions and knows no page tables.
 Every PC processor still begins its life this way.
 
-`launch.S` leads it into the present:
+`launch.S` leads it into the present (sections
+[12.9.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3533)
+and
+[12.8.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3531)):
 
 ```text
 16 bits  -- load a GDT, set bit 0 of CR0, far jump -->        32 bits
@@ -152,7 +156,12 @@ both kernels need has moved there.
 ### Step 1: The other processors
 
 The firmware leaves tables in memory that describe the machine. `acpi_root`
-points to the first. `boot/acpi.c` follows it:
+points to the first. `boot/acpi.c` follows it. The three are described in the
+ACPI specification, sections
+[5.2.5.3](https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#root-system-description-pointer-rsdp-structure),
+[5.2.8](https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#extended-system-description-table-xsdt)
+and
+[5.2.12](https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#multiple-apic-description-table-madt):
 
 ```text
 "RSD PTR "   bytes 24-31: address of the list
@@ -186,7 +195,9 @@ the file `nucleus.elf` into `bundle`. It also sets aside 32 MiB for the nucleus
 ### Step 3: Messages and the start code
 
 `apic.c` is short. Bit 10 of register `1b` switches the APIC to its newer way of
-use, x2APIC, in which a message is one write to register `830`. The upper 32
+use, x2APIC, in which a message is one write to register `830`
+([section 13.12.9](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3615)).
+The upper 32
 bits are the receiver's number:
 
 | Bits | Content |
@@ -266,10 +277,24 @@ morning?
 - `tests/run.sh two two_frames two_crash neighbour alone memory`. `two_frames`
   lets the nucleus write into every frame that it calls free while the monitor
   is running.
-- Intel manual, volume 3A: the messages in 13.6.1 and 13.12.9, the order of
-  loads and messages in 13.12.3, the sequence of a start in table 11-1, the way
-  to 64 bits in 12.8.5 and 12.9.1. ACPI 6.5, sections 5.2.5.3, 5.2.8 and 5.2.12.
-  Linux 7.3, `arch/x86/kernel/smpboot.c`, `smp_set_init_udelay`.
+- Intel manual, volume 3A: the messages in
+  [13.6.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3589)
+  and
+  [13.12.9](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3615),
+  the order of loads and messages in
+  [13.12.3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3611),
+  the sequence of a start in
+  [table 11-1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3486),
+  the way to 64 bits in
+  [12.8.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3531)
+  and
+  [12.9.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3533).
+- ACPI 6.5, sections
+  [5.2.5.3](https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#root-system-description-pointer-rsdp-structure),
+  [5.2.8](https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#extended-system-description-table-xsdt)
+  and
+  [5.2.12](https://uefi.org/specs/ACPI/6.5/05_ACPI_Software_Programming_Model.html#multiple-apic-description-table-madt).
+- Linux 7.3, `arch/x86/kernel/smpboot.c`, `smp_set_init_udelay`.
 - The laptop's firmware leaves the APIC in the older mode, and the processor
   says that it knows the newer one. Devloop's logs say so in more than 500 runs.
 - **Not yet known:** whether everything works on the laptop in the newer mode.

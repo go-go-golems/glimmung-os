@@ -43,7 +43,9 @@ from a machine that has restarted in between.
 
 A UEFI firmware stores its settings as named **variables**, for example the
 order in which it tries the disks. A program can add its own. The function for
-this, `SetVariable`, belongs to the few that stay available after the loader has
+this, `SetVariable`
+([UEFI, section 8.2.3](https://uefi.org/specs/UEFI/2.10/08_Services_Runtime_Services.html#setvariable)),
+belongs to the few that stay available after the loader has
 left the firmware. In lab 2 you marked the memory of these functions as taken.
 This is the reason.
 
@@ -156,6 +158,8 @@ SetVariable("GlimmungCrash", record)
 ResetSystem()
 ```
 
+`ResetSystem` is in
+[section 8.5.1](https://uefi.org/specs/UEFI/2.10/08_Services_Runtime_Services.html#reset-system).
 The settings for the firmware, from the table above, are:
 
 | What | Value |
@@ -236,8 +240,12 @@ number right?
   is the file `out/run/NAME/variables.fd`.
 - `tests/run.sh null stack repeat record card` covers this lab. `card` does the
   same with a complete card in a simulated USB reader.
-- The conditions for calling the firmware are from UEFI 2.10, section 2.3.4,
-  `SetVariable` from 8.2.3 and `ResetSystem` from 8.5.1.
+- The conditions for calling the firmware are from UEFI 2.10,
+  [section 2.3.4](https://uefi.org/specs/UEFI/2.10/02_Overview.html#x64-platforms),
+  `SetVariable` from
+  [8.2.3](https://uefi.org/specs/UEFI/2.10/08_Services_Runtime_Services.html#setvariable)
+  and `ResetSystem` from
+  [8.5.1](https://uefi.org/specs/UEFI/2.10/08_Services_Runtime_Services.html#reset-system).
 - That the laptop's firmware keeps such variables over a restart is known from
   devloop, which stored 295 lines of log this way.
 - **A guess:** the 15 seconds and the 100,000 writes. The second is a usual

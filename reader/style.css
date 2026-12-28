@@ -717,6 +717,14 @@ code {
 .prose figure {
   margin: 0 0 20px;
 }
+.prose figure img,
+.prose figure > svg,
+mermaid-picture svg {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0 auto 8px;
+}
 .prose figcaption {
   color: var(--quiet);
   font-size: 13.5px;
@@ -1082,8 +1090,30 @@ dd .nm {
   border-left-color: var(--line);
 }
 .thread > summary {
-  padding: 7px 14px;
+  display: flex;
+  gap: 8px;
+  padding: 6px 14px;
   color: var(--quiet);
+  font-size: 12px;
+  cursor: pointer;
+  user-select: none;
+}
+.thread > summary::before {
+  flex: none;
+  margin: 5px 3px 0 0;
+}
+.thread > summary:hover {
+  color: var(--link);
+}
+.thread > summary .first {
+  flex: 1;
+  overflow: hidden;
+  color: var(--ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.thread[open] > summary .first {
+  visibility: hidden;
 }
 .msg {
   padding: 9px 14px 1px;

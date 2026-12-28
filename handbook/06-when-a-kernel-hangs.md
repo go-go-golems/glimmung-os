@@ -37,7 +37,8 @@ moments, to change something that an interrupt handler also uses. If it forgets
 to switch them on again, or waits in between, no ordinary interrupt helps.
 
 There is one kind that `cli` does not hold back, the **non-maskable interrupt**,
-NMI. It arrives as trap number 2 and can come between any two instructions. You
+NMI ([Intel manual, volume 3A, section 7.7](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3356)).
+It arrives as trap number 2 and can come between any two instructions. You
 gave it a stack of its own in lab 3, because it can also come at a moment in
 which the stack pointer is invalid.
 
@@ -177,7 +178,10 @@ out/nucleus.elf`. What has the compiler concluded?
   looks the nucleus was held after 3 to 8 microseconds.
 - `tests/run.sh hang restart`. The second one replaces a hung nucleus 100 times
   and compares the number of free frames of every start.
-- NMI and its stack: Intel manual, volume 3A, sections 7.7 and 7.14.5.
+- NMI and its stack: Intel manual, volume 3A, sections
+  [7.7](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3356)
+  and
+  [7.14.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3373).
 - The story about INIT and laptops is from devloop, `kernel/smp.c`, above
   `smp_stop_aps`. It names the Linux commit fbe1bf1e5ff1.
 - **Not yet known:** on the laptop a processor may need longer to answer, for

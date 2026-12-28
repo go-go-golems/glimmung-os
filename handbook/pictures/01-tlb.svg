@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 310" width="790" height="310" role="img">
+<title>The TLB keeps translations, and the page tables are read only if one is missing</title>
+<style>
+  text { font: 13px ui-monospace, "DejaVu Sans Mono", monospace; fill: #1c2624 }
+  .t { font: 13px system-ui, sans-serif }
+  .h { font: 600 13px system-ui, sans-serif }
+  .q { font: 12px system-ui, sans-serif; fill: #5f6c68 }
+  .m { text-anchor: middle }
+  .e { text-anchor: end }
+  .b { fill: #f2f5f3; stroke: #c3cec8 }
+  .n { fill: none; stroke: #c3cec8 }
+  .on { fill: #d5e8e6; stroke: #176b73 }
+  .warm { fill: #f6e6d3; stroke: #a35c12 }
+  .a { fill: none; stroke: #176b73; stroke-width: 1.5; marker-end: url(#tip) }
+  .w { fill: none; stroke: #a35c12; stroke-width: 1.5; stroke-dasharray: 5 4;
+       marker-end: url(#warm) }
+  .tip { fill: #176b73 }
+  .wtip { fill: #a35c12 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #d8dfdc }
+    .q { fill: #8f9c98 }
+    .b { fill: #1a2122; stroke: #3b484a }
+    .n { stroke: #3b484a }
+    .on { fill: #1d3f42; stroke: #7cbcc0 }
+    .warm { fill: #40311f; stroke: #dba65e }
+    .a { stroke: #7cbcc0 }
+    .w { stroke: #dba65e }
+    .tip { fill: #7cbcc0 }
+    .wtip { fill: #dba65e }
+  }
+</style>
+<defs>
+  <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker>
+  <marker id="warm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="wtip" d="M0 0 8 4 0 8z"/></marker>
+</defs>
+<text x="20" y="26" class="h">the address</text>
+<rect x="20" y="38" width="150" height="30" class="on"/>
+<text x="95" y="58" class="m">ffffffff80001</text>
+<rect x="170" y="38" width="56" height="30" class="warm"/>
+<text x="198" y="58" class="m">218</text>
+<text x="95" y="86" class="q m">number of the page</text>
+<text x="198" y="86" class="q m">place</text>
+<text x="300" y="26" class="h">TLB: translations used lately</text>
+<text x="312" y="54" class="q">page</text>
+<text x="432" y="54" class="q">is at</text>
+<text x="502" y="54" class="q">rights</text>
+<rect x="300" y="62" width="300" height="28" class="b"/>
+<text x="312" y="81">ffffffff80000</text>
+<text x="432" y="81">1c1dc</text>
+<text x="502" y="81" class="t">read, run</text>
+<rect x="300" y="90" width="300" height="28" class="on"/>
+<text x="312" y="109">ffffffff80001</text>
+<text x="432" y="109">1c1dd</text>
+<text x="502" y="109" class="t">read</text>
+<rect x="300" y="118" width="300" height="28" class="b"/>
+<text x="312" y="137">ffffffff80002</text>
+<text x="432" y="137">1c1de</text>
+<text x="502" y="137" class="t">read, write</text>
+<path d="M226 53H262V104H297" class="a"/>
+<text x="640" y="26" class="h">the result</text>
+<rect x="640" y="90" width="70" height="28" class="on"/>
+<text x="675" y="109" class="m">1c1dd</text>
+<rect x="710" y="90" width="50" height="28" class="warm"/>
+<text x="735" y="109" class="m">218</text>
+<path d="M600 104H637" class="a"/>
+<path d="M198 68V74" class="n"/>
+<text x="612" y="96" class="q"></text>
+<text x="112" y="192" class="h">It is in the TLB:</text>
+<text x="222" y="192" class="t">no table is read. It almost always is there.</text>
+<path d="M95 94V240H137" class="w"/>
+<rect x="140" y="216" width="360" height="48" class="warm"/>
+<text x="320" y="236" class="t m">the walk through table 1, 2, 3 and 4</text>
+<text x="320" y="254" class="q m">four reads from memory</text>
+<path d="M500 240H560V152" class="w"/>
+<text x="570" y="222" class="q">and the result</text>
+<text x="570" y="238" class="q">is entered</text>
+<text x="112" y="292" class="h">It is not:</text>
+<text x="182" y="292" class="t">the processor walks, and remembers the result.</text>
+</svg>

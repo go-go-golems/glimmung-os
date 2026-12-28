@@ -39,7 +39,9 @@ into it:
 - **The machine's maker.** Some addresses do not belong to memory at all. They
   lead to the registers of a device.
 
-The firmware's **memory map** describes the first and the third. It is a list
+The firmware's **memory map** describes the first and the third
+([UEFI, section 7.2.3](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#efi-boot-services-getmemorymap)).
+It is a list
 of ranges with a type. This is the list from the run above, with neighbours of
 one type added up:
 
@@ -122,7 +124,10 @@ trial if the settings ask for one.
 
 Before the nucleus trusts its memory, it takes over the processor. Write
 `processor_start()` in `arch/x86_64/processor.c`. It writes four registers
-completely, whatever was in them:
+completely, whatever was in them. EFER is in the Intel manual, volume 3A,
+[section 2.2.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215),
+and the others are in
+[section 2.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3219):
 
 | Register | Bits that are 1 | What they do |
 |---|---|---|
@@ -282,9 +287,12 @@ it.
   28 December 2026. The memory map was read from the running machine with
   `tools/ask-qemu`, and the sum in this lab was done by hand.
 - `tests/run.sh memory frames` runs the workstation test and the trial.
-- The meaning of the types is from the UEFI specification 2.10, table 7.10. The
-  control registers are from the Intel manual, volume 3A, sections 2.2.1 and
-  2.5.
+- The meaning of the types is from the UEFI specification 2.10, table 7.10 in
+  [section 7.2](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#memory-allocation-services).
+  The control registers are from the Intel manual, volume 3A, sections
+  [2.2.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215)
+  and
+  [2.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3219).
 - **Not yet known:** the laptop's memory map. Firmware on real machines is
   known to contain surprises. We have not looked at ours with this code.
 

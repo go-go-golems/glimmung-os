@@ -39,7 +39,9 @@ structure, so the processor wants to write to address `10`. It walks through the
 page tables and finds no entry, because since lab 2 our tables have nothing at
 low addresses. It cannot finish the instruction.
 
-The processor calls this an **exception**. There are 32 numbers for them, and
+The processor calls this an **exception**. There are 32 numbers for them
+([Intel manual, volume 3A, table 7-1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3352)),
+and
 each stands for a kind of problem. 0 is a division by zero, 6 is an
 instruction that does not exist, 14 is an address without a usable page, called
 a **page fault**. More numbers, from 32 to 255, are for devices. They interrupt
@@ -83,7 +85,8 @@ is mapped*.
 ### Two tables from two times
 
 The table with the 256 functions is called the **interrupt descriptor table**,
-IDT. Entry 14 of ours looks like this:
+IDT ([section 7.14.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3370)).
+Entry 14 of ours looks like this:
 
 ```text
 000800f0 80008e00 ffffffff 00000000
@@ -121,14 +124,18 @@ number 8. If the function for the double fault had to use the same stack, it
 would fail as well, and after the third failure the processor restarts the
 machine. That is the silent restart from lab 1.
 
-So an entry of the IDT can name one of seven extra stacks. The processor
+So an entry of the IDT can name one of seven extra stacks
+([section 7.14.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3373)).
+The processor
 changes to it before it saves anything. Ours does this for three traps: the
 double fault, the **machine check** (the hardware is broken) and the
 **non-maskable interrupt**, which can come at any instruction, even in the
 middle of changing a stack. Lab 6 uses it to stop a kernel that hangs.
 
 The places of the extra stacks are in one more structure from the old days, the
-**task state segment**. We fill in the three addresses and otherwise leave it
+**task state segment**
+([section 10.7](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3461)).
+We fill in the three addresses and otherwise leave it
 empty.
 
 ## Building it
@@ -339,9 +346,16 @@ went.
 - `tests/run.sh null constant data divide address stack breakpoint` checks all
   seven trials.
 - The numbers of the exceptions, and which have an error code, are from the
-  Intel manual (325462-093US), volume 3A, table 7-1. The IDT is described in
-  section 7.14.1, the extra stacks in 7.14.5, page-fault error codes in 5.7 and
-  the task state segment in 10.7.
+  Intel manual (325462-093US), volume 3A,
+  [table 7-1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3352).
+  The IDT is described in
+  [section 7.14.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3370),
+  the extra stacks in
+  [7.14.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3373),
+  page-fault error codes in
+  [5.7](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3297)
+  and the task state segment in
+  [10.7](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3461).
 - **Not yet known:** a machine check has never happened, so that path is
   untested.
 

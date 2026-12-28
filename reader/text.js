@@ -369,7 +369,7 @@ function target(url, ctx) {
   };
 }
 function picture(url, ctx) {
-  const t = /\.(png|jpe?g|gif|webp)$/i.test(url) && target(url, ctx);
+  const t = /\.(png|jpe?g|gif|webp|svg)$/i.test(url) && target(url, ctx);
   return t?.in ? t.in.replace(/^\/src\//, '/picture/').replace(/\?.*/, '') : '';
 }
 const OUT = { target: '_blank', rel: 'noopener noreferrer' };
@@ -531,6 +531,21 @@ function partHTML(b, ctx, join) {
   const old = /devloop/i.test(b.text),
     one = s => inline(join ? s.replace(/\s*\n\s*/g, ' ') : s, ctx, old);
   if (b.kind === 'code') {
+    // ```mermaid and ```svg are drawn. The words behind that are the caption.
+    // As an image, an SVG cannot run anything, not even one from a comment
+    const drawn = /^(mermaid|svg)\b\s*(.*)$/.exec(b.info);
+    if (drawn)
+      return tag(
+        'figure.drawn',
+        {},
+        drawn[1] === 'svg'
+          ? tag('img', {
+              src: 'data:image/svg+xml,' + encodeURIComponent(b.text),
+              alt: drawn[2] || 'A drawing',
+            }).replace('</img>', '')
+          : `<mermaid-picture><pre>${esc(b.text)}</pre></mermaid-picture>`,
+        drawn[2] && tag('figcaption', {}, one(drawn[2])),
+      );
     // ```c boot/image.c:90   the code is from there
     const [lang, from] = b.info.split(/\s+/),
       m = /^(.*?)(?::(\d+)(?:[-–](\d+))?)?$/.exec(from || ''),
