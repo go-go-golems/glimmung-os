@@ -325,6 +325,16 @@ worth knowing:
   the register that switches interrupts off.
 - *"The second processor is never started."* The trial that needs it starts it itself.
 
+### True, and left as it is
+
+- *The list of free frames could be placed in memory that the firmware needs.* `frames_start()` avoids
+  what is in use, but not a range that the firmware's map names twice, once as free and once as not.
+  This is older than the pull request and needs a firmware that contradicts itself. It is a task of
+  this ticket.
+- *Twelve of the 28 trials are only checked by what they print.* Eight of these have to refuse a
+  damaged table, so their message is the result. For the other four (`normal`, `memory`,
+  `breakpoint`, `double`) the memory could be compared as well. For the remaining 16 it is.
+
 ## 5. The design: one list of what a processor provides
 
 ### 5.1 The rule

@@ -241,3 +241,44 @@ The nine Arm chapters quoted addresses, counts and log lines of the older kernel
 
 ### Technical details
 - N/A
+
+## Step 6: The guide and the report, read by a newcomer
+
+DeepSeek read both texts without any other knowledge. Its account of what they say was right in the main points, and it named the places where it had to guess. Each was repaired at the first place where the reader needs the word or the step.
+
+### Prompt Context
+**User prompt (verbatim):** (see Step 1)
+**Assistant interpretation:** Two texts, each read once by DeepSeek before it is published.
+**Inferred user intent:** Somebody who is new can go on with this.
+**Commit (code):** see `git log -- reports/10-the-same-kernel-on-another-processor.md`
+
+### What I did
+- Guide: a normal call before the mistake, a table of words, visibility and order of memory, an example with two addresses, what is true and was left.
+- Report 10, also in the vault. The guide is on the reMarkable in `/ai/2026/12/28/GLIM-TWO-ARCHES`; the Second Edition is the present one.
+
+### Why
+- The first edition of the guide was uploaded before the section "True, and left as it is" existed. I did not overwrite it.
+
+### What worked
+- Trying every experiment before publishing it.
+
+### What didn't work
+- **My own experiment had another result than I had written.** Without `PTE_READ_ONLY` I expected that the program which writes to its own code goes on. In fact `init` fails at its first instruction (`trap 14 at 404970, address 404970`), because the processor refuses to run any page that can be written.
+
+### What I learned
+- The reviewer doubted that the two checks of the build work, since no text showed it. I put both mistakes back: `check_early` and `one_place` each noticed theirs.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- The statement in the report that about half of DeepSeek's "certain" findings were right: 8 of 15 by my count.
+
+### What should be done in the future
+- The open tasks of this ticket. The first is KVM on an Arm computer.
+
+### Code review instructions
+- `sources/newcomer-guide.txt` and `sources/newcomer-report.txt` beside the texts.
+
+### Technical details
+- QEMU's `-d int` for `demo=trouble`: class 0x24 four times and 0x18 twice, as in the table of the report.

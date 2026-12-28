@@ -11,3 +11,7 @@ Merged pull request 1, repaired what the review confirmed, and brought programs,
 ### Related Files
 
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/arch/README.md — the agreement
+
+## 2026-12-28
+
+Guide and report 10 written, read by DeepSeek as a newcomer, repaired and published. Open: a first run on an Arm processor.
