@@ -5,26 +5,57 @@
   tools/ask-qemu "info registers" "xp /4xg 0x1000"
 
 Each argument is a command of QEMU's monitor; "help" lists them. RUN names the
-run, as for qemu.sh."""
-import os, socket, sys
+run, as for qemu.sh. It waits until the machine's log says that it has come to
+its end, for at most 10 seconds."""
+import os, re, socket, sys, time
 
-here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.chdir(here)  # the name of a socket may have only 107 characters
-s = socket.socket(socket.AF_UNIX)
-s.settimeout(10)
-s.connect(f"out/run/{os.environ.get('RUN', 'main')}/monitor")
+os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+run = f"out/run/{os.environ.get('RUN', 'main')}"
+deadline = time.time() + 10
+
+
+def connect():
+    """None: no simulator listens there yet"""
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(10)
+    try:
+        s.connect(f"{run}/monitor")
+        return s
+    except OSError:
+        return None
+
+
+def at_its_end():
+    try:
+        with open(f"{run}/serial.txt", errors="replace") as f:
+            return re.search("end of run|Nothing is started", f.read())
+    except OSError:
+        return False
+
+
+while not (s := connect()):
+    if time.time() > deadline:
+        sys.exit(f"ask-qemu: no machine is running in {run}")
+    time.sleep(0.05)
+while not at_its_end() and time.time() < deadline:
+    time.sleep(0.05)
 
 
 def answer():
     """everything up to the next prompt"""
     text = b""
     while not text.endswith(b"(qemu) "):
-        text += s.recv(65536)
+        part = s.recv(65536)
+        if not part:
+            sys.exit("ask-qemu: the machine is gone")
+        text += part
     return text.decode(errors="replace").replace("\r", "")
 
 
 answer()
 for command in sys.argv[1:]:
     s.sendall(command.encode() + b"\n")
+    if command in ("quit", "q"):
+        break
     # the monitor repeats the command, one letter at a time
     print(answer().split("\n", 1)[1].removesuffix("(qemu) "), end="")

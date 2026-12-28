@@ -15,8 +15,8 @@ export PROCESSORS=1
 boots() {
     text=$1
     shift
-    RUN=test-$name tools/qemu.sh "$@"
-    grep -qF "$text" "out/run/test-$name/serial.txt"
+    RUN=test-$name tools/qemu.sh "$@" &&
+        grep -qF "$text" "out/run/test-$name/serial.txt"
 }
 
 # with_nucleus FILE TEXT: the same with another nucleus.elf on the card
@@ -42,6 +42,20 @@ test_half() {
 }
 test_text() { with_nucleus /etc/hostname "this is not an ELF file"; }
 test_none() { with_nucleus none "there is no nucleus.elf"; }
+
+# the memory code, compiled for the workstation
+test_memory() {
+    clang -std=gnu11 -g -Wall -Wextra -Werror -Wno-unused-parameter \
+        -fsanitize=address,undefined -o "$out/memory" tests/memory.c \
+        boot/image.c nucleus/memory/frames.c lib/base/base.c &&
+        "$out/memory"
+}
+# every frame that the nucleus calls free can be written
+test_frames() {
+    boots "are free again" trial=memory
+    awk '/^trial memory/ { ok = $3 == $5 && $3 == $11 } END { exit !ok }' \
+        "out/run/test-$name/serial.txt"
+}
 
 [ $# -gt 0 ] || set -- $(sed -n 's/^test_\([a-z_]*\)().*/\1/p' "$0")
 for name; do

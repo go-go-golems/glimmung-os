@@ -78,34 +78,28 @@ u64 image_copy(const struct image *image, struct region *r) {
     return to;
 }
 
-/* ---- page tables (Intel SDM volume 3A, section 5.5) ----
- *
- * An address is translated in four steps. Each step takes 9 bits of it as an
- * index into a table of 512 entries, and the entry holds the physical address
- * of the next table. An entry of the second or third table can also end the
- * translation early and stand for 1 GiB or 2 MiB at once. */
-enum { PRESENT = 1, LARGE = 0x80 };
-#define ENTRY_ADDRESS 0x000ffffffffff000ull
-
+/* ---- page tables ---- */
 /* Not every processor knows pages of 1 GiB, so 2 MiB is the largest we use. */
 int map(struct region *r, u64 root, u64 v, u64 p, u64 bytes, u64 rights) {
     while (bytes) {
-        int last = 12;
-        if (!((v | p) & ((1 << 21) - 1)) && bytes >= 1 << 21) last = 21;
+        int last = (v | p) % LARGE_PAGE == 0 && bytes >= LARGE_PAGE
+                       ? LARGE_SHIFT
+                       : LAST_SHIFT;
         u64 *table = at(r, root);
-        for (int shift = 39; shift > last; shift -= 9) {
-            u64 *entry = &table[v >> shift & 511];
+        for (int shift = FIRST_SHIFT; shift > last; shift -= SHIFT_STEP) {
+            u64 *entry = &table[v >> shift & (TABLE_ENTRIES - 1)];
             if (!*entry) {
                 u64 next = take_pages(r, 1);
                 if (!next) return 0;
+                /* all rights: the last entry decides */
                 *entry = next | MAP_WRITE | PRESENT;
             }
             /* somebody mapped a large page here before */
             if (*entry & LARGE) return 0;
             table = at(r, *entry & ENTRY_ADDRESS);
         }
-        table[v >> last & 511] =
-            p | rights | PRESENT | (last > 12 ? LARGE : 0);
+        table[v >> last & (TABLE_ENTRIES - 1)] =
+            p | rights | PRESENT | (last == LARGE_SHIFT ? LARGE : 0);
         u64 step = 1ull << last;
         v += step, p += step, bytes -= step;
     }
@@ -126,24 +120,40 @@ int map_image(struct region *r, u64 root, const struct image *image,
     return 1;
 }
 
-/* ---- the kinds of memory in the firmware's map: UEFI 2.10, table 7.10 ---- */
-enum {
-    LOADER_CODE = 1,
-    LOADER_DATA,
-    BOOT_CODE,
-    BOOT_DATA,
-    RUNTIME_CODE,
-    RUNTIME_DATA,
-    CONVENTIONAL,
-    ACPI_TABLES = 9,
-    ACPI_KEPT = 10
-};
-
-int is_memory(u32 type) {
-    return (type >= LOADER_CODE && type <= CONVENTIONAL) ||
-           type == ACPI_TABLES || type == ACPI_KEPT;
-}
-
-int is_free_after_boot(u32 type) {
-    return (type >= LOADER_CODE && type <= BOOT_DATA) || type == CONVENTIONAL;
+int build_tables(struct boot_info *boot, struct region *r,
+                 const struct image *image, u64 copied_to, u64 stack) {
+    const u64 low_end = 1ull << 32;
+    u64 own = take_pages(r, 1), firmware = take_pages(r, 1);
+    if (!own || !firmware || !map_image(r, own, image, copied_to) ||
+        !map(r, own, STACK_TOP - STACK_PAGES * PAGE, stack, STACK_PAGES * PAGE,
+             MAP_WRITE | MAP_NO_RUN) ||
+        !map(r, firmware, 0, 0, low_end, MAP_WRITE))
+        return 0;
+    const void *ranges = at(r, boot->map);
+    u64 count = boot->map_bytes / boot->map_stride;
+    for (u64 i = 0; i < count;) {
+        const struct firmware_range *f =
+            range_at(ranges, boot->map_stride, i++);
+        if (!is_memory(f->type)) continue;
+        /* neighbours together, so that large pages fit more often */
+        u64 start = f->start, end = start + f->pages * PAGE;
+        for (; i < count; i++, end += f->pages * PAGE) {
+            f = range_at(ranges, boot->map_stride, i);
+            if (!is_memory(f->type) || f->start != end) break;
+        }
+        if (!map(r, own, DIRECT + start, start, end - start,
+                 MAP_WRITE | MAP_NO_RUN))
+            return 0;
+        if (start < low_end) start = low_end;
+        if (end > start && !map(r, firmware, start, start, end - start,
+                                MAP_WRITE))
+            return 0;
+    }
+    /* the kernel's half is the same in both */
+    enum { HALF = TABLE_ENTRIES / 2 };
+    memcpy((u64 *)at(r, firmware) + HALF, (u64 *)at(r, own) + HALF,
+           HALF * sizeof(u64));
+    boot->tables = own;
+    boot->firmware_tables = firmware;
+    return 1;
 }

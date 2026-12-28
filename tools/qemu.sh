@@ -8,6 +8,9 @@
 # "main". Runs with different names can go on at the same time. The firmware's
 # variables stay in that folder from one run to the next.
 #
+# If the machine resets itself, the simulator ends as well, and this script says
+# so and fails: a kernel that dies does not write "end of run".
+#
 # With KEEP=1 the machine stays as it is until the seconds are over, and
 # tools/ask-qemu can look into it.
 set -eu
@@ -47,9 +50,12 @@ while [ $tenths -gt 0 ] && kill -0 $qemu 2>/dev/null; do
     sleep 0.1
     tenths=$((tenths - 1))
 done
+kill -0 $qemu 2>/dev/null && gone= || gone=1
 kill $qemu 2>/dev/null || true
 wait $qemu 2>/dev/null || true
 # without the firmware's commands for colours and the cursor
 sed -i 's/\x1b\[[0-9;=?]*[A-Za-z]//g; s/\r//g' "$log"
 sed -n '/^loader:/,$p' "$log"
+[ -z "$gone" ] || [ -n "${KEEP:-}" ] ||
+    { echo "qemu.sh: the machine has reset itself"; exit 1; }
 [ -n "${KEEP:-}" ] || [ $tenths -gt 0 ] || { echo "qemu.sh: no end after ${WAIT:-20} s"; exit 1; }

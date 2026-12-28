@@ -79,42 +79,6 @@ static u64 read_map(struct boot_info *boot) {
     return key;
 }
 
-/* The two sets of page tables that bootinfo.h describes. */
-static void build_tables(struct boot_info *boot, struct region *r,
-                         const struct image *image, u64 copied_to, u64 stack) {
-    u64 own = take_pages(r, 1), firmware = take_pages(r, 1);
-    int ok = own && firmware;
-    ok = ok && map_image(r, own, image, copied_to);
-    ok = ok && map(r, own, STACK_TOP - STACK_PAGES * PAGE, stack,
-                   STACK_PAGES * PAGE, MAP_WRITE | MAP_NO_RUN);
-    u64 count = boot->map_bytes / boot->map_stride;
-    for (u64 i = 0; ok && i < count;) {
-        /* neighbours together, so that large pages fit more often */
-        const struct firmware_range *f =
-            range_at((void *)boot->map, boot->map_stride, i++);
-        if (!is_memory(f->type)) continue;
-        u64 start = f->start, end = start + f->pages * PAGE;
-        for (; i < count; i++) {
-            f = range_at((void *)boot->map, boot->map_stride, i);
-            if (!is_memory(f->type) || f->start != end) break;
-            end += f->pages * PAGE;
-        }
-        ok = map(r, own, DIRECT + start, start, end - start,
-                 MAP_WRITE | MAP_NO_RUN);
-        /* what lies above 4 GiB; the loop below maps everything under it */
-        if (ok && end > 1ull << 32) {
-            if (start < 1ull << 32) start = 1ull << 32;
-            ok = map(r, firmware, start, start, end - start, MAP_WRITE);
-        }
-    }
-    ok = ok && map(r, firmware, 0, 0, 1ull << 32, MAP_WRITE);
-    if (!ok) give_up("there is too little room for the page tables");
-    /* the kernel's half is the same in both: the upper 256 entries */
-    memcpy((u64 *)firmware + 256, (u64 *)own + 256, 256 * sizeof(u64));
-    boot->tables = own;
-    boot->firmware_tables = firmware;
-}
-
 static void use(struct boot_info *boot, u64 start, u64 pages, enum use what) {
     boot->used[boot->used_count++] =
         (struct used_range){ .start = start, .pages = pages, .use = what };
@@ -183,7 +147,8 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
     use(boot, record, RECORD_PAGES, USE_RECORD);
     /* allocating changes how the map is divided, but not where memory is */
     read_map(boot);
-    build_tables(boot, &tables, &image, copied_to, stack);
+    if (!build_tables(boot, &tables, &image, copied_to, stack))
+        give_up("there is too little room for the page tables");
     say("loader: nucleus.elf, %llu bytes, goes to %llx and starts at %llx\n",
         bytes, copied_to, image.entry);
 

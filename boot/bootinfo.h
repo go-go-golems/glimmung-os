@@ -20,12 +20,43 @@ enum { BOOT_VERSION = 1 };
 #define STACK_TOP 0xffffffffc0000000ull
 enum { STACK_PAGES = 16 };
 
-/* What the firmware said about a part of memory. The numbers are the ones of
- * the UEFI specification 2.10, section 7.2. */
+/* What the firmware said about a part of memory. The types are from the UEFI
+ * specification 2.10, table 7.10. */
 struct firmware_range {
     u32 type, unused;
     u64 start, virtual, pages, attributes;
 };
+enum {
+    RANGE_LOADER_CODE = 1,
+    RANGE_LOADER_DATA,
+    RANGE_BOOT_CODE,
+    RANGE_BOOT_DATA,
+    RANGE_RUNTIME_CODE, /* the firmware's functions that stay callable */
+    RANGE_RUNTIME_DATA,
+    RANGE_FREE,
+    RANGE_ACPI_TABLES = 9,
+    RANGE_ACPI_KEPT = 10
+};
+
+/* 1 if it is memory: not registers of a device and not a hole */
+static inline int is_memory(u32 type) {
+    return (type >= RANGE_LOADER_CODE && type <= RANGE_FREE) ||
+           type == RANGE_ACPI_TABLES || type == RANGE_ACPI_KEPT;
+}
+
+/* 1 if the firmware does not need it any more. The loader's own memory is in
+ * here as well, with everything it has put there for the kernel. */
+static inline int is_free_after_boot(u32 type) {
+    return (type >= RANGE_LOADER_CODE && type <= RANGE_BOOT_DATA) ||
+           type == RANGE_FREE;
+}
+
+/* Entry i of the map. A firmware may append fields to each entry, so the
+ * distance between two of them is a number in the boot record. */
+static inline const struct firmware_range *range_at(const void *map, u64 stride,
+                                                    u64 i) {
+    return (const void *)((const u8 *)map + i * stride);
+}
 
 /* A part of memory that is already in use when the kernel begins. */
 enum use {

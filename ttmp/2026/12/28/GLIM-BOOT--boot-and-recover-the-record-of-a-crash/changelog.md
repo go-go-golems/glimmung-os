@@ -16,3 +16,12 @@ Step 1: our loader starts a nucleus that prints its build ID in QEMU. Damaged ke
 
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/boot/uefi/main.c — The loader
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/handbook/01-the-first-line.md — The lab for this step
+
+## 2026-12-28
+
+Step 2: the nucleus sets its own control registers, lists the free frames and compares the list with its page tables. A missing reservation is named. Lab 2.
+
+### Related Files
+
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/nucleus/memory/frames.c — Free frames and the comparison
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/tests/memory.c — Workstation test with one reservation missing at a time
