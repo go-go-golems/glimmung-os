@@ -146,6 +146,14 @@ static const char *load(struct process *p, const void *file, u64 bytes) {
     return 0;
 }
 
+/* It also switches on what one processor needs to interrupt another. So the first
+ * one needs it before it starts the others, with programs or without. */
+static int alarm_ready(void) {
+    static int ready;
+    if (!ready) ready = alarm_start();
+    return ready;
+}
+
 const char *process_first(const struct boot_info *b) {
     const void *file = (const void *)(DIRECT + b->bundle);
     const struct bundle_entry *e = bundle_at(file, b->bundle_bytes, 0);
@@ -154,7 +162,7 @@ const char *process_first(const struct boot_info *b) {
     devices_start(b);
     processor_with_fractions();
     fractions_save(first_fractions);
-    if (!alarm_start()) return "this processor has no alarm that we know";
+    if (!alarm_ready()) return "this processor has no alarm that we know";
     if (!e) return "the bundle of programs is damaged";
     struct process *p = process_new(0, e->name, 1u << 20);
     if (!p) return "there is no memory for it";
@@ -360,7 +368,7 @@ void processors_start(const struct boot_info *b) {
     boot = b;
     locals[0].alarm = FOR_EVER;
     index_of[b->processors[0] & 255] = 0;
-    for (u32 i = 1; i < b->processor_count && i < PROCESSORS; i++) {
+    for (u32 i = 1; alarm_ready() && i < b->processor_count && i < PROCESSORS; i++) {
         index_of[b->processors[i] & 255] = (u8)i;
         if (!processor_begin(b, i, (u64)(locals[i].stack + sizeof locals[i].stack),
                              processor_main))

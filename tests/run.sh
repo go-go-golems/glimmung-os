@@ -101,6 +101,15 @@ test_repeat() {
             "out/run/test-$name/crashes.txt")" = 3 ] &&
         boots_again "nucleus: end of run"
 }
+# The same with several processors: the start after the crash has no trial and no
+# programs, and still has to wake the others and come to its end.
+test_crash_many() {
+    PROCESSORS=4 survives null "writing to 10, where nothing is mapped" &&
+        [ "$(grep -c "^nucleus: .* fault at" \
+            "out/run/test-$name/serial.txt")" = 1 ] &&
+        grep "4 processors run" "out/run/test-$name/serial.txt" &&
+        grep "end of run" "out/run/test-$name/serial.txt"
+}
 test_record() {
     clang -std=gnu11 -g -Wall -Wextra -Werror \
         -fsanitize=address,undefined -o "$out/record" tests/crash.c \

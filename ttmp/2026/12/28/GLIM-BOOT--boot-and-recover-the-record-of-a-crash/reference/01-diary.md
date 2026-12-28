@@ -364,3 +364,45 @@ headers, tests and tools of this one. A student model reads each new lab with ex
 
 ### Technical details
 - N/A
+
+## Step 6: The rehearsal for the laptop finds a crash that nobody had planted
+
+The card for the first run was ready, and the whole way was tried once more with several processors, because the laptop has them. The planted crash was reported. Then every following start crashed by itself, and after the third one the loader gave up. On the laptop this would have looked like a mistake of the hardware.
+
+### Prompt Context
+**User prompt (verbatim):** "Ok, what would you do?"
+**Assistant interpretation:** Choose the next step and prepare it: milestone 1 on the laptop.
+**Inferred user intent:** Progress on what matters most, with as little of their own time as possible.
+**Commit (code):** the one that adds this step
+
+### What I did
+- `make-card` takes settings, so that `trial=null` is on the card. `playbooks/01-first-run-on-the-laptop.md`.
+- `alarm_ready()` in `nucleus/execution/process.c`, and the test `crash_many`.
+
+### Why
+- Without a trial on the card, the laptop would start a nucleus that shows nothing.
+
+### What worked
+- Afterwards, with eight processors and 4 GiB: one planted crash, its report, and "end of run".
+
+### What didn't work
+- `nucleus: general protection fault at ffffffff800011a6`, in `write_msr`, called from `processor_launch`. The first processor sent a message to the second one through an interrupt controller that it had not switched on. Only `process_first()` did that, and it is skipped after a trial and after a crash.
+- `tools/qemu.sh` ended with 0, because "Nothing is started" counts as an end. I noticed the crash only by reading the log.
+
+### What I learned
+- The tests use one processor to spare this computer. So no test had a crash and several processors. The mistake is older than the merge of AArch64.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- Other paths that only programs prepare, and that a start without programs uses.
+
+### What should be done in the future
+- The run itself.
+
+### Code review instructions
+- `SHORT=1 tools/careful.sh tests/run.sh crash_many`
+
+### Technical details
+- N/A
