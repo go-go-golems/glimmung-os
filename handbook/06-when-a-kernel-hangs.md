@@ -166,7 +166,7 @@ nucleus has been started before.
 ### Step 4: Orders without a keyboard
 
 There is no network yet, so `glimmung.cfg` gives the orders: `look_after=100`
-looks after 100 ms, `restarts=100` replaces the nucleus so many times. Lab 7
+looks after 100 ms, `restarts=100` replaces the nucleus so many times. Lab 8
 replaces these settings by requests from another computer.
 
 ## Try it

@@ -42,6 +42,7 @@ about. You do not need it.
 | [4. A record that survives](04-a-record-that-survives.md) | report a crash after the restart |
 | [5. Two kernels in one machine](05-two-kernels.md) | run a second kernel that watches the first |
 | [6. When a kernel hangs](06-when-a-kernel-hangs.md) | stop a kernel that hangs, say where, and replace it without a restart |
+| [7. The first frame from outside](07-the-first-frame.md) | find a USB network adapter and show what arrives there |
 
 ## How to work through a lab
 
