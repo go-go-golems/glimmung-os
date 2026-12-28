@@ -114,7 +114,7 @@ const char *iommu_start(volatile u8 *registers) {
     set64(ROOT, r);
     set(COMMAND, command | SET_ROOT);
     if (!becomes(SET_ROOT, SET_ROOT)) return "it does not take our table";
-    /* 2 to the power of 7 + 1 lines. Bit 11: processors have numbers of 32
+    /* 7 stands for 2^(7 + 1) = 256 lines. Bit 11: processors have numbers of 32
      * bits, as in apic.c. With it the unit refuses every interrupt that does
      * not name a line, and there is no other way around the table (section
      * 5.1.4). */

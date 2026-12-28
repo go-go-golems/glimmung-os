@@ -138,7 +138,6 @@ i64 program(u64 argument) {
         for (;;) {
             u64 time = now();
             if (short_life && time - n > 700ull * MS) return 2;
-            if (counts) count(time);
             int blocks = blocks_look(desk);
             if (blocks & BLOCKS_CARD) call(CALL_SIGNAL, (u64)signal_, 0, 0, 0);
             if (!wrong) pass_on();
@@ -159,6 +158,7 @@ i64 program(u64 argument) {
              * that frame each time. */
             wait(short_life ? MIN(n + 700 * MS + 1, checked + second + MS)
                             : checked + second + MS, &h);
+            if (counts) count(now());
             if (h.kind == INTERRUPT_CAME && h.which == interrupt)
                 usb_interrupted();
         }

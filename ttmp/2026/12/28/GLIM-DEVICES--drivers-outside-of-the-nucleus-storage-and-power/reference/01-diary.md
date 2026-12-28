@@ -198,7 +198,7 @@ A third part of the card, blocks at a desk in shared memory, the program `store`
 
 ## Step 5: Interrupts of devices
 
-A device can no longer cause any interrupt but its own, and the USB driver has one. It wakes 4 times a second instead of 1,000 times.
+A device can no longer cause any interrupt but its own, and the USB driver has one. It wakes 3 times a second instead of 1,000 times.
 
 ### Prompt Context
 **User prompt (verbatim):** "ok, continue then, and write a vault report which explains interrupt remapping in detail, with a deepseek review". And during the work: "you can also add support for MSI-X if you want, that'd be our first multi-hardware driver, right?"
@@ -242,5 +242,5 @@ A device can no longer cause any interrupt but its own, and the USB driver has o
 - `interrupt_allow` in `nucleus/device/iommu.c`; `tools/far.sh tests/run.sh no_interrupt older_interrupts quiet machine_check`.
 
 ### Technical details
-- An answer over HTTP: median 4.08 ms before, 4.09 ms now. Woken 20 times in 5,007 ms.
+- An answer over HTTP: median 4.08 ms before, 4.09 ms now. Woken 15 and 16 times in 5,005 ms. The first count said 20, because it counted passes through the loop. The review of the report asked how that fits to "once a second".
 - The laptop's proof is devloop's, `notes/hw-runs/2026-12-25-run34-gen31-log.txt`, lines 511 to 536.

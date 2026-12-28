@@ -405,7 +405,7 @@ emptied, and the unit says when all interrupts have arrived (section 6.5.5).
 |---|---|
 | `tests/run.sh no_interrupt` | a line of nobody is refused, reason 22 |
 | `tests/run.sh older_interrupts` | everything with MSI, as on the laptop |
-| `tests/run.sh quiet` | the driver wakes about 4 times a second |
+| `tests/run.sh quiet` | the driver wakes 3 times a second |
 | `tests/run.sh machine_check` | a real one is reported as one |
 | `usb=interrupt` on the laptop | the old form is refused, reason 25 |
 
