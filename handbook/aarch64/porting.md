@@ -7,11 +7,13 @@ translation tables, allocator and eventually processes while the host
 keeps the GPU, disks, charger and keyboard working.
 
 Start with the [Arm lab commands](README.md#how-to-work-through-a-lab).
-Use this guide to choose the next change after the four runs work.
+Use this guide to choose the next change after the guest tests work.
 The [main handbook](../README.md) and
 [project roadmap](../../ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
 remain the source of the milestones. This track exercises M1 and M2.
-We have not booted the full nucleus, monitor or an Arm UEFI application.
+The shared nucleus now runs under QEMU TCG. See [the captured
+boots](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt).
+The Arm monitor, UEFI application and hardware tests remain open.
 
 ## 1. Two ways to run alongside Linux
 
@@ -38,7 +40,7 @@ with a CPU implementation and kill the worker halfway through a request.
 Only add shared buffers after measuring the copies. The current guest has
 no such channel or GPU driver. Keep the physical GPU with Linux.
 
-## 2. From the lab to the same nucleus
+## 2. How the same nucleus boots on Arm
 
 The starting point for the source audit was
 [143948a](https://github.com/go-go-golems/glimmung-os/tree/143948a91a06e250aded3868a790e13dff45c81f).
@@ -48,24 +50,26 @@ workstation. Bring later runtime behavior over with its tests. A port
 of the old integrated kernel would entangle the first boot with devices
 and services.
 
-The first useful integration test is a normal call to
-[kernel_main](../../nucleus/main.c) on both architectures. On Arm, arrange
-for `kernel_start` to consume a real record, then run `trial=memory`,
-`trial=leak` and `trial=tidy`. Make a corrupted reservation fail before
-the memory trial writes its first frame.
+The loader now calls [kernel_main](../../nucleus/main.c) with a physical
+record. The function's body is identical on both architectures. The
+processor header, exception setup, page-table check and stop primitive
+are architecture-specific. [The memory chapter](02-which-memory-is-free.md)
+walks through `trial=memory` and a boot that deliberately forgets a stack
+page. [Chapter 9](09-watch-in-the-browser.md) compares `leak` and `tidy`
+with the same event sequence as on the F12.
 
 | Boundary in the current tree | Carry forward | Arm change |
 |---|---|---|
 | [Build](../../tools/build.sh) and [QEMU](../../tools/qemu.sh) | Separate loader, kernels, symbols and run files | Distinct target directories, Arm toolchain, virt, GICv3, AAVMF for the later firmware path |
 | [ELF](../../boot/image.c#L13-L21) | Segment bounds, symbols and load validation | Check the selected target. x86-64 machine 62 and AArch64 183 are different. Reject cross-loading in both directions |
 | [Boot record](../../boot/bootinfo.h) | Physical ranges, exclusions, settings and run identity | New version, architecture tag, CPU identities, console description and counter frequency |
-| [Startup](../../lib/kernel/start.c) | Validate the record and print build identity | Drop COM1 fallback on Arm, select the right vectors and switch translation tables safely |
-| [Frames](../../nucleus/memory/frames.c) and [look](../../monitor/look.c) | Ownership rules and bounded reads | Implement Arm translation and independent checks of tables, blocks, pages and permissions |
+| [Startup](../../lib/kernel/start.c) | Validate the record and print build identity | Arm bootstrap selects PL011 and high vectors before the shared header check. General exception recovery remains open |
+| [Frames](../../nucleus/memory/frames.c) and [look](../../monitor/look.c) | Ownership rules and bounded reads | Arm checks the live map and the host can translate a dump. A monitor-side C reader is still needed |
 | [Event ring](../../lib/kernel/events.h) | Record order, seals and dense processor slots | CNTVCT and CNTFRQ. Map MPIDR affinities to slots. Stress concurrency on real Arm |
 | [Crash](../../boot/crash.h) and [layout](../../lib/kernel/layout.c) | Build ID, history and refusal of mismatched structures | Version the saved state and include architecture and concrete offsets in layout verification |
 | [Monitor](../../monitor/nucleus.c) | Observe, stop, inspect and replace | Separate a cooperative request from a guaranteed stop. Acknowledge each CPU explicitly |
 
-### Define the handoff once
+### From a single virtual board to a firmware handoff
 
 [Boot record v4](../../boot/bootinfo.h#L105-L143) names APIC IDs, a
 port number and the x86 calling convention. For the next version, keep
@@ -85,33 +89,45 @@ UEFI tables.
   translation regime. Keep firmware pointers with explicit lifetimes.
   Never pass borrowed memory back to the allocator.
 
-In the raw Image protocol `x0` points at a DTB. In the proposed
-loader-to-nucleus protocol `x0` will point at Glimmung's boot record.
+In the raw Image protocol `x0` points at a DTB. At `kernel_main`
+that same register points at Glimmung's physical boot record.
 Those are two distinct entry points. Preserve the original DTB until
 the loader has copied or reserved everything the nucleus needs.
 
-### Replace the temporary memory policy
+### Two views, two checks
 
-The lab uses a 39-bit input range, TTBR0, a 4 KiB granule, 2 MiB blocks
-and 32-bit physical output addresses. RAM is writable and executable.
-These choices only cover this VM and its deliberate test. Do not use
-the lab image for native boot.
+The temporary 39-bit lower view has one read-only executable block.
+It exists only to keep fetching instructions while branching high.
+Before the call into C at the high address, TTBR0 walks are disabled
+and stale translations invalidated. TTBR1 uses a 48-bit address space
+with 4 KiB pages, 2 MiB blocks and 32-bit physical outputs.
 
-For the nucleus, check the supported granule and physical address size.
-Build an upper-half kernel map and a separate direct map of eligible
-RAM. Give code read/execute permission, constants read-only permission
-and writable data no execute permission. Check aliases too. A writable
-alias of a code page defeats its primary mapping. Keep a guard below
-each stack. Map device registers as Device memory. Respect firmware
-reservations, shareability, translation invalidation and instruction
-cache maintenance when loading new code.
+[The mapper](../../arch/aarch64/map.c) gives text read/execute permission,
+constants read-only permission and data write permission without execute.
+The direct alias of the text is read-only and execute-never. One guard
+page is absent immediately below the stack. PL011 has a Device page.
+The 2 MiB block containing the DTB stays outside the direct map.
 
-Test a pure walker against byte fixtures before making it read live
-tables. Include a 2 MiB block, a 4 KiB page, invalid descriptors,
-an output outside known RAM and an excluded frame hidden inside a block.
-The monitor must survive damaged tables. The allocator's present bitmap
-scales with the highest page number. On a sparse map calculate the cost
-before deciding whether to index each RAM range separately.
+[The C walker](../../arch/aarch64/walk.c) starts with the live root and
+checks every descriptor against the image boundaries, allowed ranges
+and allocator. It counts covered pages after validating targets, so
+a missing block cannot hide behind a correct-looking subset. Its table
+pool is fixed and known independently of the record. The check happens
+after `frames_start` has built the bitmap. The loader and initial map
+remain trusted. A corrupt map that directs the bitmap into live storage
+can fail earlier. This experiment tests boot consistency, not isolation
+from an adversarial loader.
+
+[The Python walker](../../tools/aarch64/walk.py) follows one virtual
+address through a saved table dump. It checks each page of a requested
+buffer against the ELF layout before using the translated addresses.
+[Chapter 5](05-two-kernels.md) gives the instructions and actual bytes.
+
+Before native boot, discover supported granules and physical address
+sizes, handle multiple RAM banks and firmware reservations and define
+cache maintenance on image replacement. The bitmap scales with the highest
+physical page. Calculate that cost before using it on a sparse platform.
+Do not install this raw VM Image in a physical boot partition.
 
 ### Get back to the main fault tests
 
@@ -248,7 +264,7 @@ sharing. No machine-specific dump belongs in this public walkthrough.
   VM event cannot establish that a physical EC transaction happened.
 - **DGX Spark GB10.** Collect its own FADT, MADT, timer and I/O topology.
   Confirm the available recovery console independently. Start with the
-  same four guest tests and a small host CUDA service. Laptop controller
+  same guest tests and a small host CUDA service. Laptop controller
   assumptions do not transfer to the desktop.
 
 Canonical documents [different platform defaults](https://ubuntu.com/docs/nvidia-workstation/explanation/dgx-desktop-defaults/)

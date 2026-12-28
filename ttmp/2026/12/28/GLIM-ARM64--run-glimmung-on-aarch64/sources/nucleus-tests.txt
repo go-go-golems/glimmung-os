@@ -1,0 +1,22 @@
+test_gic (__main__.Acpi.test_gic) ... ok
+test_gtdt_spcr_mcfg (__main__.Acpi.test_gtdt_spcr_mcfg) ... ok
+test_invalid (__main__.Acpi.test_invalid) ... ok
+test_psci (__main__.Acpi.test_psci) ... ok
+test_accounting (__main__.Evidence.test_accounting) ... ok
+test_image (__main__.Evidence.test_image) ... ok
+test_memory_and_uart (__main__.Evidence.test_memory_and_uart) ... ok
+test_stopped (__main__.Evidence.test_stopped) ... ok
+test_torn (__main__.Evidence.test_torn) ... ok
+test_transcripts (__main__.Evidence.test_transcripts) ... ok
+test_valid_seal_wrong_payload (__main__.Evidence.test_valid_seal_wrong_payload) ... ok
+test_companions (__main__.Handbook.test_companions) ... ok
+test_bounded_reads (__main__.PageTables.test_bounded_reads) ... ok
+test_code_and_alias (__main__.PageTables.test_code_and_alias) ... ok
+test_exclusions_and_uart (__main__.PageTables.test_exclusions_and_uart) ... ok
+test_second_page (__main__.PageTables.test_second_page) ... ok
+test_stack_and_boundaries (__main__.PageTables.test_stack_and_boundaries) ... ok
+
+----------------------------------------------------------------------
+Ran 17 tests in 0.007s
+
+OK

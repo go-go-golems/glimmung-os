@@ -21,8 +21,10 @@ device. A transport can have no device attached.
 
 ## Building it
 
-The existing board reader recognizes the UART, memory, PSCI and chosen
-boot arguments. The following extension is still to build.
+The board reader recognizes the UART, memory, PSCI and chosen
+boot arguments. Only the console has a device page today. Inspect that
+mapping with `python3 tools/aarch64/walk.py out/session/hang
+0xffff800009000000` for the recorded PL011 at `0x09000000`. The following extension is still to build.
 
 1. Collect the `reg` and interrupt properties of every `virtio,mmio` node.
    Validate ranges and map registers as device memory. Read the magic,
@@ -39,7 +41,8 @@ boot arguments. The following extension is still to build.
 
 ## How long is a millisecond?
 
-The recorded counter ran at 62,500,000 ticks per second. A millisecond
+In the [first run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/qemu-tcg.txt)
+the counter ran at 62,500,000 ticks per second. A millisecond
 was 62,500 ticks. Read `CNTFRQ_EL0` in each VM and convert durations
 using that frequency. CPU clock speed is a separate quantity. Timer
 interrupts require an interrupt controller in a later lab.

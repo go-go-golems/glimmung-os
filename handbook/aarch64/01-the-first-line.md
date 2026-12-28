@@ -2,84 +2,93 @@
 
 [Arm handbook](README.md) · [Main lab 1](../01-the-first-line.md) · [Next](02-which-memory-is-free.md)
 
-Who puts the address of the first device into our hands? In the main lab
-a firmware application loads a kernel and hands it a record. Here QEMU
-places one image in RAM and tells it where to find a description of the
-virtual computer. Follow that address to the first printed character.
+How does the same C function start on two different processors? The F12
+loader and our Arm bootstrap both leave the nucleus a physical address.
+The interesting part is how the processor reaches that function while
+the addresses it can use are changing.
 
 ## What you will see
 
 ```text
-GLIMMUNG A0 EL1 FDT=0x48000000 PL011=0x9000000 CNTFRQ=62500000
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
+arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
+nucleus: 64921 of 327680 frames are free, 253 MiB
+nucleus: end of run
 ```
 
-These are values from one run. The board description and the frequency
-can change. The test requires the guest to discover them.
+The build ID, elapsed time and layout can change. These are the lines
+from the [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt).
 
 ## Before you start
 
 Follow the [build steps](README.md#how-to-work-through-a-lab). In
-[the first x86 lab](../01-the-first-line.md), read how the loader and
-kernel agree on their first instruction. Keep the idea of that agreement.
+[the first x86 lab](../01-the-first-line.md), read how an EFI loader
+and nucleus agree on their first instruction. Keep the handoff and
+build-ID exercises. Our current Arm loader is part of the raw Image.
 
 ## What you need to know
 
-An Arm64 Image begins with 64 bytes. The first word in ours occupies the
-bytes `10 00 00 14`. In little-endian order this is `0x14000010`, a
-branch forward by 16 instructions. Sixteen times four lands exactly
-after the header. The loader can read the header. The CPU skips it.
-
-The file starts at `0x40080000`. QEMU's virt RAM starts at `0x40000000`.
-The eight bytes at file offset 8 encode the difference, `0x80000`. The
-image size at offset 16 also reserves the uninitialized data, stack and
-allocation pool. Merely counting the bytes in the file would miss them.
+The first word occupies the bytes `10 00 00 14`. In little-endian order
+that is `0x14000010`, a branch forward by 16 instructions. Sixteen times
+four skips the 64-byte Image header. At offset 8 the header requests a
+load offset of `0x80000` above the RAM base `0x40000000`. The initial
+PC is `0x40080000`. The ELF, however, names `_start` at
+`0xffffffff80000000`. The processor will see the image at that second
+address only after turning on translation.
 
 ## Building it
 
-1. Follow `_start` in [entry.S](../../arch/aarch64/entry.S). The first
-   argument register, `x0`, holds the physical address of a flattened
-   device tree (FDT). Leave it alone while selecting a stack, installing
-   exception vectors and clearing uninitialized data.
-2. In [virt.c](../../arch/aarch64/virt.c), `read_virt` walks the tree.
-   It finds a UART compatible with `arm,pl011`. Its `reg` property
-   contains a base and a size. Each is two big-endian 32-bit cells.
-   The previous paragraph's little-endian rule described a different file.
-3. In [main.c](../../arch/aarch64/main.c), `map_lab` maps that block
-   as device memory. `serial_write` reads the flags register at offset
-   `0x18` until the transmit FIFO has room, then writes a character at
-   offset zero. This UART is a QEMU device.
+1. In [entry.S](../../arch/aarch64/entry.S) register `x0` initially holds
+   the physical address of a flattened device tree. Install the first
+   stack and vectors and clear the uninitialized data. Before the high
+   branch, references relative to the current instruction reach the low
+   copy. A pointer filled in by the linker may already point high.
+2. [virt.c](../../arch/aarch64/virt.c) reads the RAM description, PL011
+   serial port and trial name. [prepare](../../arch/aarch64/main.c)
+   writes a version 4 [boot record](../../boot/bootinfo.h) and returns
+   its physical address in `x0`. The register now has a different meaning.
+3. [map.c](../../arch/aarch64/map.c) builds both views. The processor
+   enables translation while fetching low instructions from a temporary
+   read-only block. It branches high, selects the high stack, moves the
+   vector base, disables TTBR0 walks and invalidates old translations.
+4. Now `bl kernel_main` reaches [the same C function](../../nucleus/main.c)
+   as the F12. [kernel_start](../../lib/kernel/start.c) adds `DIRECT`
+   to the record address, validates the header and prints the linked
+   build ID. The first line proves we reached shared startup. It says
+   nothing yet about whether every page is safe to allocate.
 
 ## Try it
 
 ```sh
 od -An -tx1 -N64 out/arm64/Image
+aarch64-linux-gnu-readelf -n out/arm64/lab.elf
+aarch64-linux-gnu-nm -n out/arm64/lab.elf | grep -E 'kernel_main|frames_agree'
 python3 tools/aarch64/run.py --accel tcg --test normal
 ```
 
-Find `41 52 4d 64` at byte 56. Read the last guest line too. The guest
-asked the virtual firmware to power off with a hypervisor call. Linux
-kept running.
+Find `41 52 4d 64` at byte 56. Compare the first 16 hexadecimal digits
+of the ELF build ID with the serial line. Match the ELF to this run.
 
 ## Questions
 
-1. Why pass `Image` to QEMU when `lab.elf` has the symbols?
-2. What could happen before the first character if the compiler reads
-   two cells as one 64-bit word?
+1. Why give QEMU `Image` when the ELF has more information?
+2. Why did one build fail reading `0xffffffff80006018` at a low PC?
 
 ## How we know
 
-[QEMU's virt board](https://www.qemu.org/docs/master/system/arm/virt.html)
-describes the two boot conventions. The
-[Arm64 boot protocol](https://docs.kernel.org/arch/arm64/booting.html)
-defines the raw header and register values. Our
-[diary](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/reference/01-diary.md)
-records a fault at `0x48000174`.
+Read [QEMU's virt conventions](https://www.qemu.org/docs/master/system/arm/virt.html)
+and the [Arm64 Image protocol](https://docs.kernel.org/arch/arm64/booting.html).
+The [diary](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/reference/01-diary.md)
+records two early faults and the instructions that caused them.
 
 ## Answers
 
-1. The raw kernel follows the Image convention with the FDT in `x0`.
-   QEMU treats an ELF as a different boot path. We keep the ELF on Linux
-   so its addresses and source lines can explain the guest.
-2. That address is divisible by four and not by eight. Before enabling
-   translation, the wider load took an alignment fault. It was the load
-   in `pair`, before any access to the console. `-mstrict-align` fixed it.
+1. Direct Image boot gives us the device tree in `x0`. ELF loading follows
+   a different convention. Keep the ELF on the host to explain addresses.
+2. The compiler fetched a high pointer through the global offset table.
+   Translation was still off. The small static code model and direct
+   PC-relative access fixed that load. The linker rejects a nonempty GOT.
+   Also avoid early initialized pointer aggregates. The compiler can
+   materialize an absolute address even without a GOT.

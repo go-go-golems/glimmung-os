@@ -1,0 +1,126 @@
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+
+[normal] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
+arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
+nucleus: 64921 of 327680 frames are free, 253 MiB
+nucleus: end of run
+
+[memory] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
+arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
+nucleus: 64921 of 327680 frames are free, 253 MiB
+trial memory: 64921 of 64921 frames kept what was written, 64921 are free again
+nucleus: end of run
+
+[breakpoint] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
+arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
+nucleus: 64921 of 327680 frames are free, 253 MiB
+trial breakpoint: pc=0xffffffff800000ec esr=0xf2000047 ERET=ok
+nucleus: end of run
+
+[double] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
+arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
+nucleus: 64921 of 327680 frames are free, 253 MiB
+trial double: rejected a second return of 0x4000a000
+nucleus: end of run
+
+[hang] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
+arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
+nucleus: 64921 of 327680 frames are free, 253 MiB
+trial hang: interrupts masked
+QMP stopped guest; reading log and events by physical address
+PC=0xffffffff80001354 wait_here at arch/aarch64/main.c:88 PSTATE=0x600003c5
+  1 start  cpu=0 a=0x1 b=0x0
+  2 frames cpu=0 a=0xfd99 b=0x50000
+  3 trial  cpu=0 a=0xffffffff80001358 b=0x0
+PASS host recovered 3 sealed events and matched log
+
+[leak] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
+arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
+nucleus: 64921 of 327680 frames are free, 253 MiB
+trial leak: 64920 frames are free
+nucleus: end of run
+QMP stopped guest; reading log and events by physical address
+PC=0xffffffff80001354 wait_here at arch/aarch64/main.c:88 PSTATE=0x600003c5
+Outstanding frames: 0x40033000
+PASS host recovered 203 sealed events and matched log
+
+[tidy] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
+arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
+nucleus: 64921 of 327680 frames are free, 253 MiB
+trial tidy: 64921 frames are free
+nucleus: end of run
+QMP stopped guest; reading log and events by physical address
+PC=0xffffffff80001354 wait_here at arch/aarch64/main.c:88 PSTATE=0x600003c5
+Outstanding frames: none
+PASS host recovered 204 sealed events and matched log
+
+[missing] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: live frame marked free at 0x400dc000. I stop here.
+nucleus: end of run
+
+[badtable] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: outside table storage at 0x9000000. I stop here.
+nucleus: end of run
+
+[badcycle] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: table visited twice at 0x400c3000. I stop here.
+nucleus: end of run
+
+[badblock] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: wrong physical address at 0xffff80004fe00000. I stop here.
+nucleus: end of run
+
+[badalias] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: wrong permissions or attributes at 0xffff800040080000. I stop here.
+nucleus: end of run
+
+[badguard] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: unexpected mapping at 0xffffffffbffef000. I stop here.
+nucleus: end of run
+
+[badhole] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: incomplete map (64606 pages). I stop here.
+nucleus: end of run
+
+[badtype] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 6cd769bcb027e398
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: invalid descriptor at 0xffff80004fe00000. I stop here.
+nucleus: end of run
+
+Completed all on tcg

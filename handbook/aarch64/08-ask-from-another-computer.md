@@ -9,7 +9,7 @@ still answer our request to read its memory?
 
 ```text
 QMP stopped guest; reading log and events by physical address
-PASS host recovered 6 sealed events and matched log
+PASS host recovered 3 sealed events and matched log
 ```
 
 ## What you need to know
@@ -29,12 +29,15 @@ requests a stop, waits for confirmation and requests the physical bytes.
 QMP can send events between replies. The reader skips those messages and
 handles partial lines. Only one command is outstanding at a time.
 
-For this build `the_events` was `0x40087000`. The host uses the manifest
-to choose the address. In Python the essential call for the hang is
+In this build `the_events` is at `0xffffffff80009000`. The observer
+first saves the tables. The [previous walk](05-two-kernels.md) resolves
+the event buffer to `0x40089000`. The hung trial has only three records,
+`start`, `frames` and `trial`. The read covers 128 bytes.
 
 ```python
-request(stream, "pmemsave", val=s["the_events"],
-        size=8 + 6 * 40, filename="events.bin")
+size = 8 + 3 * 40
+pa = check_span(pages, s, "the_events", size)
+request(stream, "pmemsave", val=pa, size=size, filename="events.bin")
 ```
 
 The QEMU process writes that file in its private working directory. The

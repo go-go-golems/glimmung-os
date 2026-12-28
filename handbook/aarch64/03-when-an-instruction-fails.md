@@ -9,7 +9,7 @@ instruction raises an exception and whose second one returns.
 ## What you will see
 
 ```text
-BRK pc=0x40080098 esr=0xf2000047 ERET=ok
+trial breakpoint: pc=0xffffffff800000ec esr=0xf2000047 ERET=ok
 ```
 
 ## What you need to know
@@ -26,7 +26,8 @@ for exceptions that supply a valid address.
 The address in `VBAR_EL1` selects a table of 16 slots, 128 bytes each.
 The slots distinguish the origin and kind of exception. A synchronous
 exception in EL1 using SP_EL1 enters slot four at offset `0x200`.
-In this build the vector base is `0x40080800`, so the slot is `0x40080a00`.
+In this build the vector base is `0xffffffff80000800`. The high slot is
+`0xffffffff80000a00`.
 
 [entry.S](../../arch/aarch64/entry.S) puts `brk #0x47` at `lab_brk`.
 The handler checks the class in bits 31 through 26, the low 16 bits and
@@ -39,13 +40,15 @@ would have to preserve an interrupted computation.
 ## Try it
 
 ```sh
+python3 tools/aarch64/run.py --accel tcg --test breakpoint
 python3 -c 's=0xf2000047; print(hex(s >> 26), hex(s & 65535))'
 aarch64-linux-gnu-objdump -d out/arm64/lab.elf | grep -A2 '<lab_brk>:'
 ```
 
-Check both instructions and find the `trap` record in
-`out/session/hang/events.json`. Its second argument is the class, `0x3c`.
-The guest writes it after returning from the exception.
+Check both instructions. The shared dispatcher calls `trial_breakpoint`
+only for this boot. It writes a `trap` event with class `0x3c` on return.
+The serial line is the evidence we keep for this trial. The hang boot
+now starts in a fresh VM and has no breakpoint event.
 
 ## Questions
 
@@ -54,7 +57,7 @@ The guest writes it after returning from the exception.
 
 ## How we know
 
-The [observed trace](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/qemu-tcg.txt)
+The [observed trace](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt)
 and the ELF agree on the trap address. The handler itself checks the ELR.
 See the [Arm Architecture Reference Manual](https://developer.arm.com/documentation/ddi0487/latest/)
 for exception entry, BRK and ERET.

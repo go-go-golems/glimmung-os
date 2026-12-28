@@ -2,77 +2,89 @@
 
 [Arm handbook](README.md) · [Main lab 2](../02-which-memory-is-free.md) · [Previous](01-the-first-line.md) · [Next](03-when-an-instruction-fails.md)
 
-We gave the allocator 1,024 pages and it says only 1,014 are free.
-Which ten did we lose? Answer this before asking where a leak went.
+The guest owns 256 MiB. Why does the nucleus report 327,680 frame indices
+and only 64,921 free frames? A second question is more important. Who
+will notice if the boot record promises the allocator our current stack?
 
 ## What you will see
 
 ```text
-frames pool=1024 free=1014 frame=0x400da000 double-give=rejected
+trial memory: 64921 of 64921 frames kept what was written, 64921 are free again
+nucleus: arm walk: live frame marked free at 0x400dc000. I stop here.
 ```
+
+Those lines are from different boots. The second one must stop before
+the first trial write.
 
 ## What you need to know
 
-Read [the main memory lab](../02-which-memory-is-free.md) on physical
-frames, the bitmap and why the page tables must independently agree.
-The Arm experiment passes a single synthetic free range to the same
-[frames_start](../../nucleus/memory/frames.c). Only the range between
-`pool` and `pool_end` belongs to this exercise.
+[Main lab 2](../02-which-memory-is-free.md) asks the allocator and the
+page tables the same question independently. The allocator reads the
+boot record. The Arm walker starts at the actual `TTBR1_EL1` register
+and checks the addresses used by the running kernel.
 
-The bitmap uses one bit per physical page from address zero up to the
-highest end. In this build the end is `0x404d0000`. Dividing by 4,096
-gives `0x404d0` or 263,376 frame indices. One bitmap page holds 32,768
-bits. Eight pages cover 262,144 indices, which is just short. We need nine.
+| Quantity in the recorded build | Calculation | Pages |
+|---|---|---:|
+| RAM | 256 MiB divided by 4 KiB | 65,536 |
+| Device tree exclusion | one 2 MiB block | 512 |
+| Linked image, boot data, tables and stack | `0x5d000 / 4096` | 93 |
+| Bitmap | one bit per index through `0x50000000 / 4096` | 10 |
+| Free | `65536 − 512 − 93 − 10` | 64,921 |
+
+Frames are indexed from physical address zero. RAM ends at `0x50000000`.
+That gives 327,680 indices, including the hole below RAM. At 32,768 bits
+per bitmap page the bitmap takes ten pages beginning at `0x40000000`.
+The first free frame is `0x4000a000`.
 
 ## Building it
 
-The first pool page is a reservation used to test the exclusion list.
-The next nine hold the bitmap. Starting from `0x400d0000` and advancing
-ten pages gives `0x400da000`. `exercise_allocator` takes that frame,
-returns it and attempts a second return. If the second call succeeded,
-the count could increase while no new frame became free.
-
-The MMU translates each RAM virtual address to the same physical address.
-It still matters. The hardware needs Normal memory for the ring's atomic
-increment. A level 1 table selects the RAM region and a level 2 entry
-maps a 2 MiB block. A frame is still 4 KiB. The two units answer different
-questions about translation and ownership.
+1. Read [the physical reservations](../../arch/aarch64/main.c) and
+   [the shared allocator](../../nucleus/memory/frames.c). The single free
+   range describes the whole virtual RAM bank. The record excludes the
+   linked image, handoff, translation tables, stack and device-tree block.
+2. Inspect [the mapper](../../arch/aarch64/map.c). Each table has 512
+   entries. Shifts 39, 30, 21 and 12 select nine bits at a time. A block
+   at shift 21 covers 2 MiB. The first block needs 4 KiB pages so the
+   writable data and read-only code can have different permissions.
+3. Follow [frames_agree](../../arch/aarch64/walk.c). It bounds every
+   child table to the linked table pool before following a descriptor.
+   It rejects cycles, wrong attributes, mapped guard pages, missing
+   coverage and incorrect physical targets. Each live kernel or stack
+   frame must be marked taken. Free RAM may still have a direct alias.
+4. The total mapping count is **65,118** pages. There are 65,024 direct
+   RAM pages, 93 high image and stack aliases, and one device page.
+   Counting translations is different from counting owned frames.
 
 ## Try it
 
 ```sh
-python3 - <<'PY'
-import json
-s = json.load(open("out/session/manifest.json"))["symbols"]
-pages = (s["pool_end"] - s["pool"]) // 4096
-bits = s["pool_end"] // 4096
-used = 1 + (bits + 32767) // 32768
-print(pages - used, hex(s["pool"] + 4096 * used))
-PY
+python3 tools/aarch64/run.py --accel tcg --test memory
+python3 tools/aarch64/run.py --accel tcg --test missing
+python3 tools/aarch64/run.py --accel tcg --test badalias
+python3 tools/aarch64/run.py --accel tcg --test double
 ```
 
-Compare the two numbers to `out/session/normal/serial.log`. Then open
-[balance.c](../../nucleus/memory/balance.c). Identify the first place
-where the two runs can differ.
+In `missing` the loader shortens the stack reservation by one page but
+keeps the translation. The last physical page is
+`0x40080000 + 0x5d000 − 0x1000 = 0x400dc000`. The runner requires the
+relevant refusal and the absence of trial output. A timeout fails.
 
 ## Questions
 
-1. Why might moving the pool change the number of free frames?
-2. Does the double-return check prove that the caller owned the frame?
-3. Why is the full main lab's `frames_agree` missing here?
+1. What would happen if all direct-map frames had to be marked taken?
+2. Why refuse a writable direct alias even if the kernel text is read-only?
 
 ## How we know
 
-The ELF supplies the addresses. [The lab](../../arch/aarch64/main.c)
-checks every bitmap page and the initial reservation. [The host
-decoder](../../tools/aarch64/run.py) repeats the calculation independently.
+The successful boot runs [trial_memory](../../nucleus/trials.c), which
+writes a linked chain through the free pages and reads it back in reverse.
+The [transcript](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt)
+also covers a wrong block target, missing block, bad type, table cycle,
+out-of-pool child pointer and a mapped stack guard.
 
 ## Answers
 
-1. A higher end can require another bitmap page even if the pool size
-   stays the same. Holes below RAM still consume indices.
-2. No. It detects that a frame is already free. It cannot establish who
-   owned a reserved or allocated page.
-3. The existing walker recognizes x86 entries. This fixture leaves it
-   out. A real Arm port must independently verify translation tables,
-   image, stack, boot data and all exclusions before using general RAM.
+1. The allocator could never give away a page. Mapping a frame for the
+   kernel to access is different from claiming it for a live object.
+2. Both addresses reach the same physical bytes. A write through the
+   second address would change code fetched through the first.

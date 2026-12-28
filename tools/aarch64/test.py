@@ -21,6 +21,28 @@ def table(name, data):
     return result
 
 
+class Handbook(unittest.TestCase):
+    def test_companions(self):
+        root = Path(__file__).resolve().parents[2] / "handbook"
+        arm = root / "aarch64"
+        pattern = "[0-9][0-9]-*.md"
+        main = sorted(p.name for p in root.glob(pattern))
+        self.assertTrue(main)
+        self.assertEqual(main, sorted(p.name for p in arm.glob(pattern)))
+        for name in main:
+            with self.subTest(chapter=name):
+                original = (root / name).read_text()
+                companion = (arm / name).read_text()
+                title = original.splitlines()[0].replace(": ", " · ", 1)
+                self.assertEqual(companion.splitlines()[0], title)
+                self.assertIn(f"](../{name})", companion)
+                self.assertIn(f"]({name})", (arm / "README.md").read_text())
+                for section in ("What you will see", "What you need to know",
+                                "Building it", "Try it", "Questions",
+                                "How we know", "Answers"):
+                    self.assertIn("## " + section, companion)
+
+
 class Evidence(unittest.TestCase):
     def setUp(self):
         saved = json.loads((SAVED / "manifest.json").read_text())

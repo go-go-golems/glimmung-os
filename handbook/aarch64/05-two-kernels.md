@@ -2,66 +2,75 @@
 
 [Arm handbook](README.md) · [Main lab 5](../05-two-kernels.md) · [Previous](04-a-record-that-survives.md) · [Next](06-when-a-kernel-hangs.md)
 
-A guest says it has six events. How can another program check those
-events without asking the guest to translate an address for it?
+A CPU tells us that `kernel_main` is at `0xffffffff80003394`. Asking QEMU
+for that physical address would read past all the RAM in the machine.
+How can an observer check what lies there without running guest code?
 
 ## What you will see
 
-The saved hang has 248 bytes of events. On this build the ELF symbol
-`the_events` is at `0x40087000`. The address is inside guest RAM.
+```text
+table 0x400c3000 slot 511  0x00000000400c9003
+table 0x400c9000 slot 510  0x00000000400ca003
+table 0x400ca000 slot   0  0x00000000400cb003
+table 0x400cb000 slot   3  0x0040000040083787
+0xffffffff80003394 -> 0x40083394
+```
 
 ## What you need to know
 
-Read [main lab 5](../05-two-kernels.md) on memory that the nucleus must
-leave alone. The main experiment has two kernels, a monitor and a nucleus.
-Here the first independent observer is a Linux process. There is only one
-guest CPU. QEMU translates a guest physical address into the host memory
-backing this VM. Dereferencing that number in the Python process would
-make no sense.
+In [main lab 5](../05-two-kernels.md) the monitor reads the nucleus.
+Here Linux is the independent observer. Only one guest CPU runs. A
+physical address inside this VM describes guest RAM, never a pointer
+to dereference in the Python process.
+
+The image's load address and linked address give one way to predict
+where its symbols should land. Use that relationship to locate the
+contiguous table pool. Once QEMU has stopped the machine, read the
+pool into `tables.bin`. The host can now compare the prediction with
+the mappings that actually exist.
 
 ## Building it
 
-[build.py](../../tools/aarch64/build.py) reads symbols from the linked
-ELF. Virtual and physical addresses coincide for this guest. Once the VM
-stops, `pmemsave` can use the symbol value directly. Replacing the guest
-with a higher-half kernel will break that shortcut. The observer will
-need a physical handoff or a bounded walker of the saved translation
-tables. Every intermediate table must lie in known RAM. An unexpected
-entry must never cause a read from a device.
+Open [walk.py](../../tools/aarch64/walk.py). In the example, bits
+47 through 39 select index 511. Read eight little-endian bytes at
+`0x400c3000 + 511 × 8`. The low two bits are both set. At this level
+that means descend to `0x400c9000`. The next two indices are 510 and 0.
 
-For a second guest kernel, begin with two virtual processors. Reserve
-separate memory, stacks and page tables. Start the other CPU through
-PSCI using its physical entry and affinity identifier. Let it publish
-a ready flag with a release store. Read that flag with acquire ordering
-before inspecting anything the CPU initialized. Test that both sides
-see the expected exclusions before attempting replacement.
+At the final level, index 3 names a 4 KiB page. Keep the address bits,
+drop the attributes and add the original offset `0x394`. The result is
+`0x40083394`. A level 2 block would finish one step earlier, keeping
+21 offset bits. The log and event array can span several pages, so
+`check_span` checks the translation of each one before coalescing a read.
 
 ## Try it
 
 ```sh
-python3 - <<'PY'
-import json, os
-s = json.load(open("out/session/manifest.json"))["symbols"]
-print(hex(s["the_events"]), hex(s["pool"]))
-print(os.stat("out/session/hang/events.bin").st_size)
-PY
+python3 tools/aarch64/walk.py out/session/hang kernel_main
+python3 tools/aarch64/walk.py out/session/hang the_events
+python3 tools/aarch64/walk.py out/session/hang 0xffff800040200123
+python3 tools/aarch64/walk.py out/session/hang 0xffffffffbffef000
 ```
+
+The third query ends at a block and returns `0x40200123`. The last one
+asks for the guard page below the high stack. Expect `unmapped`.
 
 ## Questions
 
-1. Why is the prefix 248 bytes when the ring holds 4,096 entries?
-2. Could a broken EL1 kernel change its own page tables?
+1. Why restrict child pointers to the table dump?
+2. Does this pair of walkers give Glimmung two independent kernels?
 
 ## How we know
 
-[run.py](../../tools/aarch64/run.py) pauses the VM before reading RAM.
-Compare `inspect` there with [look.c](../../monitor/look.c) in the
-main system. The second-CPU design is future work.
+Compare the C [ownership check](../../arch/aarch64/walk.c) with the
+Python translation. The [tests](../../tools/aarch64/test.py) damage
+a second page, introduce a cycle and redirect a pointer outside the dump.
+The main [look.c](../../monitor/look.c) still walks x86 tables.
 
 ## Answers
 
-1. We inspect only the first six entries and the eight-byte count.
-   A general reader must handle wrapping, gaps and interrupted writes.
-2. Yes. Keeping the monitor out of the direct map catches accidental
-   references. Protection against an arbitrary EL1 writer needs an
-   independently enforced boundary, such as stage 2 at EL2.
+1. A bad entry can name an arbitrary physical address, including device
+   registers. It is safe to reject a child outside the captured pool.
+2. No. The independent observer still lives on Linux. The next Arm
+   version needs a second CPU, separate stacks and address spaces, a PSCI
+   launch and a release/acquire acknowledgement before reading the other
+   CPU's state. Keep the monitor's pages out of the nucleus direct map.

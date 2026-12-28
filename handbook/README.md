@@ -13,9 +13,10 @@ introduces what it uses.
 ## Following on Arm
 
 The [AArch64 companion](aarch64/README.md) has the same chapter numbers.
-Each chapter links back here for the shared ideas. The Arm lab runs a
-small guest alongside Linux. It uses an external observer for the later
-exercises while the full monitor remains on x86.
+Each chapter links back here for the shared ideas. Both targets now run
+`kernel_main` and check the live page tables against the allocator. Arm
+uses a raw Image loader and a Linux observer for the later exercises.
+The EFI and two-kernel paths still belong to the F12.
 
 ## What we are building
 

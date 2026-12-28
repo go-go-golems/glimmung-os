@@ -81,3 +81,45 @@ Clang and LLD were 19.1.7 and binutils was 2.44.
 - The ACPI tests use constructed bytes. There is no physical-machine dump
   in this ticket. Forced KVM was rejected on this x86 host as intended.
   Native boot, real Arm KVM and guest firmware persistence remain open.
+
+## 28 December 2026 · The same nucleus on both processors
+
+The next question was whether the real memory trial could run without
+giving away a page of its own stack. We went from a 4 MiB fixture to the
+256 MiB described by QEMU. The physical Image starts at 0x40080000 and
+its ELF starts at 0xffffffff80000000. Low instructions set up both views,
+branch high and turn off low walks. Both targets enter nucleus/main.c.
+
+### Two chances to use a high address too early
+
+The first normal boot printed nothing. QEMU reported a data abort from
+EL1 with ESR 0x96000000, ELR 0x40081c90 and FAR 0xffffffff80006018.
+Disassembly showed a load through the global offset table. The compiler
+had fetched a high pointer to board even though translation was off.
+The small static code model and a linker check for a nonempty GOT fixed
+that case.
+
+Normal boot worked. A named trial still faulted. With instruction tracing
+enabled the store in the format writer at 0x40082a20 was going to
+0xffffffff80042380. A local initializer had supplied the high address of
+the settings buffer. I copied the bounded name into the boot record
+directly. Both addresses above concern the failing development builds.
+
+### What passed
+
+The [new transcript](../sources/nucleus-tcg.txt) uses the same simulator
+and compiler versions as the first experiment. The Image SHA-256 is
+030d7d72f8913fe6b18e4d1d39e9dbae40f486e985ec029fbf09e9074993e82f.
+We ran 15 boots including eight specific refusals. The shared memory
+trial returned 64,921 pages. Omitting the last stack page led to the
+expected refusal at 0x400dc000. The stopped VM's table dump translated
+kernel_main to 0x40083394. The independent reader also checked every
+page of the requested event and log spans.
+
+The [offline checks](../sources/nucleus-tests.txt) include a corrupted
+second page and the nine companion links. I ran the chapters' shell
+examples on a fresh build. The x86 nucleus linked with the repository
+flags. I ran the memory and event functions from tests/run.sh on the
+[host](../sources/x86-shared.txt). LeakSanitizer failed under tracing,
+so the memory rerun used ASAN_OPTIONS=detect_leaks=0 with ASan and UBSan
+still enabled. No x86 KVM suite, hardware or Arm KVM run took place.

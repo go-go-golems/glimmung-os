@@ -28,3 +28,6 @@ and the order of its milestones. This is a second way to study M1 and M2.
 - [Diary](reference/01-diary.md)
 - [Arm handbook](../../../../../handbook/aarch64/README.md)
 - [Porting guide](../../../../../handbook/aarch64/porting.md)
+- [Shared nucleus and TTBR1](design-doc/02-shared-nucleus.md)
+- [Fifteen boots](sources/nucleus-tcg.txt)
+- [Offline checks](sources/nucleus-tests.txt)

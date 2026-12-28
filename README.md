@@ -15,10 +15,11 @@ have saved a file.
 ## Try the Arm labs alongside Linux
 
 [The AArch64 handbook](handbook/aarch64/README.md) follows the same nine
-questions on QEMU virt. Start a small Arm guest, find a stopped instruction
-and compare the frame a trial kept with a run that returned them all.
-The [porting guide](handbook/aarch64/porting.md) separates this experiment
-from booting the full nucleus on a laptop or DGX Spark.
+questions on QEMU virt. Boot the [shared nucleus](nucleus/main.c),
+walk its live page tables and check that a missing stack reservation
+stops the boot. Then compare the frame one trial kept with a run that
+returned them all. See the [porting guide](handbook/aarch64/porting.md)
+for the remaining work before native boot on a laptop or DGX Spark.
 
 ## Try it
 

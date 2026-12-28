@@ -3,19 +3,19 @@
 [Arm handbook](README.md) · [Main lab 4](../04-a-record-that-survives.md) · [Previous](03-when-an-instruction-fails.md) · [Next](05-two-kernels.md)
 
 A run is over and the VM has disappeared. Can we still decide whether
-its third event was complete? Start with the bytes Linux kept.
+its fourth event was complete? Start with the bytes Linux kept.
 
 ## What you will see
 
-In our captured hang the 40 bytes at offset 88 were
+In the saved leak trial the 40 bytes at offset 128 were
 
 ```text
-6c 53 09 40 00 00 03 00  9a f0 04 00 00 00 00 00
-00 a0 0d 40 00 00 00 00  f5 03 00 00 00 00 00 00
+a8 9d 06 40 00 00 03 00  34 c0 06 00 00 00 00 00
+00 a0 00 40 00 00 00 00  98 fd 00 00 00 00 00 00
 03 00 00 00 00 00 00 00
 ```
 
-Your counter and seal will differ. The reconstructed number should be 3.
+Your counter and seal will differ. The reconstructed number should be 4.
 
 ## What you need to know
 
@@ -29,7 +29,7 @@ It cannot recover an earlier crash after RAM is gone.
 
 The first eight bytes count events begun. Each entry in
 [events.h](../../lib/kernel/events.h) occupies another 40 bytes. The
-third starts at `8 + 2 × 40`. Read four little-endian 64-bit words, then
+fourth starts at `8 + 3 × 40`. Read four little-endian 64-bit words, then
 two 16-bit fields and four unused bytes. Glimmung combines the number
 with the clock, both arguments, kind and processor. Applying the same
 exclusive-or operations again recovers the number.
@@ -39,14 +39,14 @@ exclusive-or operations again recovers the number.
 ```sh
 python3 - <<'PY'
 import struct
-p = open("out/session/hang/events.bin", "rb").read()
-seal, t, a, b, k, cpu, _ = struct.unpack_from("<QQQQHHI", p, 88)
+p = open("out/session/leak/events.bin", "rb").read()
+seal, t, a, b, k, cpu, _ = struct.unpack_from("<QQQQHHI", p, 128)
 print(seal ^ t ^ a ^ b ^ (k << 48) ^ (cpu << 32), hex(a), b)
 PY
 ```
 
-For the recorded build expect `3 0x400da000 1013`. The take succeeded.
-The next event returns the same page.
+For the recorded build expect `4 0x4000a000 64920`. The take succeeded.
+The next event takes another page. The returns begin at event 104.
 
 ## Questions
 

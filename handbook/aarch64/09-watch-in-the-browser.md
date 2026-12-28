@@ -8,7 +8,7 @@ you identify the address, even though the guest never prints it.
 ## What you will see
 
 Open `out/frames.html`. There are two sets of 100 cells. Cell 41 has an
-outline in the first set. In the recorded run its address is `0x40103000`.
+outline in the first set. In the recorded run its address is `0x40033000`.
 Every cell in the second set has been returned.
 
 ## What you need to know
@@ -27,10 +27,10 @@ the sequence numbers, event kinds and CPU. For each trial the observer
 adds every taken address to a set, removes each returned address, and
 compares the set size with the free count after every operation.
 
-Six records precede the first trial allocation. The 100 takes follow.
+Three records precede the first trial allocation. The 100 takes follow.
 The leaking run gives back 99 frames and writes an end record. That
-makes `6 + 100 + 99 + 1 = 206`. The tidy run has 207 records. Expand the
-event table. Index 41 in the allocation list is event number 48 because
+makes `3 + 100 + 99 + 1 = 203`. The tidy run has 204 records. Expand the
+event table. Index 41 in the allocation list is event number 45 because
 event numbers begin at one.
 
 ## Try it yourself
@@ -41,7 +41,7 @@ python3 - <<'PY'
 import json
 for run in ("leak", "tidy"):
     events = json.load(open("out/session/" + run + "/events.json"))
-    p = events[47]["a"]
+    p = events[44]["a"]
     returns = [e["number"] for e in events
                if e["kind"] == "give" and e["a"] == p]
     print(run, hex(p), returns)
@@ -54,21 +54,21 @@ calculation should have reached the same conclusion independently.
 
 ## Questions
 
-1. Why are the totals three higher than a main-system run that has only
-   start, frames, trial and end around the same allocations?
+1. Why do both counts now match the main system's memory balance trials?
 2. When would subtracting all the returned addresses from all the taken
    addresses give a wrong answer?
 
 ## How we know
 
-[The recorded comparison](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/qemu-tcg.txt)
+[The recorded comparison](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt)
 shows the free counts and the recovered address. The saved ring has not
-wrapped. Everything on this page concerns this one image and four boots.
+wrapped. The page uses the three stopped boots of the same image.
 
 ## Answers
 
-1. The Arm bootstrap adds one take, its return, and a deliberate trap
-   before entering the trial.
+1. The same nucleus dispatches each trial. Double-return and breakpoint
+   tests now get their own boots. The tidy return of allocation 41 is
+   event 145. The leak trial never records that return.
 2. If a frame is returned and then allocated again, two unordered sets
    lose that history. Replay the events in order. Gaps or overwritten
    entries can leave the result unknown. A live reader also needs a
