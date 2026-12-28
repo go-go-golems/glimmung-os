@@ -146,6 +146,28 @@ constants  0x2000    ffffffff80001000    0x22c     read
 variables  0x3000    ffffffff80002000    0x10030   read, write
 ```
 
+Who reads this list? There are two files here, and each has its own reader:
+
+| File | Format | Read by |
+|---|---|---|
+| `BOOTX64.EFI`, the loader | PE | the firmware, which knows only this format |
+| `nucleus.elf`, the kernel | ELF | our loader, with code that we write ourselves |
+
+For the firmware, `nucleus.elf` is a file like any other. The loader asks for
+its bytes, and the firmware delivers them without looking at them. Then
+`image_check` in `boot/image.c` looks for the list. These are the first 24 bytes
+of its first entry, at place `40` in the file:
+
+```text
+01 00 00 00                a part to load
+05 00 00 00                it may be read (4) and run (1)
+00 10 00 00 00 00 00 00    it is at 0x1000 in the file
+00 00 00 80 ff ff ff ff    and wants to be at ffffffff80000000
+```
+
+The lowest byte of a number comes first, so the last line has to be read
+backwards. That is the place from which the loader knows the address.
+
 So the loader contains no address of the kernel. If you change the number in
 the linker script and nothing else, the loader follows, as long as the address
 stays in the range that `image_check` accepts.
