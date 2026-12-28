@@ -1,4 +1,5 @@
 #include "traps.h"
+#include "irq.h"
 #include "arm.h"
 #include "../../lib/kernel/events.h"
 #include "../../lib/kernel/log.h"
@@ -16,6 +17,10 @@ extern u64 check_brk(void);
 void exception(struct trap *f) {
     f->cpu = 0;
     last_trap[f->cpu] = *f;
+    if (f->vector == 5) {
+        handle_irq(f);
+        return;
+    }
     u32 ec = (u32)f->esr >> 26;
     event(EVENT_TRAP, f->pc, ec);
     if (f->vector == 4 && ec == 0x3c && (u16)f->esr == 0x47 &&

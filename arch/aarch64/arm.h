@@ -20,9 +20,11 @@ void trial_breakpoint(void);
 void trial_double(void);
 
 enum { RAM = 0x40000000, RAM_END = 0x50000000, LOAD = RAM + 0x80000,
-       BLOCK = 1 << 21, TABLES = 10 };
+       BLOCK = 1 << 21, TABLES = 11 };
 struct board {
     u64 uart, ram, bytes, dt_block;
+    u64 gicd, gicr, redist_bytes, mpidr[2];
+    u32 cpus, ppi;
     int hvc;
     char trial[24];
 };
@@ -32,3 +34,11 @@ extern u8 _start[], __ro[], __rw[], __stack_bottom[], __stack_top[];
 extern u64 tables[TABLES][512];
 extern struct board board;
 u64 make_tables(void);
+
+/* The lab accepts one contiguous region of GICv3 redistributors. */
+enum { RD_SIZE = 0x20000, SGI_OFFSET = 0x10000 };
+static inline u64 affinity(void) {
+    u64 id;
+    __asm__ volatile("mrs %0,mpidr_el1" : "=r"(id));
+    return id & 0xff00ffffffull;
+}

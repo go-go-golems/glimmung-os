@@ -21,6 +21,14 @@ static int wrong(struct walk *w, const char *reason, u64 address) {
 
 /* This is the policy, derived from the VA and linker boundaries. It
  * deliberately does not ask the mapper to generate a second copy. */
+static int device_page(u64 va) {
+    u64 p = va - DIRECT;
+    if (p == board.uart || p == board.gicd) return 1;
+    u64 offset = p - board.gicr;
+    return offset / RD_SIZE < board.cpus &&
+           (offset % RD_SIZE == 0 || offset % RD_SIZE == SGI_OFFSET);
+}
+
 static int leaf(struct walk *w, u64 va, u64 entry, u64 size) {
     u64 pa = entry & 0x0000fffffffff000ull;
     u64 target;
@@ -39,8 +47,8 @@ static int leaf(struct walk *w, u64 va, u64 entry, u64 size) {
         if (target >= board.dt_block && target < board.dt_block + BLOCK)
             return wrong(w, "mapped device tree", va);
         write = target < LOAD || target >= physical(__rw);
-    } else if (va == DIRECT + board.uart) {
-        target = board.uart;
+    } else if (device_page(va)) {
+        target = va - DIRECT;
         device = 1;
     } else {
         return wrong(w, "unexpected mapping", va);
@@ -104,7 +112,7 @@ int frames_agree(const struct frames *f, const struct boot_info *boot,
      * valid targets, their total size detects any absent page or block. */
     u64 direct = (RAM_END - RAM - BLOCK) / PAGE;
     u64 image = ((u64)__stack_top - IMAGE_BASE) / PAGE;
-    if (w.covered != direct + image + 1) {
+    if (w.covered != direct + image + 2 + 2 * board.cpus) {
         put(why, "arm walk: incomplete map (%llu pages)", w.covered);
         return 0;
     }

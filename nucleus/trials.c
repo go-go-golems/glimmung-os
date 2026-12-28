@@ -6,7 +6,7 @@
 
 #if defined(__aarch64__)
 #include "../arch/aarch64/arm.h"
-#include "../arch/aarch64/traps.h"
+#include "../arch/aarch64/irq.h"
 #else
 static const struct boot_info *boot;
 #endif
@@ -121,6 +121,7 @@ static const struct {
     { "memory", trial_memory },     { "hang", trial_hang },
     { "breakpoint", trial_breakpoint },
 #if defined(__aarch64__)
+    { "timer", trial_timer },
     { "double", trial_double },     { "null", trial_null },
     { "constant", trial_constant }, { "stack", trial_stack },
     { "data", trial_data },         { "undefined", trial_undefined },

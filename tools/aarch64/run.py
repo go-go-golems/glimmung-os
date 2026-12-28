@@ -15,7 +15,7 @@ import sys
 import tempfile
 import time
 
-from frames import FRAME, FAULTS, check_fault
+from frames import FRAME, FAULTS, check_fault, check_irq
 from walk import PAGE, BLOCK, RAM, END, TOP, check_span, physical, translate
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -50,7 +50,7 @@ def read_meta():
     return meta
 
 
-COUNT = {"hang": 3, "leak": 203, "tidy": 204,
+COUNT = {"timer": 6, "hang": 3, "leak": 203, "tidy": 204,
          **{mode: 4 for mode in FAULTS}}
 REFUSALS = {
     "missing": "live frame marked free", "badtable": "outside table storage",
@@ -82,7 +82,7 @@ def verify_serial(text, mode, s):
         return
     free = expected_free(s)
     root = physical(s, "tables")
-    pages = (END - RAM - BLOCK + s["__image_size"]) // PAGE + 1
+    pages = (END - RAM - BLOCK + s["__image_size"]) // PAGE + 4
     check(f"root={root:#x} pages={pages} TTBR0=off guard=absent" in text
           and f"{free} of {HIGH} frames are free" in text
           and "I stop here." not in text, "bad walker or allocator result")
@@ -91,6 +91,17 @@ def verify_serial(text, mode, s):
         check(f"fault: cpu=0 vector=4 pc={pc:#x}" in text
               and "fault: stopped" in text and "end of run" not in text,
               "unexpected fault report")
+        return
+    if mode == "timer":
+        times = re.findall(r"IRQ (\d) deadline=(\d+) fired=(\d+) returned",
+                           text)
+        check("pending while masked, count=0" in text and len(times) == 2,
+              "timer did not complete both IRQs")
+        last = 0
+        for i, row in enumerate(times, 1):
+            n, deadline, fired = map(int, row)
+            check(n == i and last < deadline <= fired, "timer out of order")
+            last = fired
         return
     required = {
         "memory": (f"trial memory: {free} of {free} frames kept what was "
@@ -113,6 +124,8 @@ def decode(raw, s, mode="hang"):
     kinds = [1, 2, 5]
     if mode in FAULTS:
         kinds.append(6)
+    elif mode == "timer":
+        kinds += [6, 6, 7]
     elif mode != "hang":
         kinds += [3] * 100 + [4] * (count - 104) + [7]
     out = []
@@ -132,6 +145,8 @@ def decode(raw, s, mode="hang"):
     if mode in FAULTS:
         check((out[3]["a"], out[3]["b"]) ==
               (s["fault_" + mode], FAULTS[mode]), "bad fault event")
+    if mode == "timer":
+        check(all(r["b"] == 0x10000 + 27 for r in out[3:5]), "bad timer ID")
     return out
 
 
@@ -221,7 +236,7 @@ def inspect(work, s, serial, timeout, proc, mode):
     print(check_stopped(regs, s))
     root = physical(s, "tables")
     length = physical(s, "__stack_bottom") - root
-    check(length == 10 * PAGE, "unexpected table pool")
+    check(length == 11 * PAGE, "unexpected table pool")
     request(stream, "pmemsave", val=root, size=length, filename="tables.bin")
     pages = (work / "tables.bin").read_bytes()
     check(len(pages) == length, "short page table dump")
@@ -237,11 +252,18 @@ def inspect(work, s, serial, timeout, proc, mode):
           "guest memory log differs from UART")
     records = decode((work / "events.bin").read_bytes(), s, mode)
     (work / "events.json").write_text(json.dumps(records, indent=2) + "\n")
-    if mode in FAULTS:
+    if mode in FAULTS or mode == "timer":
         pa = check_span(pages, s, "last_trap", FRAME.size)
         request(stream, "pmemsave", val=pa, size=FRAME.size,
                 filename="trap.bin")
-        snap = check_fault((work / "trap.bin").read_bytes(), mode, s)
+        blob = (work / "trap.bin").read_bytes()
+        if mode == "timer":
+            snap = check_irq(blob, 0, records[4], s)
+            fired = re.findall(rb"fired=(\d+)", serial)
+            check(all(int(t) <= row["ticks"] for t, row in
+                      zip(fired, records[3:5])), "early IRQ event")
+        else:
+            snap = check_fault(blob, mode, s)
         (work / "trap.json").write_text(json.dumps(snap, indent=2) + "\n")
         print(f"Interrupted PC={snap['pc']:#x} SP={snap['sp']:#x}")
     elif mode == "hang":

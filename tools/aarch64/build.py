@@ -36,7 +36,7 @@ def main():
                  "-gdwarf-4", "-gline-tables-only", "-fdebug-compilation-dir=.",
                  "-I."]
         units = [arm / u for u in ("entry.S", "main.c", "virt.c",
-                                    "map.c", "walk.c", "traps.c",
+                                    "map.c", "walk.c", "irq.c", "traps.c",
                                     "traps.S")]
         units += [Path(u) for u in (
             "lib/base/base.c", "lib/kernel/events.c", "lib/kernel/log.c",
@@ -59,7 +59,7 @@ def main():
                 "kernel_start", "frames_agree", "tables", "__stack_bottom",
                 "__ro", "__rw", "the_events", "lab_brk", "the_log",
                 "wait_here", "trial_hang", "trial_leak", "trial_tidy"]
-        keep += ["last_trap", "readonly", "vectors", "exception_stacks"]
+        keep += ["last_trap", "trial_timer", "readonly", "vectors", "exception_stacks"]
         for name in ("null", "constant", "stack", "undefined", "data",
                      "otherbrk"):
             keep += ["fault_" + name, "trial_" + name]

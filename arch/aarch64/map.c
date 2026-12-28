@@ -55,6 +55,12 @@ u64 make_tables(void) {
         if (p != board.dt_block)
             *slot(DIRECT + p, 21) = p | NORMAL | PXN | 1;
     *slot(DIRECT + board.uart, 12) = board.uart | DEVICE | 3;
+    *slot(DIRECT + board.gicd, 12) = board.gicd | DEVICE | 3;
+    for (u32 i = 0; i < board.cpus; ++i) {
+        u64 rd = board.gicr + i * RD_SIZE;
+        *slot(DIRECT + rd, 12) = rd | DEVICE | 3;
+        *slot(DIRECT + rd + SGI_OFFSET, 12) = (rd + SGI_OFFSET) | DEVICE | 3;
+    }
 
     for (u64 p = LOAD; p < (u64)__stack_bottom; p += PAGE) {
         u64 flags = p < (u64)__ro ? RO : p < (u64)__rw ? RO | PXN : PXN;

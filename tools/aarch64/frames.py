@@ -45,3 +45,15 @@ def check_fault(blob, mode, symbols):
     if mode == "otherbrk" and f["esr"] & 65535 != 0x47:
         raise ValueError("wrong breakpoint")
     return f
+
+
+def check_irq(blob, cpu, event, s):
+    f = unpack_frame(blob, cpu)
+    if (f["vector"] != 5 or f["pstate"] & 128 or
+            f["pc"] != event["a"] or event["cpu"] != cpu or
+            not s["_start"] <= f["pc"] < s["__ro"]):
+        raise ValueError("inconsistent interrupted PC, mask or CPU")
+    top = TOP - cpu * 17 * PAGE
+    if not top - 16 * PAGE <= f["sp"] < top or f["sp"] % 16:
+        raise ValueError("IRQ on wrong stack")
+    return f
