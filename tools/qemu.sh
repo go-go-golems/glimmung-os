@@ -3,10 +3,11 @@
 #
 #   tools/qemu.sh [key=value ...]     the words become lines of glimmung.cfg
 #
-# The simulator ends when the log says how the run ended (or matches
-# UNTIL as well), or after WAIT seconds (20). The log is shown and stays in out/run/NAME/serial.txt. NAME is $RUN or
-# "main". Runs with different names can go on at the same time. The firmware's
-# variables stay in that folder from one run to the next.
+# The simulator ends when the log says how the run ended, or when it matches
+# UNTIL, or after WAIT seconds (20). The log is shown and stays in
+# out/run/NAME/serial.txt. NAME is $RUN or "main". Runs with different names can
+# go on at the same time. The firmware's variables stay in that folder from one
+# run to the next.
 #
 # After a crash the machine restarts and goes on. If it restarts without a crash
 # record, this script says so and fails: a kernel that dies silently does not

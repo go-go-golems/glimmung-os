@@ -54,18 +54,26 @@ Every lab has the same parts:
 5. **Questions**, with answers at the end.
 6. **How we know.** What was measured, what was read, what is a guess.
 
-The finished state of lab 1 has the name `lab-01` in git, and so on. To see
-one file as it was at the end of a lab, or to start a lab from the end of the
-one before:
+Prepare a folder for each lab:
 
 ```sh
-git show lab-01:boot/image.c
-git switch --detach lab-01
+tools/lab 3 ../my-lab-3
 ```
 
-Some files are **given**: helpers that teach nothing about operating systems,
-or long lists copied from a specification. A lab names them. Copy them, read
-their first comment and go on.
+It contains the source as lab 2 has left it. The new headers, tests and tools of
+lab 3 are there already. The command ends with a list of the files that you
+write, and how many lines we needed.
+
+**Begin with the headers.** They are the agreement between the parts: names,
+arguments, layouts of structures, and who may call what. The text of a lab
+explains how things work and why. It gives a value only where no header has it.
+
+Our finished state of lab 3 has the name `lab-03` in git. Compare when you are
+done, or when you are stuck:
+
+```sh
+git show lab-03:arch/x86_64/traps.c
+```
 
 ## Tools
 
@@ -81,6 +89,7 @@ machine's instructions.
 
 | Command | What it does |
 |---|---|
+| `tools/lab` | prepares a folder for a lab |
 | `tools/build.sh` | builds everything into `out/` |
 | `tools/qemu.sh` | starts it in the simulator and shows the log |
 | `tools/ask-qemu` | looks into a simulated machine that is still there |

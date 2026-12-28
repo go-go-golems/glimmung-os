@@ -133,8 +133,15 @@ empty.
 
 ## Building it
 
-**Given:** `tools/where`, which asks LLVM's symbolizer for lines. It is worth
-reading for one detail, see question 3.
+**Given** by `tools/lab 3 FOLDER`: the headers, the tests and `tools/where`,
+which asks LLVM's symbolizer for lines. It is worth reading for one detail, see
+question 3.
+
+**You write** `arch/x86_64/traps.S` and `arch/x86_64/traps.c`,
+`nucleus/faults.c`, and the new trials in `nucleus/trials.c`. Begin with
+`arch/x86_64/traps.h`. It has the layout of `struct trap` and the two functions
+that connect these files: `traps_start()`, which you call, and `trap()`, which
+your assembly code calls.
 
 ### Step 1: 256 functions
 
@@ -158,9 +165,19 @@ trap_entries:
 	.endr
 ```
 
-`save_all` pushes the 15 other registers, calls `trap()` with the stack pointer
-as its argument, pops everything and executes `iretq`, which returns to the
-interrupted instruction.
+`save_all` does the rest:
+
+1. Push the 15 other registers. The stack grows downwards, so begin with the
+   *last* one in `struct trap`, RAX, and end with R15.
+2. Copy the stack pointer to RDI, the first argument of a C function. Clear the
+   direction flag with `cld`, because C relies on it. Call `trap`.
+3. Pop the registers in the opposite order. Add 16 to the stack pointer, for the
+   number and the error code.
+4. `iretq` returns to the interrupted instruction.
+
+A C function also relies on a stack pointer that is a multiple of 16 when it is
+called. The processor rounds it down before it pushes. After that come 22 values
+of 8 bytes, which is again a multiple of 16.
 
 Every register has to be saved, also those that a function may normally
 overwrite. An ordinary caller knows that it is calling something and keeps what
@@ -168,8 +185,55 @@ it needs. A program that gets interrupted does not know.
 
 ### Step 2: The tables
 
-`traps_start()` in `arch/x86_64/traps.c` fills the GDT, the task state segment
-and the IDT and tells the processor where they are. One line looks odd:
+`traps_start()` in `arch/x86_64/traps.c` fills three tables and tells the
+processor where they are. All of them, and the extra stacks of 8 KiB each, are
+static variables. There is nothing yet that could hand out memory.
+
+The **IDT** has 256 entries of 16 bytes. The function with number `i` begins at
+`trap_entries + 16 * i`, which C sees as
+`extern const u8 trap_entries[TRAPS][16]`.
+
+| Bytes of an entry | Content |
+|---|---|
+| 0–1 | the function's address, bits 0–15 |
+| 2–3 | its code segment, `0008` |
+| 4 | the number of the extra stack, or 0 |
+| 5 | `8e` |
+| 6–7 | the address, bits 16–31 |
+| 8–11 | the address, bits 32–63 |
+| 12–15 | 0 |
+
+The **task state segment** has 104 bytes. Only four fields matter to us. The
+others stay 0.
+
+| Bytes | Content |
+|---|---|
+| 36–43 | the end of extra stack 1, for the double fault |
+| 44–51 | the end of extra stack 2, for the non-maskable interrupt |
+| 52–59 | the end of extra stack 3, for the machine check |
+| 102–103 | 104, which means: there is no list of permitted ports |
+
+The **GDT** has five words of 8 bytes. A segment's name is its distance from the
+beginning of the table.
+
+| Name | Word | Meaning |
+|---|---|---|
+| `0000` | 0 | always empty |
+| `0008` | `00af9a000000ffff` | code, 64 bits, for the kernel |
+| `0010` | `00cf92000000ffff` | data |
+| `0018` | two words | where the task state segment is |
+
+The last one is built from the address A of the task state segment. The first
+word is 103 (its last byte), plus bits 0–23 of A shifted by 16, plus `89`
+shifted by 40, plus bits 24–31 of A shifted by 56. The second word is A shifted
+right by 32.
+
+Now tell the processor, in this order: `lgdt`, the new code segment, `0010` for
+DS, ES and SS, 0 for FS and GS, `ltr` with `0018`, `lidt`. `lgdt` and `lidt`
+want the address of 10 bytes: the number of the table's last byte (2 bytes) and
+the table's address (8 bytes).
+
+One line looks odd:
 
 ```c
 "push %2\n\t"  "lea 1f(%%rip), %%rax\n\t"  "push %%rax\n\t"  "lretq\n"  "1:\n\t"
@@ -184,7 +248,13 @@ still fails silently, so it should come as early as possible.
 
 ### Step 3: The report
 
-`trap()` in `nucleus/faults.c` says what happened. Two parts deserve attention.
+`trap()` in `nucleus/faults.c` says what happened. If it returns, the interrupted
+program goes on. After a breakpoint that is right. After any other trap the same
+instruction would fail again, so print the report, then the line
+`nucleus: end of run`, and stop with `stop_here()`. The words that the tests
+expect are in `tests/run.sh`.
+
+Two parts deserve attention.
 
 **The callers.** Every function that our compiler produces starts with
 
@@ -197,7 +267,8 @@ So RBP points at the saved RBP of the caller, which points at the one before
 it. Beside each lies the address to return to. Following this chain gives the
 list of callers. The chain lies in memory that a broken program may have
 overwritten, so check at each step that the next address is inside the stack and
-higher than the last one. A report that crashes is worse than a short report.
+higher than the last one. The stack's limits are in `boot/bootinfo.h`. A report
+that crashes is worse than a short report.
 
 Two compiler options in `tools/build.sh` keep the chain complete.
 `-fno-omit-frame-pointer` makes every function begin like this.
@@ -206,12 +277,13 @@ call, the compiler may replace the call by a jump, and then the function is
 missing in the list.
 
 **A fault while reporting.** A mistake in the report leads to `trap()` again,
-which starts a report. Count the calls, and stop at the second.
+which starts a report. Count the calls in a static variable. At the second one,
+print a single line and stop.
 
 ### Step 4: Instructions that fail on purpose
 
-Add trials to `nucleus/trials.c`, one for each kind of mistake, and mark the
-line with a comment:
+Add trials to `nucleus/trials.c`, one for each kind of mistake. On the line that
+fails, add a comment like `/* planted: null */`:
 
 | Trial | What it does | Expected |
 |---|---|---|
@@ -228,6 +300,11 @@ The last one is not a mistake. It shows that a trap can return.
 `tests/run.sh` finds the line with `planted: null` in the source, and compares
 its number with what `tools/where` says. If you add lines above it, the test
 still works.
+
+The compiler is your opponent here. It knows that a null pointer must not be
+used and that a function without an end makes no sense, and it may remove or
+change such code. `__asm__("" : "+r"(p));` makes it forget what it knows about
+the variable `p`. `volatile` makes it carry out every access.
 
 ## Try it
 

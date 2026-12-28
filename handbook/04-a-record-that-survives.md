@@ -114,7 +114,14 @@ then, so switching the machine off and on again gives it three new attempts.
 
 ## Building it
 
-**Given:** `tests/crash.c`.
+**Given** by `tools/lab 4 FOLDER`: the headers and the tests. Read
+`boot/crash.h` first. It has the layout of the record, the names of the two
+variables and the owner's number that belongs to them.
+
+**You write** `boot/crash.c`, the second half of `nucleus/faults.c`,
+`processor_for_firmware()` and `processor_reset()` in
+`arch/x86_64/processor.c`, and three functions in `boot/uefi/main.c`:
+`append_file()`, `count_boots()` and `report_crash()`.
 
 ### Step 1: The record
 
@@ -124,6 +131,9 @@ Both the loader and the nucleus compile it. Let the compiler check the size:
 ```c
 _Static_assert(sizeof(struct crash) <= 512, "the record stays small");
 ```
+
+The checksum is `crc32()` from `lib/base/base.c` over all 504 bytes, with 0 in
+the checksum's own place.
 
 Why a checksum? The power can fail while the firmware is writing. `tests/crash.c`
 changes each of the 4,032 bits of a record, one after the other, and each
@@ -137,7 +147,7 @@ text and the second stack are static variables that exist from the beginning. It
 requests no memory, and it walks through no list that somebody else maintains.
 
 ```text
-if this is the second crash: restart at once
+if trap() has been here before: restart at once
 fill in the record: registers, callers, the end of the log, checksum
 print it
 change to the other stack
@@ -146,24 +156,54 @@ SetVariable("GlimmungCrash", record)
 ResetSystem()
 ```
 
+The settings for the firmware, from the table above, are:
+
+| What | Value |
+|---|---|
+| page tables | `firmware_tables` from the boot record, into CR3 |
+| CR4 | as before, and bits 9 and 10: the SSE registers may be used |
+| the old floating-point unit | `fninit`, then `fldcw` with `037f` |
+| SSE | `ldmxcsr` with `1f80` |
+
+`boot/uefi/efi.h` has the firmware's two functions with their arguments, and
+`firmware_services` in the boot record is the address of the structure that
+contains them. The variable needs all three `VARIABLE_` flags: keep it without
+power, and allow access before and after the loader has left. The kind of
+restart is `RESET_COLD`.
+
+If `SetVariable` returns something else than 0, write that to the log and
+restart anyway. The report is on the serial port, if there is one.
+
 What if the firmware does not restart the machine? `processor_reset()` does it
 without help: it tells the processor that the table of trap functions is empty
 and causes a trap. You know from lab 1 what happens then.
 
 ### Step 3: Reporting it
 
-In the loader, `report_crash()` reads the variable before anything else is
-loaded. It checks size, version and checksum. A damaged record is reported as
-damaged and erased as well, or it would be reported forever.
-
 `count_boots()` keeps the number of starts in a second variable. It gives each
 run a name that a person can say: *the crash in boot 17*.
+
+`report_crash()` reads the variable before anything else is loaded. It checks
+size, version and checksum. A damaged record is reported as damaged and erased
+as well, or it would be reported forever. A variable is erased by setting it
+with a size of 0. If the card cannot be written, the report on the screen has to
+be enough.
+
+This is how the numbers travel when a kernel crashes at every start:
+
+| Boot | The loader finds | It tells the nucleus | The nucleus crashes and stores |
+|---|---|---|---|
+| 1 | nothing | `crashes_in_a_row` = 0 | 1 in a row |
+| 2 | 1 in a row, erases it | 1 | 2 in a row |
+| 3 | 2 in a row, erases it | 2 | 3 in a row |
+| 4 | 3 in a row, erases it | nothing: it stops here | |
+| 5 | nothing | 0 | 1 in a row |
 
 ### Step 4: A trial must not repeat itself
 
 `glimmung.cfg` still says `trial=null` after the restart. The nucleus skips the
-trial if the run before it crashed. For testing the limit of three there is a
-second setting, `repeat=yes`.
+trial if `crashes_in_a_row` is not 0. For testing the limit of three there is a
+second setting, `repeat=yes`, which makes it run the trial anyway.
 
 ## Try it
 
@@ -177,8 +217,8 @@ variable `stack`, or the compiler complains. Do you expect a difference? Find ou
 
 **3. An old build.** Let the nucleus crash with `trial=null`. Copy
 `out/run/main/crashes.txt` somewhere. Now add ten lines at the top of
-`nucleus/trials.c`, build again, and use `tools/where` with your copy. Is the
-line number right?
+`nucleus/trials.c`, build again, and run `tools/where YOUR-COPY`. Is the line
+number right?
 
 ## Questions
 
