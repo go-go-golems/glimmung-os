@@ -10,7 +10,7 @@ Owners: []
 RelatedFiles:
     - Path: repo://reader/check.sh
       Note: all tests
-    - Path: repo://reader/colors.css
+    - Path: repo://monitor/page/colors.css
       Note: the colours, shared with the monitor's page
     - Path: repo://reader/names.py
       Note: what a name means, from clang
