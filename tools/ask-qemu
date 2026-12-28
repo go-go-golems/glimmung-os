@@ -6,12 +6,13 @@
 
 Each argument is a command of QEMU's monitor; "help" lists them. RUN names the
 run, as for qemu.sh. It waits until the machine's log says that it has come to
-its end, for at most 10 seconds."""
+its end, or that it matches UNTIL as for qemu.sh, for at most 10 seconds."""
 import os, re, socket, sys, time
 
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 run = f"out/run/{os.environ.get('RUN', 'main')}"
 deadline = time.time() + 10
+ENDS = "end of run|Nothing is started|" + os.environ.get("UNTIL", "end of run")
 
 
 def connect():
@@ -28,7 +29,7 @@ def connect():
 def at_its_end():
     try:
         with open(f"{run}/serial.txt", errors="replace") as f:
-            return re.search("end of run|Nothing is started", f.read())
+            return re.search(ENDS, f.read())
     except OSError:
         return False
 

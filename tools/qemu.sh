@@ -3,8 +3,8 @@
 #
 #   tools/qemu.sh [key=value ...]     the words become lines of glimmung.cfg
 #
-# The simulator ends when the log says how the run ended, or when it matches
-# UNTIL, or after WAIT seconds (20). The log is shown and stays in
+# The simulator ends when the log says "end of run", or what UNTIL says instead,
+# or after WAIT seconds (20). The log is shown and stays in
 # out/run/NAME/serial.txt. NAME is $RUN or "main". Runs with different names can
 # go on at the same time. The firmware's variables stay in that folder from one
 # run to the next.
@@ -64,7 +64,7 @@ silent_restart() {
         $(($(count "^loader: the run before this one crashed") + 1)) ]
 }
 
-until="${UNTIL:+$UNTIL|}end of run|Nothing is started"
+until="${UNTIL:-end of run}|Nothing is started"
 tenths=$((${WAIT:-20} * 10))
 while [ $tenths -gt 0 ] && kill -0 $qemu 2>/dev/null; do
     [ -z "${KEEP:-}" ] &&
