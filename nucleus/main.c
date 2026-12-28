@@ -4,6 +4,7 @@
 #include "../arch/x86_64/serial.h"
 #include "../boot/bootinfo.h"
 #include "build_id.h"
+#include "faults.h"
 #include "log.h"
 #include "memory/frames.h"
 #include "trials.h"
@@ -31,6 +32,7 @@ _Noreturn void kernel_main(u64 record) {
     if (boot->magic != BOOT_MAGIC || boot->version != BOOT_VERSION ||
         boot->size != sizeof *boot)
         refuse("this is not a boot record I can read");
+    faults_start(boot);
     processor_start(boot->tables);
     log("nucleus: boot %llu, %u processors, %llu ms after the loader began\n",
         boot->boot_number, boot->processor_count,
@@ -39,8 +41,18 @@ _Noreturn void kernel_main(u64 record) {
 
     char trial[32];
     if (setting((const char *)(DIRECT + boot->settings), "trial", trial,
-                sizeof trial))
-        trial_start(trial);
+                sizeof trial)) {
+        /* A trial that crashes would crash again after every restart. That is
+         * only wanted for testing what the loader does then. */
+        char repeat[8];
+        if (boot->crashes_in_a_row &&
+            !setting((const char *)(DIRECT + boot->settings), "repeat", repeat,
+                     sizeof repeat))
+            log("nucleus: the run before this one crashed, so there is no "
+                "trial\n");
+        else
+            trial_start(trial);
+    }
     log("nucleus: end of run\n");
     stop_here();
 }

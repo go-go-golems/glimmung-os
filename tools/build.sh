@@ -28,9 +28,10 @@ compile() {
 }
 
 # in lines of their own, so that an error ends this script
-loader_objects=$(compile loader boot/uefi/main.c boot/image.c lib/base/base.c)
+loader_objects=$(compile loader boot/uefi/main.c boot/image.c boot/crash.c \
+    lib/base/base.c)
 nucleus_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c \
-    lib/base/base.c nucleus/*.c nucleus/memory/*.c)
+    boot/crash.c lib/base/base.c nucleus/*.c nucleus/memory/*.c)
 
 lld-link /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib \
     /machine:x64 /Brepro /out:out/card/EFI/BOOT/BOOTX64.EFI $loader_objects

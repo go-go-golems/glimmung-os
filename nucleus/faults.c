@@ -1,100 +1,110 @@
-/* faults.c — see faults.h */
+/* faults.c — see faults.h.
+ *
+ * When this code runs, something in the kernel is broken, and we do not know
+ * what. So it needs as little as possible: no memory is requested, no list is
+ * walked that somebody else maintains, and the record, the text and the stack
+ * have their places from the beginning. */
 #include "faults.h"
 #include "../arch/x86_64/cpu.h"
-#include "../boot/bootinfo.h"
+#include "../arch/x86_64/processor.h"
+#include "../boot/crash.h"
+#include "../boot/uefi/efi.h"
+#include "build_id.h"
 #include "log.h"
 
-static const char *const names[] = {
-    [0] = "division error",
-    [1] = "debug exception",
-    [2] = "non-maskable interrupt",
-    [3] = "breakpoint",
-    [4] = "overflow",
-    [5] = "bound exceeded",
-    [6] = "invalid instruction",
-    [7] = "no floating-point unit",
-    [8] = "double fault",
-    [10] = "invalid task state segment",
-    [11] = "segment not present",
-    [12] = "stack segment fault",
-    [13] = "general protection fault",
-    [14] = "page fault",
-    [16] = "floating-point error",
-    [17] = "alignment check",
-    [18] = "machine check",
-    [19] = "SIMD floating-point error",
-    [20] = "virtualization exception",
-    [21] = "control protection exception",
-};
+static const struct boot_info *boot;
+static struct crash record;
+static __attribute__((aligned(16))) u8 stack[16384];
 
-static const char *name_of(u64 vector) {
-    if (vector < COUNT(names) && names[vector]) return names[vector];
-    return vector < 32 ? "unknown exception" : "interrupt nobody asked for";
-}
+void faults_start(const struct boot_info *b) { boot = b; }
 
 /* Every function begins by saving the register RBP and then points it at the
  * place where it was saved. So the saved values form a chain through the
  * callers, and beside each lies the address to return to. */
-static void log_callers(const struct trap *t) {
+static void find_callers(struct crash *c) {
+    const struct trap *t = &c->registers;
     const u64 bottom = STACK_TOP - STACK_PAGES * PAGE;
-    log("nucleus: called from");
+    int n = 0;
     /* A function that failed at its first instruction has not saved RBP yet.
      * The address to return to is still the last thing on the stack. */
     if (t->vector == TRAP_PAGE_FAULT && t->error & PAGE_RUN &&
         t->rsp >= bottom && t->rsp < STACK_TOP)
-        log(" %llx", *(const u64 *)t->rsp);
+        c->callers[n++] = *(const u64 *)t->rsp;
     u64 rbp = t->rbp;
     /* a damaged chain must not lead us out of the stack */
-    for (int n = 0; n < 8 && rbp % 8 == 0 && rbp >= bottom &&
-                    rbp <= STACK_TOP - 16; n++) {
+    while (n < CRASH_CALLERS && rbp % 8 == 0 && rbp >= bottom &&
+           rbp <= STACK_TOP - 16) {
         const u64 *saved = (const u64 *)rbp;
-        log(" %llx", saved[1]);
+        c->callers[n++] = saved[1];
         if (saved[0] <= rbp) break;
         rbp = saved[0];
     }
-    log("\n");
 }
 
-static void log_trap(const struct trap *t) {
-    log("nucleus: %s at %llx", name_of(t->vector), t->rip);
-    if (t->vector == TRAP_PAGE_FAULT)
-        log(": %s %llx, %s",
-            t->error & PAGE_RUN     ? "running"
-            : t->error & PAGE_WRITE ? "writing to"
-                                    : "reading",
-            read_cr2(),
-            t->error & PAGE_WAS_PRESENT ? "which this page does not allow"
-                                        : "where nothing is mapped");
-    else if (t->vector == TRAP_DOUBLE_FAULT &&
-             read_cr2() / PAGE == STACK_TOP / PAGE - STACK_PAGES - 1)
-        log(": the stack is full");
-    else if (t->error)
-        log(", error code %llx", t->error);
-    log("\n");
-    log("nucleus: rax %016llx rbx %016llx rcx %016llx rdx %016llx\n", t->rax,
-        t->rbx, t->rcx, t->rdx);
-    log("nucleus: rsi %016llx rdi %016llx rbp %016llx rsp %016llx\n", t->rsi,
-        t->rdi, t->rbp, t->rsp);
-    log("nucleus: r8  %016llx r9  %016llx r10 %016llx r11 %016llx\n", t->r8,
-        t->r9, t->r10, t->r11);
-    log("nucleus: r12 %016llx r13 %016llx r14 %016llx r15 %016llx\n", t->r12,
-        t->r13, t->r14, t->r15);
-    log_callers(t);
+static void find_last_words(struct crash *c) {
+    u64 n = MIN(the_log.written, sizeof c->last_words - 1);
+    for (u64 i = 0; i < n; i++)
+        c->last_words[i] =
+            the_log.text[(the_log.written - n + i) % sizeof the_log.text];
+}
+
+/* Asks the firmware to keep the record, and to restart the machine. */
+_Noreturn static void store_and_restart(void) {
+    const struct guid id = GLIMMUNG_ID;
+    const struct efi_runtime *firmware =
+        (const void *)boot->firmware_services;
+    if (firmware) {
+        processor_for_firmware(boot->firmware_tables);
+        efi_status status = firmware->set_variable(
+            CRASH_VARIABLE, &id,
+            VARIABLE_KEPT | VARIABLE_BOOT | VARIABLE_RUNTIME, sizeof record,
+            &record);
+        if (status)
+            log("nucleus: the firmware did not keep the record: %llx\n",
+                status);
+        else
+            log("nucleus: the record is stored, and the machine restarts\n");
+        firmware->reset(RESET_COLD, 0, 0, 0);
+    }
+    processor_reset();
 }
 
 void trap(struct trap *t) {
-    static int reporting;
+    static int crashed;
     if (t->vector == TRAP_BREAKPOINT) {
         log("nucleus: breakpoint before %llx\n", t->rip);
         return;
     }
-    /* a mistake in this file would lead here again, without end */
-    if (reporting++) {
-        log("nucleus: %s at %llx while reporting the one before\n",
-            name_of(t->vector), t->rip);
-        stop_here();
+    /* A second fault comes from this file or from the firmware. Storing would
+     * lead here again, so all that is left is to restart. */
+    if (crashed++) {
+        log("nucleus: trap %llu at %llx during the report of a crash\n",
+            t->vector, t->rip);
+        processor_reset();
     }
-    log_trap(t);
-    log("nucleus: end of run\n");
-    stop_here();
+    record = (struct crash){
+        .magic = CRASH_MAGIC,
+        .version = CRASH_VERSION,
+        .in_a_row = boot->crashes_in_a_row + 1,
+        .boot_number = boot->boot_number,
+        .milliseconds = (ticks() - boot->loader_started) / boot->ticks_per_ms,
+        .registers = *t,
+        .fault_address = read_cr2(),
+    };
+    memcpy(record.build, build_id(), sizeof record.build);
+    find_callers(&record);
+    find_last_words(&record);
+    crash_seal(&record);
+
+    static char line[1200];
+    struct text text = { line, sizeof line, 0 };
+    crash_text(&text, &record, "nucleus");
+    log_text(line, text.length);
+    /* the present stack may be the thing that is broken, or full */
+    __asm__ volatile("mov %0, %%rsp\n\t"
+                     "xor %%ebp, %%ebp\n\t"
+                     "call *%1"
+                     ::"r"(stack + sizeof stack), "r"(store_and_restart)
+                     : "memory");
+    __builtin_unreachable();
 }

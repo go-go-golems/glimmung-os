@@ -17,7 +17,8 @@ enum {
 #define CR0_PAGING (1ull << 31)
 enum {
     CR4_WIDE_ENTRIES = 1 << 5, /* page tables as in paging.h */
-    CR4_MACHINE_CHECK = 1 << 6 /* report broken hardware, do not switch off */
+    CR4_MACHINE_CHECK = 1 << 6, /* report broken hardware, do not switch off */
+    CR4_SSE = 1 << 9 | 1 << 10 /* its registers exist; errors as exception 19 */
 };
 enum {
     EFER = 0xc0000080,
@@ -33,4 +34,24 @@ void processor_start(u64 tables) {
     write_cr0(CR0_PAGING | CR0_OBEY_READ_ONLY | CR0_FLOAT_ERRORS |
               CR0_ALWAYS_1 | CR0_WAIT_FAULTS | CR0_PROTECTED);
     traps_start();
+}
+
+void processor_for_firmware(u64 tables) {
+    write_cr3(tables);
+    write_cr4(CR4_WIDE_ENTRIES | CR4_MACHINE_CHECK | CR4_SSE);
+    const u16 float_control = 0x037f;
+    const u32 sse_control = 0x1f80;
+    __asm__ volatile("fninit; fldcw %0; ldmxcsr %1"
+                     ::"m"(float_control), "m"(sse_control));
+}
+
+/* A trap without a table of functions causes a second and a third one, and at
+ * the third the processor gives up and restarts the machine. */
+_Noreturn void processor_reset(void) {
+    const struct __attribute__((packed)) {
+        u16 last_byte;
+        u64 address;
+    } nothing = { 0, 0 };
+    __asm__ volatile("lidt %0; int3" ::"m"(nothing));
+    stop_here();
 }

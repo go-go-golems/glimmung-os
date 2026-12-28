@@ -85,7 +85,7 @@ struct boot_info {
 
     /* how to identify this run */
     u64 boot_number;
-    u32 crash_recovered; /* the run before this one left a crash record */
+    u32 crashes_in_a_row; /* directly before this run; 0: it went well */
     u32 processor_count;
 
     /* memory: the firmware's map, each entry map_stride bytes long */

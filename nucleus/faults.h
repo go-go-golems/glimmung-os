@@ -1,4 +1,8 @@
-/* faults.h — what the nucleus says when one of its own instructions fails.
- * It provides trap() for arch/x86_64/traps.h. */
+/* faults.h — what happens when one of the nucleus's own instructions fails: it
+ * writes a record of the crash, stores it with the firmware's help and restarts
+ * the machine. It provides trap() for arch/x86_64/traps.h. */
 #pragma once
-#include "../arch/x86_64/traps.h"
+#include "../boot/bootinfo.h"
+
+/* Before the first fault, because then it is too late to look for things. */
+void faults_start(const struct boot_info *boot);

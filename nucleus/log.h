@@ -10,3 +10,4 @@ struct log {
 extern struct log the_log;
 
 __attribute__((format(printf, 1, 2))) void log(const char *format, ...);
+void log_text(const char *text, size_t n);

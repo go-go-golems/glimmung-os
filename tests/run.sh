@@ -11,8 +11,14 @@ mkdir -p "$out"
 # allows us two and a half. So one, unless a test needs more.
 export PROCESSORS=1
 
-# boots TEXT [key=value ...]: TEXT has to appear in the log of a run
+# boots TEXT [key=value ...]: TEXT has to appear in the log of a run. The
+# firmware's variables are new, or a crash record from an earlier run would
+# change this one. boots_again keeps them.
 boots() {
+    rm -f "out/run/test-$name/variables.fd"
+    boots_again "$@"
+}
+boots_again() {
     text=$1
     shift
     RUN=test-$name tools/qemu.sh "$@" &&
@@ -57,20 +63,41 @@ test_frames() {
         "out/run/test-$name/serial.txt"
 }
 
-# fails TRIAL TEXT: the report says TEXT, and tools/where finds the line of
-# nucleus/trials.c with the comment "planted: TRIAL"
-fails() {
-    boots "$2" "trial=$1" || return 1
+# planted TRIAL TEXT FILE: a report in FILE says TEXT, and tools/where finds the
+# line of nucleus/trials.c with "planted: TRIAL"
+planted() {
+    grep -F "$2" "$3" || return 1
     line=$(grep -n "planted: $1 " nucleus/trials.c | cut -d: -f1)
-    tools/where "out/run/test-$name/serial.txt" | tee "$out/$name.where" |
+    tools/where "$3" | tee "out/run/test-$name/where.txt" |
         grep "nucleus/trials.c:$line\$"
 }
-test_null() { fails null "writing to 10, where nothing is mapped"; }
+# fails TRIAL TEXT: the nucleus reports it, just before the restart
+fails() {
+    UNTIL="the machine restarts" boots "the record is stored" "trial=$1" &&
+        planted "$1" "$2" "out/run/test-$name/serial.txt"
+}
+# survives TRIAL TEXT: and the next start reports it, in a file on the card
+survives() {
+    boots "the run before this one crashed" "trial=$1" &&
+        planted "$1" "$2" "out/run/test-$name/crashes.txt"
+}
+test_null() { survives null "writing to 10, where nothing is mapped"; }
 test_constant() { fails constant "which this page does not allow"; }
 test_data() { fails data "running ffffffff8"; }
 test_divide() { fails divide "division error"; }
 test_address() { fails address "general protection fault"; }
-test_stack() { fails stack "double fault"; }
+test_stack() { survives stack "the stack is full"; }
+# a kernel that crashes at every start: the loader stops, and tries again later
+test_repeat() {
+    boots "it crashed too often in a row" trial=null repeat=yes &&
+        [ "$(grep -c "crash [123] in a row" out/run/test-$name/crashes.txt)" = 3 ] &&
+        boots_again "nucleus: end of run"
+}
+test_record() {
+    clang -std=gnu11 -g -Wall -Wextra -Werror \
+        -fsanitize=address,undefined -o "$out/record" tests/crash.c \
+        boot/crash.c lib/base/base.c && "$out/record"
+}
 # this trap is not a mistake: the program goes on
 test_breakpoint() { boots "and on it goes" trial=breakpoint; }
 

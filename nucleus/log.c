@@ -4,6 +4,12 @@
 
 struct log the_log;
 
+void log_text(const char *text, size_t n) {
+    for (size_t i = 0; i < n; i++)
+        the_log.text[the_log.written++ % sizeof the_log.text] = text[i];
+    serial_write(text, n);
+}
+
 void log(const char *format, ...) {
     char line[256];
     struct text t = { line, sizeof line, 0 };
@@ -11,7 +17,5 @@ void log(const char *format, ...) {
     va_start(args, format);
     put_list(&t, format, args);
     va_end(args);
-    for (size_t i = 0; i < t.length; i++)
-        the_log.text[the_log.written++ % sizeof the_log.text] = line[i];
-    serial_write(line, t.length);
+    log_text(line, t.length);
 }

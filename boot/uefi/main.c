@@ -2,6 +2,7 @@
  * reads the nucleus, puts it into memory, writes down what a kernel has to
  * know (bootinfo.h), leaves the firmware and jumps. */
 #include "../../arch/x86_64/cpu.h"
+#include "../crash.h"
 #include "../image.h"
 #include "efi.h"
 
@@ -10,22 +11,29 @@ static struct efi_system *efi;
  * asked for its memory map (UEFI 2.10, section 7.4.6) */
 static int leaving;
 
-static void say(const char *format, ...) {
+static void say_text(const char *text, size_t length) {
     if (leaving) return;
+    wide out[102];
+    size_t n = 0;
+    for (size_t i = 0; i < length; i++) {
+        if (text[i] == '\n') out[n++] = '\r';
+        out[n++] = (u8)text[i];
+        if (n >= COUNT(out) - 2 || i + 1 == length) {
+            out[n] = 0;
+            efi->output->write(efi->output, out);
+            n = 0;
+        }
+    }
+}
+
+static void say(const char *format, ...) {
     char line[200];
-    wide out[2 * sizeof line];
     struct text t = { line, sizeof line, 0 };
     va_list args;
     va_start(args, format);
     put_list(&t, format, args);
     va_end(args);
-    size_t n = 0;
-    for (size_t i = 0; i < t.length; i++) {
-        if (line[i] == '\n') out[n++] = '\r';
-        out[n++] = (u8)line[i];
-    }
-    out[n] = 0;
-    efi->output->write(efi->output, out);
+    say_text(line, t.length);
 }
 
 _Noreturn static void give_up(const char *why) {
@@ -66,6 +74,62 @@ static u64 read_file(struct efi_file *root, const wide *name, void *to,
     return bytes;
 }
 
+/* adds text to the end of a file */
+static void append_file(struct efi_file *root, const wide *name,
+                        const char *text, u64 bytes) {
+    struct efi_file *f;
+    if (root->open(root, &f, name, FILE_READ | FILE_WRITE | FILE_CREATE, 0))
+        return;
+    f->set_position(f, ~0ull); /* the end */
+    f->write(f, &bytes, text);
+    f->close(f);
+}
+
+/* ---- what the runs before this one have left in the firmware ---- */
+static const struct guid our_id = GLIMMUNG_ID;
+enum { KEPT = VARIABLE_KEPT | VARIABLE_BOOT | VARIABLE_RUNTIME };
+
+static u64 count_boots(void) {
+    u64 number = 0, bytes = sizeof number;
+    efi->runtime->get_variable(BOOTS_VARIABLE, &our_id, 0, &bytes, &number);
+    number++;
+    efi->runtime->set_variable(BOOTS_VARIABLE, &our_id, KEPT, sizeof number,
+                               &number);
+    return number;
+}
+
+/* Prints the record of a crash, adds it to a file and only then erases it. How
+ * many crashes there were in a row, or 0. */
+static u32 report_crash(struct efi_file *root) {
+    static struct crash crash;
+    static char report[2000];
+    u64 bytes = sizeof crash;
+    efi_status status = efi->runtime->get_variable(CRASH_VARIABLE, &our_id, 0,
+                                                   &bytes, &crash);
+    if (status == EFI_NOT_FOUND) return 0;
+    struct text t = { report, sizeof report, 0 };
+    if (status || bytes != sizeof crash || !crash_is_whole(&crash)) {
+        put(&t, "loader: there is a crash record, but it is damaged\n");
+        crash.in_a_row = 1;
+    } else {
+        put(&t, "loader: the run before this one crashed\nloader: build ");
+        for (int i = 0; i < 8; i++) put(&t, "%02x", crash.build[i]);
+        put(&t, ", boot %llu, %llu ms after it began, crash %u in a row\n",
+            crash.boot_number, crash.milliseconds, crash.in_a_row);
+        crash_text(&t, &crash, "loader");
+        put(&t, "loader: the end of its log was\n");
+        /* each line gets a mark, to tell it from this run's log */
+        const char *words = crash.last_words;
+        for (size_t i = 0; i < sizeof crash.last_words && words[i]; i++)
+            put(&t, "%s%c", i == 0 || words[i - 1] == '\n' ? "  | " : "",
+                words[i]);
+    }
+    say_text(report, t.length);
+    append_file(root, L"crashes.txt", report, t.length);
+    efi->runtime->set_variable(CRASH_VARIABLE, &our_id, KEPT, 0, 0);
+    return crash.in_a_row;
+}
+
 /* ---- the memory map ---- */
 enum { MAP_PAGES = 16 };
 
@@ -100,6 +164,11 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
     efi->boot->set_watchdog(0, 0, 0, 0);
     say("\nloader: Glimmung OS\n");
     struct efi_file *root = open_root(self);
+    u64 boot_number = count_boots();
+    u32 crashes = report_crash(root);
+    /* Each crash writes into the firmware's flash memory, which wears out. The
+     * record is erased, so the next start after this one tries again. */
+    if (crashes >= CRASHES_ALLOWED) give_up("it crashed too often in a row");
 
     /* the nucleus's file. One byte more than allowed: then it is too large */
     enum { FILE_ROOM = 4096 };
@@ -126,6 +195,8 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
     *boot = (struct boot_info){ .magic = BOOT_MAGIC,
                                 .version = BOOT_VERSION,
                                 .size = sizeof *boot,
+                                .boot_number = boot_number,
+                                .crashes_in_a_row = crashes,
                                 .processor_count = 1,
                                 .processors = { this_processor() },
                                 .map = record + PAGE,
