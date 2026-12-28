@@ -5,7 +5,7 @@ import struct
 import time
 import zlib
 
-from frames import FRAME, check_fault
+from frames import FRAME, PAGE_FAULT, check_fault
 from walk import (ADDRESS, BLOCK, DIRECT, END, PAGE, RAM, check_span, physical,
                   translate)
 
@@ -48,7 +48,8 @@ def exchange(port, folder, until, mode):
     data = bytearray()
 
     def receive(marker, offset=0):
-        while not data.endswith(marker, offset):
+        # both kernels write, so something can already follow the marker
+        while marker not in data[offset:]:
             left = until - time.monotonic()
             if left <= 0:
                 raise TimeoutError("no serial answer from the monitor")
@@ -62,6 +63,7 @@ def exchange(port, folder, until, mode):
         receive(b"trial hang: interrupts masked\n")
         port.sendall(b"?")
     receive(b"monitor: ready\n")
+    time.sleep(.05)
     tokens = bytes(secrets.SystemRandom().sample(range(65, 91), 2))
     (folder / "questions.bin").write_bytes(tokens)
     for number, token in enumerate(tokens, 1):
@@ -148,7 +150,7 @@ def check_views(npages, mpages, s, m):
     require(external == [(DIRECT + RAM, RAM, BLOCK)], "wrong observer window")
     require(translate(mpages, mr, TOP - 17 * PAGE) is None,
             "monitor guard mapped")
-    for name in ("monitor_main", "vectors", "tables", "emergency"):
+    for name in ("monitor_main", "vectors", "tables", "exception_stacks"):
         check_span(mpages, m, name, 4)
     probe = translate(mpages, mr, DIRECT + PRIVATE)
     require(probe and probe[0] == PRIVATE and not probe[1] & 128,
@@ -167,7 +169,7 @@ def check_registers(text, m):
     pc, sp, state = (int(fields[k], 16) for k in ("PC", "SP", "PSTATE"))
     require(m["question"] <= pc < m["question"] + m["question_size"]
             and TOP - 16 * PAGE <= sp <= TOP and not sp % 16
-            and state & 0x3cf == 0x3c5, "CPU 1 outside private receive loop")
+            and state & 0x2cf == 0x2c5, "CPU 1 outside private receive loop")
     return pc
 
 
@@ -178,7 +180,9 @@ def check_ring(data, mode, s, free):
     size = min(4096, count)
     require(len(data) == 8 + size * EVENT.size and
             struct.unpack_from("<Q", data)[0] == count, "wrong ring length")
-    prev = 0
+    prev, given = 0, set()
+    first_free = RAM + (END // PAGE + 32767) // 32768 * PAGE
+    image = range(s["__load"], s["__load"] + s["__image_size"])
     for n in range(count - size + 1, count + 1):
         off = 8 + ((n - 1) % 4096) * EVENT.size
         seal, tick, a, b, kind, cpu, _ = EVENT.unpack_from(data, off)
@@ -196,7 +200,10 @@ def check_ring(data, mode, s, free):
                   kind == 4 and RAM <= a < PRIVATE and not a % PAGE
                   and b == free + 1 - (count - n))
         else:
-            ok = (kind, a, b) == (6, s["fault_" + trial], 0x25)
+            ok = (kind, a, b) == (6, s["fault_" + trial], PAGE_FAULT)
+        if ok and trial == "memory" and kind == 4:
+            ok = a >= first_free and a not in image and a not in given
+            given.add(a)
         require(ok, "unexpected nucleus event payload")
     return count, kind
 

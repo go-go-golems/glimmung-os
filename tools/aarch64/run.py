@@ -3,6 +3,7 @@
 import argparse
 import contextlib
 import hashlib
+import io
 import json
 import os
 from pathlib import Path
@@ -16,13 +17,16 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+from concurrent.futures import ProcessPoolExecutor
 
 import peer
-from frames import FRAME, FAULTS, check_fault, check_irq
+from frames import (ALARM, FRAME, FAULTS, LOOK, check_fault, check_irq,
+                    trap_number)
 from walk import PAGE, BLOCK, RAM, END, TOP, check_span, physical, translate
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ROOT / "out/arm64"
+os.environ["PATH"] += f":{ROOT}/out/arm-sim/usr/bin"  # get-qemu.sh
 QEMU = "qemu-system-aarch64"
 EVENT = struct.Struct("<QQQQHHI")
 NAMES = ["unknown", "start", "frames", "take", "give", "trial", "trap", "end"]
@@ -58,6 +62,7 @@ def read_meta(paired=True):
 
 
 TWO_CPUS = ("smp", "masked")
+CRASHED = "nucleus: the record stays in memory, and I stop\n"
 COUNT = {"timer": 6, "smp": 6, "masked": 4,
          "hang": 3, "leak": 203, "tidy": 204,
          **{mode: 4 for mode in FAULTS}}
@@ -100,10 +105,9 @@ def verify_serial(text, mode, s):
         pages -= BLOCK // PAGE
         mode = peer.PAIRED[mode]
     if mode in TWO_CPUS:
-        check("nucleus: end of run\n" in text.splitlines(keepends=True),
-              "incomplete trial")
+        check("nucleus: end of run, " in text, "incomplete trial")
         pages += 2  # the second RD and SGI frames
-        check("PSCI CPU_ON target=0x1 status=0" in text, "CPU_ON failed")
+        check("processor 1 at 0x1 has begun" in text, "CPU_ON failed")
     if mode == "smp":
         check("SGI 1 pending while masked on CPU 1" in text and
               "CPU 0 -> 1 -> 0, both handlers returned" in text,
@@ -113,15 +117,17 @@ def verify_serial(text, mode, s):
           and "I stop here." not in text, "bad walker or allocator result")
     if mode in FAULTS or mode == "neighbour":
         pc = s["fault_" + mode]
-        check(f"fault: cpu=0 vector=4 pc={pc:#x}" in text
-              and "fault: stopped" in text and "end of run" not in text,
-              "unexpected fault report")
+        kind = ("invalid instruction" if trap_number(mode) != 14 else "page fault")
+        check(f"nucleus: {kind} at {pc:x}" in text and CRASHED in text
+              and "end of run" not in text, "unexpected fault report")
+        check(("the stack is full" in text) == (mode == "stack"),
+              "wrong word about the stack")
         return
     if mode == "timer":
         times = re.findall(r"IRQ (\d) deadline=(\d+) fired=(\d+) returned",
                            text)
         check("PPI=27 Hz=" in text and "pending while masked, count=0" in text
-              and len(times) == 2 and "nucleus: end of run" in text,
+              and len(times) == 2 and "nucleus: end of run, " in text,
               "timer did not complete both IRQs")
         last = 0
         for i, row in enumerate(times, 1):
@@ -132,14 +138,15 @@ def verify_serial(text, mode, s):
     required = {
         "memory": (f"trial memory: {free} of {free} frames kept what was "
                    f"written, {free} are free again"),
-        "breakpoint": f"pc={s['lab_brk']:#x} esr=0xf2000047 ERET=ok",
+        "breakpoint": f"breakpoint before {s['lab_brk'] + 4:x}",
         "double": f"rejected a second return of {RAM + PAGE * BITMAP:#x}",
         "leak": f"trial leak: {free - 1} frames are free",
         "tidy": f"trial tidy: {free} frames are free",
         "hang": "trial hang: interrupts masked",
         "masked": "masked: SGI 1 pending on CPU 1, no reply in 10 ms",
         "smp": "nucleus: end of run",
-        "normal": "nucleus: end of run",
+        # no file with programs is given to these machines
+        "normal": "the first program does not run: the bundle",
     }
     check(required[mode] in text, "missing trial result")
 
@@ -176,11 +183,11 @@ def decode(raw, s, mode="hang"):
     check([(r["a"], r["b"]) for r in out[:3]] == values, "bad event payload")
     if mode in FAULTS:
         check((out[3]["a"], out[3]["b"]) ==
-              (s["fault_" + mode], FAULTS[mode]), "bad fault event")
+              (s["fault_" + mode], trap_number(mode)), "bad fault event")
     if mode in ("timer", "smp"):
-        irq = 1 if mode == "smp" else 27
+        irq = LOOK if mode == "smp" else ALARM
         for r in out[3:5]:
-            check(r["b"] == 0x10000 + irq, "bad interrupt ID")
+            check(r["b"] == irq, "bad interrupt ID")
             check(s["_start"] <= r["a"] < s["__ro"] and r["a"] % 4 == 0,
                   "bad interrupted PC")
     if mode in TWO_CPUS or mode == "timer":
@@ -267,9 +274,10 @@ def check_stopped(regs, symbols, cpu=0, fault=False):
           "unrecognized QEMU register format")
     pc = hex(int(fields["PC"], 16))
     state = int(fields["PSTATE"], 16)
-    check(pc in symbols["wait_sites"], f"stopped outside wait_here: {pc}")
-    check(state & 0x3cf == 0x3c5,
-          f"expected EL1h and DAIF masked, got {state:#x}")
+    check(pc in symbols["wait_sites"], f"stopped where nobody waits: {pc}")
+    # SError (0x100) may be on. A sleeping processor has only IRQs off.
+    check(state & 0x2cf == 0x2c5,
+          f"expected EL1h and D, I and F masked, got {state:#x}")
     reg = re.search(r"\bSP\s*=\s*(?:0x)?([a-fA-F0-9]+)", regs)
     check(reg and re.search(rf"\bCPU#{cpu}\b", regs),
           "missing SP or wrong CPU in QEMU register dump")
@@ -279,7 +287,7 @@ def check_stopped(regs, symbols, cpu=0, fault=False):
     begin, end = (lo, lo + 16384) if fault else (hi - 16 * PAGE, hi)
     check(begin <= sp_now <= end and sp_now % 16 == 0,
           "stopped on the wrong stack")
-    return f"PC={pc} wait_here at {symbols['wait_sites'][pc]} PSTATE={state:#x}"
+    return f"PC={pc} {symbols['wait_sites'][pc]} PSTATE={state:#x}"
 
 
 def verify_pair(work, meta, mode):
@@ -299,7 +307,22 @@ def inspect(work, meta, serial, timeout, proc, mode):
     check("QMP" in stream.receive(), "missing QMP greeting")
     request(stream, "qmp_capabilities")
     check(request(stream, "query-status")["running"], "not running")
-    request(stream, "stop")
+    # The last line is written shortly before the processors come to rest.
+    s_now = time.monotonic()
+    cpus = 2 if mode in peer.PAIRED or mode in TWO_CPUS else 1
+    while True:
+        request(stream, "stop")
+        places = []
+        for cpu in range(1 if mode in peer.PAIRED else cpus):
+            args = {"command-line": "info registers", "cpu-index": cpu}
+            regs = request(stream, "human-monitor-command", **args)
+            found = re.search(r"\bPC\s*=\s*(?:0x)?([a-fA-F0-9]+)", regs)
+            places.append(found and hex(int(found[1], 16)))
+        if (all(p in s["wait_sites"] for p in places) or
+                time.monotonic() > s_now + 2):
+            break  # the checks below say what is wrong
+        request(stream, "cont")
+        time.sleep(.02)
     state = request(stream, "query-status")
     check(not state["running"] and state["status"] == "paused",
           f"could not pause VM: {state}")
@@ -368,12 +391,14 @@ def inspect(work, meta, serial, timeout, proc, mode):
 
 def wait_serial(mode, proc, uart, until):
     goal = (b"trial hang: interrupts masked\n" if mode == "hang"
-            else b"nucleus: end of run\n")
+            else b"nucleus: end of run, ")
     if mode in FAULTS:
-        goal = b"fault: stopped\n"
+        goal = CRASHED.encode()
+    if mode in REFUSALS:
+        goal = b"I stop here.\n"
     while True:
         serial = uart.read_bytes() if uart.exists() else b""
-        if goal in serial:
+        if goal in serial and serial.endswith(b"\n"):
             return serial
         if b"FAIL " in serial or proc.poll() is not None:
             # The guest could exit between the last read and poll.
@@ -400,7 +425,7 @@ def trial(mode, accel, meta, timeout, dest):
                 "-nodefaults",
                 "-nic", "none", "-monitor", "none",
                 "-no-reboot", "-kernel", str(IMAGES / "Image"),
-                "-append", "trial=" + mode]
+                "-append", "" if mode == "normal" else "trial=" + mode]
         fds = ()
         if paired:
             host, guest = socket.socketpair()
@@ -434,9 +459,9 @@ def trial(mode, accel, meta, timeout, dest):
             if not paired:
                 verify_serial(serial.decode("ascii"), mode, meta["symbols"])
             if observe:
-                time.sleep(.08)
                 inspect(work, meta, serial, timeout, proc, mode)
-            check(proc.wait(timeout=timeout) == 0, "QEMU exited with error")
+            if observe:
+                check(proc.wait(timeout=timeout) == 0, "QEMU exited with error")
             if dest:
                 target = dest / mode
                 target.mkdir()
@@ -450,14 +475,21 @@ def trial(mode, accel, meta, timeout, dest):
             raise
         finally:
             if proc.poll() is None:
-                proc.terminate()
-                try:
-                    proc.wait(timeout=2)
-                except sp.TimeoutExpired:
-                    proc.kill()
-                    proc.wait()
+                proc.kill()  # the machine does not switch itself off
+                proc.wait()
             proc.stdin.close()
             proc.stdout.close()
+
+
+def quietly(mode, *args):
+    """What the trial prints, and why it has failed or None."""
+    out = io.StringIO()
+    with contextlib.redirect_stdout(out), contextlib.redirect_stderr(out):
+        try:
+            trial(mode, *args)
+        except (ValueError, OSError, sp.SubprocessError) as exc:
+            return out.getvalue(), str(exc) or type(exc).__name__
+    return out.getvalue(), None
 
 
 def main():
@@ -468,6 +500,8 @@ def main():
     arg.add_argument("--save", type=Path, help="new directory for evidence")
     arg.add_argument("--timeout", type=int, default=15, choices=range(1, 301),
                      metavar="SECONDS")
+    arg.add_argument("--jobs", type=int, default=2, choices=range(1, 33),
+                     metavar="N", help="so many machines at the same time")
     opts = arg.parse_args()
     check(shutil.which(QEMU), "install qemu-system-arm first")
     meta = read_meta(opts.test == "all" or opts.test in peer.PAIRED)
@@ -486,8 +520,18 @@ def main():
                     image=meta["Image"], monitor=meta["Monitor"])
         (opts.save / "run.json").write_text(json.dumps(info, indent=2) + "\n")
         shutil.copyfile(IMAGES / "manifest.json", opts.save / "manifest.json")
-    for mode in MODES if opts.test == "all" else [opts.test]:
-        trial(mode, accel, meta, opts.timeout, opts.save)
+    modes = MODES if opts.test == "all" else [opts.test]
+    failed = []
+    with ProcessPoolExecutor(opts.jobs) as pool:
+        work = {mode: pool.submit(quietly, mode, accel, meta, opts.timeout,
+                                  opts.save) for mode in modes}
+        for mode, result in work.items():
+            text, why = result.result()
+            print(text, end="")
+            if why:
+                print(f"FAILED {mode}: {why}")
+                failed.append(mode)
+    check(not failed, "of the trials: " + ", ".join(failed))
     print(f"\nCompleted {opts.test} on {accel}")
 
 

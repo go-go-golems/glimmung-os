@@ -3,27 +3,35 @@ import struct
 
 from walk import TOP, PAGE, DIRECT, END, BLOCK
 
-FRAME = struct.Struct("<38Q")
+FRAME = struct.Struct("<40Q")
+# the class of the exception in ESR, and the number that the kernel gives it
 FAULTS = {"null": 0x25, "stack": 0x25, "constant": 0x25,
           "data": 0x21, "undefined": 0, "otherbrk": 0x3c}
+PAGE_FAULT, INVALID, ALARM, LOOK = 14, 6, 0x40, 0x41
+
+
+def trap_number(mode):
+    return INVALID if mode in ("undefined", "otherbrk") else PAGE_FAULT
+
+
 
 
 def unpack_frame(blob, cpu):
     if len(blob) < (cpu + 1) * FRAME.size:
         raise ValueError("short exception frame")
     words = FRAME.unpack_from(blob, cpu * FRAME.size)
-    sp, pc, pstate, esr, far, vector, slot = words[31:]
-    if slot != cpu or pstate & 0xf != 5:
+    sp, pc, pstate, esr, far, slot, owner, vector, _ = words[31:]
+    if owner != cpu or pstate & 0xf != 5:
         raise ValueError("unexpected CPU or exception level")
     return dict(x=words[:31], sp=sp, pc=pc, pstate=pstate, esr=esr,
-                far=far, vector=vector, cpu=slot)
+                far=far, slot=slot, vector=vector, cpu=owner)
 
 
 def check_fault(blob, mode, symbols):
     f = unpack_frame(blob, 0)
     pc = symbols["fault_" + mode]
-    ec = 0x25 if mode == "neighbour" else FAULTS[mode]
-    if (f["vector"] != 4 or f["pc"] != pc or
+    ec = FAULTS.get(mode, 0x25)  # neighbour is a pair of kernels
+    if (f["slot"] != 4 or f["vector"] != trap_number(mode) or f["pc"] != pc or
             (f["esr"] >> 26) & 63 != ec):
         raise ValueError("wrong fault site, vector or class")
     if mode == "stack":
@@ -44,14 +52,14 @@ def check_fault(blob, mode, symbols):
         code = 12 if mode in ("constant", "data") else 4
         if f["esr"] & 60 != code:
             raise ValueError("wrong fault status")
-    if mode == "otherbrk" and f["esr"] & 65535 != 0x47:
+    if mode == "otherbrk" and f["esr"] & 65535 != 1:
         raise ValueError("wrong breakpoint")
     return f
 
 
 def check_irq(blob, cpu, event, s):
     f = unpack_frame(blob, cpu)
-    if (f["vector"] != 5 or f["pstate"] & 128 or
+    if (f["slot"] != 5 or f["vector"] != event["b"] or f["pstate"] & 128 or
             f["pc"] != event["a"] or event["cpu"] != cpu or
             not s["_start"] <= f["pc"] < s["__ro"]):
         raise ValueError("inconsistent interrupted PC, mask or CPU")

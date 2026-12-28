@@ -170,6 +170,52 @@ test_same_nucleus() {
         cmp "$out/$name.elf" "$out/$name-tree/out/card/nucleus.elf"
 }
 
+# ---- the same nucleus on AArch64, in QEMU's machine "virt" without KVM ----
+# far.sh cannot run these: there is no simulator for Arm on that computer.
+arm_ready() {
+    PATH=$PATH:$PWD/out/arm-sim/usr/bin
+    command -v qemu-system-aarch64 >/dev/null || {
+        echo "no simulator for Arm: tools/aarch64/get-qemu.sh"
+        return 1
+    }
+    # several of these tests build at the same time, and one is enough
+    flock "$out/arm-build" python3 tools/aarch64/build.py
+}
+# arm_shows PROCESSORS DEMO: the same as shows, on the other processor
+arm_shows() {
+    log=out/run/test-$name-$2/serial.txt
+    PROCESSORS=$1 RUN=test-$name-$2 WAIT=60 tools/aarch64/qemu.sh "demo=$2" &&
+        grep "init: $2: good" "$log" &&
+        ! grep "nucleus: .* fault\|I stop" "$log" &&
+        awk '/frames are free, / { before = $2 } /end of run, / { after = $5 }
+            END { exit !(before && before == after) }' "$log"
+}
+# 28 machines, and what is in their memory afterwards
+test_arm_labs() {
+    arm_ready && rm -rf "$out/arm" &&
+        python3 tools/aarch64/run.py --accel tcg --save "$out/arm" &&
+        python3 -B tools/aarch64/test.py "$out/arm"
+}
+test_arm_programs() {
+    arm_ready || return 1
+    for demo in trouble fates wrong thousand js; do
+        arm_shows 1 $demo || return 1
+    done
+}
+# Without KVM four processors that share one lock are slow: "replace" takes two
+# minutes with them. "turns" compares times, and would only measure the simulator.
+test_arm_replace() { arm_ready && arm_shows 1 replace; }
+test_arm_many() {
+    arm_ready || return 1
+    for demo in trouble fates thousand; do arm_shows 4 $demo || return 1; done
+}
+# Only arch/*.h may ask which processor this is
+test_one_place() {
+    ! grep -rnE '__(x86_64|aarch64|amd64|arm)__|_M_X64' --include='*.[chS]' \
+        abi arch boot lib monitor nucleus programs runtimes services |
+        grep -v '^arch/[a-z]*\.h:'
+}
+
 # ---- two kernels: these need a second processor ----
 # the way of one request, and who is there at this moment
 test_programs() {
@@ -623,6 +669,9 @@ test_quiet() {
 }
 # The hardware reports that it is broken, while a program runs
 test_machine_check() {
+    # An earlier run has left a log that says at once that programs run, and maybe a
+    # simulator that still listens.
+    rm -rf "out/run/test-$name"
     PROCESSORS=1 KEEP=1 WAIT=15 RUN=test-$name tools/qemu.sh demo=stay \
         >/dev/null &
     machine=$!

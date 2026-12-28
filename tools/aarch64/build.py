@@ -35,6 +35,8 @@ def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
         obj = tmp / ("monitor-" + name + ".o")
         sp.run([cc, *flags, "-I", tmp, "-c", src, "-o", obj], check=True)
         objects.append(obj)
+        if name == "map.c":
+            check_early([(src, obj)], prefix)
     elf = tmp / "monitor.elf"
     sp.run([ld, "-static", "--build-id=sha1", "--gc-sections",
             "--defsym=is_monitor=1", "-T", "arch/aarch64/kernel.ld", *objects,
@@ -76,9 +78,11 @@ def flags_for(what):
 def compile_all(units, what, tmp, cc):
     """{source: object}, some at once. A kernel and a program get different objects
     of the same source."""
-    flags = flags_for(what)
+    flags = flags_for(what) if isinstance(what, str) else what
+    kind = what if isinstance(what, str) else "runtime"
+
     def one(unit):
-        obj = tmp / (what + "-" + str(unit).replace("/", "-") + ".o")
+        obj = tmp / (kind + "-" + str(unit).replace("/", "-") + ".o")
         sp.run([cc, *flags, "-c", unit, "-o", obj], check=True)
         return unit, obj
     with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as pool:
@@ -104,9 +108,36 @@ def check_early(objects, prefix):
                                  f"{section} {line}")
 
 
+def engine(cc):
+    """QuickJS and its mathematics, as in tools/build.sh. It takes half a minute,
+    so it is only compiled when a file or an option has changed."""
+    flags = [f for f in flags_for("program") if not f.startswith(("-W", "-g"))]
+    flags += ["-nostdlibinc", "-isystem", "runtimes/quickjs/include"]
+    version = Path("vendor/quickjs/VERSION").read_text().strip()
+    own = flags + ["-fno-math-errno", "-g1", "-w",
+                   f'-DCONFIG_VERSION="{version}"']
+    sources = find("vendor/quickjs/*.c", "vendor/musl/*.c")
+    made_from = hashlib.sha256(" ".join(own).replace(str(ROOT), "").encode())
+    made_from.update(sp.check_output([cc, "--version"]))
+    for path in sources + find("vendor/quickjs/*.h", "vendor/musl/*.h",
+                               "runtimes/quickjs/include/**/*.h"):
+        made_from.update(Path(path).read_bytes())
+    out, mark = Path("out/arm-quickjs"), Path("out/arm-quickjs/made-from")
+    if not mark.is_file() or mark.read_text() != made_from.hexdigest():
+        print("Compiling QuickJS", flush=True)
+        for folder in ("vendor/quickjs", "vendor/musl"):
+            sp.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=folder,
+                   check=True)
+        shutil.rmtree(out, ignore_errors=True)
+        out.mkdir(parents=True)
+        compile_all(sources, own, out, cc)
+        mark.write_text(made_from.hexdigest())
+    return flags, sorted(out.glob("*.o"))
+
+
 def build_programs(tmp, cc, ld, prefix):
-    """The programs that show what the nucleus can do, in one file. init is the
-    first. The larger ones (JavaScript, HTTP, USB) are not built for Arm yet."""
+    """The programs that need no device, in one file. init is the first. HTTP, the
+    USB driver and the store are not built for Arm yet."""
     lib = find("programs/lib/*.c", "lib/program/*.c", "lib/base/base.c")
     names = ["init", "client", "counter", "trouble"]
     own = {n: [f"programs/{n}.c", *find(f"programs/{n}/*.c")] for n in names}
@@ -119,8 +150,15 @@ def build_programs(tmp, cc, ld, prefix):
                 *(made[u] for u in own[name] + lib)], check=True)
         sp.run([prefix + "objcopy", "--strip-all", elf], check=True)
         files.append(elf)
-    sp.run(["python3", "tools/bundle.py", tmp / "programs.bin", *files],
-           check=True)
+    flags, objects = engine(cc)
+    runtime = compile_all(find("runtimes/quickjs/*.c"), flags, tmp, cc)
+    elf = tmp / "js.elf"
+    sp.run([ld, "-static", "--gc-sections", "-T", "programs/program.ld",
+            "-z", "max-page-size=4096", "-o", elf, *runtime.values(),
+            *objects, *(made[u] for u in lib)], check=True)
+    sp.run([prefix + "objcopy", "--strip-all", elf], check=True)
+    sp.run(["python3", "tools/bundle.py", tmp / "programs.bin", *files, elf,
+            *find("js/*.js", "services/*/service.js")], check=True)
 
 
 def main():

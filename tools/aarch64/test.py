@@ -16,7 +16,7 @@ from run import read_traps, verify_pair, verify_serial
 from peer import PAIRED, PRIVATE, check_build, check_views
 from walk import BLOCK, DIRECT, PAGE, TOP, check_span, physical, translate
 
-SAVED = Path("out/session")
+SAVED = Path(__file__).resolve().parents[2] / "out/session"
 
 
 def table(name, data):
@@ -132,7 +132,7 @@ class Evidence(unittest.TestCase):
                 check_stopped(regs, self.symbols, cpu)
                 with self.assertRaises(ValueError):
                     check_stopped(regs, self.symbols, 1 - cpu)
-                for field, bit in ((31, 1), (32, 4), (33, 128), (37, 1)):
+                for field, bit in ((31, 1), (32, 4), (33, 128), (36, 1)):
                     bad = bytearray(blob)
                     bad[cpu * FRAME.size + field * 8] ^= bit
                     with self.assertRaises(ValueError):
@@ -303,6 +303,14 @@ class PageTables(unittest.TestCase):
         _, data = self.page(self.s["the_events"])
         self.assertTrue(data & (1 << 53))
         self.assertFalse(data & 128)
+
+    def test_memory_uses_caches(self):
+        # An emulator without caches would run with any of these attributes.
+        for va in (self.s["kernel_main"], self.s["the_events"],
+                   TOP - PAGE, DIRECT + 0x40200000):
+            _, e = self.page(va)
+            self.assertEqual((e >> 2) & 7, 1)  # MAIR index 1: write-back
+            self.assertEqual((e >> 8) & 3, 3)  # inner shareable
 
     def test_stack_and_boundaries(self):
         self.assertIsNone(self.page(TOP))
