@@ -37,6 +37,8 @@ static struct client { /* who may ask us */
     u32 number;
     int may_change;
 } http;
+static i64 usb; /* the driver, if it is ours */
+static void begin_usb(void);
 
 /* ---- answers ---- */
 static char message[MESSAGE];
@@ -285,6 +287,13 @@ static void ended(i64 process) {
         say("the HTTP service has ended: %u, %lld", r.state, r.result);
         end(1); /* a machine without it cannot be asked any more */
     }
+    if (process == usb) {
+        say("the USB driver has ended (%u, trap %llu at %llx) and begins again",
+            r.state, r.trap, r.at);
+        handle_close(usb);
+        begin_usb();
+        return;
+    }
     for (u32 i = 0; i < SERVICES; i++) {
         struct service *s = &services[i];
         if (!*s->name) continue;
@@ -416,18 +425,40 @@ static void asked(void) {
 }
 
 /* ---- the start ---- */
+/* The network card is memory that is shared with http. With a monitor, that one
+ * drives it, and the nucleus has shown it to us. Otherwise we make it, and the
+ * program usb drives it. It never goes away, so usb can end and begin again. */
+static i64 card_signal = PROGRAM_NET_INTERRUPT;
+
+static void begin_usb(void) {
+    enum { USB_CONTROLLER = 0x0c0330 };
+    static int failures;
+    u64 entry;
+    i64 device = call(CALL_DEVICE_OPEN, USB_CONTROLLER, 0, 0, 0);
+    if (device < 0) {
+        say("there is no USB controller for us (%lld)", device);
+        return;
+    }
+    usb = prepare_with("usb", 2048, PROGRAM_STACK_PAGES, &entry);
+    i64 d = grant(usb, device, MAY_TAKE), s = grant(usb, card_signal, MAY_SEND);
+    handle_close(device);
+    if (usb < 0 || d < 0 || s < 0 ||
+        memory_lend(usb, PROGRAM_NET, (void *)PROGRAM_NET,
+                    sizeof(struct net_ring)) ||
+        memory_lend(usb, PROGRAM_SETTINGS, (void *)PROGRAM_SETTINGS, PAGE) ||
+        process_start(usb, entry, PROGRAM_STACK_TOP - 8, (u64)s << 32 | (u64)d))
+        say("FAILED: the USB driver does not start (%d)", ++failures);
+}
+
 static void begin_http(void) {
     u64 entry;
     struct process_report r;
+    int ours = !call(CALL_MEMORY_KEEP, PROGRAM_NET, sizeof(struct net_ring), 0, 0);
+    if (ours) card_signal = call(CALL_SIGNAL_CREATE, 0, 0, 0, 0);
     http.process = prepare_with("http", 2048, PROGRAM_STACK_PAGES, &entry);
-    if (http.process < 0 ||
-        grant(http.process, PROGRAM_NET_INTERRUPT, MAY_TAKE) < 0) {
-        say("there is no network card, so there is no HTTP service");
-        http.process = 0;
-        return;
-    }
     i64 h = grant(http.process, system_, MAY_SEND);
-    if (memory_lend(http.process, PROGRAM_NET, (void *)PROGRAM_NET,
+    if (h < 0 || grant(http.process, card_signal, MAY_TAKE) < 0 ||
+        memory_lend(http.process, PROGRAM_NET, (void *)PROGRAM_NET,
                     sizeof(struct net_ring)) ||
         memory_lend(http.process, PROGRAM_SETTINGS, (void *)PROGRAM_SETTINGS,
                     PAGE) ||
@@ -435,6 +466,7 @@ static void begin_http(void) {
         say("FAILED: the HTTP service does not start");
     process_ask(http.process, &r);
     http.number = r.number;
+    if (ours) begin_usb();
 }
 
 _Noreturn void supervise(u64 bytes) {

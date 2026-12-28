@@ -2,7 +2,7 @@
  * Ethernet Control Model, in which every transfer is one Ethernet frame. Most
  * adapters do, also those that prefer a protocol of their own. */
 #pragma once
-#include "../../lib/net/frames.h"
+#include "../net/frames.h"
 #include "device.h"
 
 /* Looks for an adapter and starts it. 0, or why there is none. The controller

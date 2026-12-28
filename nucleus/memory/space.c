@@ -7,7 +7,7 @@ enum { HALF = TABLE_ENTRIES / 2 };
 /* The processor leaves some bits of an entry to us. This one: the frame belongs
  * to somebody else. */
 enum { LENT = 1 << 9 };
-static const u64 *kernel_tables;
+static u64 *kernel_tables;
 
 static u64 *seen(u64 physical) { return (u64 *)(DIRECT + physical); }
 
@@ -65,13 +65,45 @@ int space_lend(struct space *s, u64 address, u64 physical, u64 bytes,
     return 1;
 }
 
+int space_keep(struct space *s, u64 address, u64 bytes) {
+    for (u64 at = 0; at < bytes; at += PAGE) {
+        u64 frame = frame_take(&the_frames);
+        if (!frame) return 0;
+        memset(seen(frame), 0, PAGE);
+        if (!space_lend(s, address + at, frame, PAGE, MAP_WRITE)) return 0;
+    }
+    return 1;
+}
+
+int space_show_kernel(u64 physical, u64 bytes) {
+    for (u64 at = 0; at < bytes; at += PAGE) {
+        u64 address = DIRECT + physical + at, *table = kernel_tables;
+        for (int shift = FIRST_SHIFT; shift > LAST_SHIFT; shift -= SHIFT_STEP) {
+            u64 *entry = &table[address >> shift & (TABLE_ENTRIES - 1)];
+            if (!*entry) {
+                /* The first table is copied into each space, so a new entry there
+                 * would be missing in those that exist. */
+                u64 next = shift == FIRST_SHIFT ? 0 : frame_take(&the_frames);
+                if (!next) return 0;
+                memset(seen(next), 0, PAGE);
+                *entry = next | MAP_WRITE | PRESENT;
+            }
+            if (*entry & LARGE) return 0;
+            table = seen(*entry & ENTRY_ADDRESS);
+        }
+        table[address >> LAST_SHIFT & (TABLE_ENTRIES - 1)] =
+            (physical + at) | MAP_WRITE | MAP_NO_RUN | MAP_DEVICE | PRESENT;
+    }
+    return 1;
+}
+
 int space_lend_on(const struct space *from, u64 mine, struct space *to,
                   u64 address, u64 bytes) {
     for (u64 at = 0; at < bytes; at += PAGE) {
         const u64 *entry = entry_of((struct space *)from, mine + at, 0);
         if (!entry || !(*entry & LENT) ||
             !space_lend(to, address + at, *entry & ENTRY_ADDRESS, PAGE,
-                        *entry & MAP_WRITE))
+                        *entry & (MAP_WRITE | MAP_DEVICE)))
             return 0;
     }
     return 1;

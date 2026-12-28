@@ -8,7 +8,7 @@
 #include "../lib/base/base.h"
 
 #define BOOT_MAGIC 0x544f4f424d494c47ull /* "GLIMBOOT" */
-enum { BOOT_VERSION = 6 };
+enum { BOOT_VERSION = 7 };
 
 /* ---- how a kernel sees memory ----
  *
@@ -135,6 +135,9 @@ struct boot_info {
     /* a network card made of memory (abi/ring.h), or 0. It interrupts with the
      * first number for devices. */
     u64 net;
+    /* the registers of the unit that limits which memory devices can reach, or 0.
+     * One that only serves the graphics is left out. */
+    u64 iommu;
 };
 
 /* The first of the used ranges with this use, or 0 */

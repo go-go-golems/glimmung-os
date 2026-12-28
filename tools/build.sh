@@ -102,7 +102,7 @@ nucleus_objects=$(compile kernel nucleus/*.c nucleus/*/*.c lib/program/*.c)
 program_objects=$(compile program programs/lib/*.c lib/program/*.c lib/base/base.c)
 runtime_objects=$(compile runtime runtimes/quickjs/*.c)
 monitor_objects="$(compile kernel monitor/*.c monitor/*/*.c monitor/*/*.S \
-    lib/net/*.c \
+    lib/net/*.c lib/usb/*.c \
     boot/image.c boot/symbols.c) $sql/sqlite3.o"
 
 lld-link /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib \
@@ -131,6 +131,8 @@ for source in programs/init.c $(ls programs/*.c | grep -v '/init.c$'); do
 done
 objects=$(compile program services/http/*.c lib/net/*.c)
 link_program http $objects
+objects=$(compile program services/usb/*.c lib/usb/*.c boot/image.c)
+link_program usb $objects
 ld.lld -static --gc-sections -T programs/program.ld -z max-page-size=4096 \
     -o out/programs/js.elf $runtime_objects $js/*.o $program_objects
 llvm-objcopy --strip-all out/programs/js.elf out/obj/js.elf

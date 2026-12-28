@@ -11,7 +11,7 @@
 
 /* Things that a handle can mean. They live as long as there is one. */
 struct object {
-    enum { NOTHING, PROCESS, ENDPOINT, INTERRUPT } kind;
+    enum { NOTHING, PROCESS, ENDPOINT, INTERRUPT, DEVICE } kind;
     u32 handles; /* so many mean it */
 };
 

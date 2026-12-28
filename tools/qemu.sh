@@ -36,7 +36,18 @@ net="-net none"
 usb=
 [ -z "${DISK:-}" ] || usb="-device qemu-xhci,id=usb"
 rm -f "$run/address"
-case " $* " in *" monitor=on "*)
+# network=on gives the same adapter to a machine without a monitor. Its driver is a
+# program then, and an IOMMU limits what the controller can reach.
+machine=q35,smm=on
+iommu=
+# With iommu=on a machine with a monitor has one, too. The laptop's has tables of four
+# levels, which is what aw-bits=48 means. LEVELS=3 gives the other kind.
+case " $* " in *" network=on "* | *" iommu=on "*)
+    machine=$machine,kernel-irqchip=split
+    iommu="-device intel-iommu,aw-bits=48"
+    [ "${LEVELS:-4}" = 4 ] || iommu="-device intel-iommu,aw-bits=39" ;;
+esac
+case " $* " in *" monitor=on "* | *" network=on "*)
     port=${PORT:-$(python3 -c 'import socket
 s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')}
     web=$(python3 -c 'import socket
@@ -78,13 +89,13 @@ fi
 [ -e "$run/variables.fd" ] ||
     cp /usr/share/OVMF/OVMF_VARS_4M.fd "$run/variables.fd"
 
-qemu-system-x86_64 -machine q35,smm=on -accel kvm -cpu host \
+qemu-system-x86_64 -machine $machine -accel kvm -cpu host \
     -smp "${PROCESSORS:-4}" -m "${MEMORY:-512}" -display none \
     -monitor unix:"$run/monitor",server=on,wait=off \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
     -drive if=pflash,format=raw,unit=1,file="$run/variables.fd" \
-    $usb $drive $net -serial file:"$log" 2>"$run/qemu.txt" &
+    $iommu $usb $drive $net -serial file:"$log" 2>"$run/qemu.txt" &
 qemu=$!
 trap 'kill $qemu 2>/dev/null || true' EXIT INT TERM
 

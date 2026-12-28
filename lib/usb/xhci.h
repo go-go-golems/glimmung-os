@@ -9,7 +9,6 @@
  * there for news, and never use interrupts. */
 #pragma once
 #include "../../boot/image.h"
-#include "../pci.h"
 
 struct order {
     u32 word[4];
@@ -54,7 +53,8 @@ enum { USB_REGISTERS = 64 << 10 };
 /* Memory for the controller, filled with 0, or 0. And the address by which the
  * controller knows it. */
 void *usb_pages(u32 n);
-static inline u64 physical(const void *p) { return (u64)p - DIRECT; }
+extern u64 usb_difference; /* between our addresses and those of the controller */
+static inline u64 physical(const void *p) { return (u64)p - usb_difference; }
 
 /* Takes the events that have come in. */
 void usb_look(void);

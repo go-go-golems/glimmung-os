@@ -12,3 +12,7 @@ u32 acpi_processors(u64 root, u32 first, u32 *list, u32 room);
 /* The physical address of the configuration registers of all PCI devices, or
  * 0: the tables do not say. */
 u64 acpi_pci(u64 root);
+
+/* The same for the IOMMU that is responsible for all devices that no other one
+ * names. */
+u64 acpi_iommu(u64 root);

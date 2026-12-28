@@ -34,6 +34,7 @@ static struct order *events;
 static u32 next_event, event_cycle;
 
 u32 usb_new_slot;
+u64 usb_difference;
 
 static u32 get(volatile u8 *at) { return *(volatile u32 *)at; }
 static void set(volatile u8 *at, u32 v) { *(volatile u32 *)at = v; }
@@ -190,6 +191,7 @@ const char *usb_controller_start(volatile u8 *registers, struct region *r,
                                  u64 ticks_per_ms) {
     base = registers;
     memory = r;
+    usb_difference = r->seen_at;
     millisecond = ticks_per_ms;
     memset(rings, 0, sizeof rings);
     /* section 5.3 */

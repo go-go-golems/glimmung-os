@@ -6,7 +6,7 @@
 #include "../../arch/x86_64/cpu.h"
 #include "../../lib/kernel/log.h"
 #include "../../out/sqlite/sqlite3.h"
-#include "../usb/storage.h"
+#include "../../lib/usb/storage.h"
 #include "card.h"
 #include "files.h"
 

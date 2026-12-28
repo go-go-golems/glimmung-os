@@ -61,6 +61,22 @@ u32 acpi_processors(u64 root, u32 first, u32 *list, u32 room) {
     return n;
 }
 
+u64 acpi_iommu(u64 root) {
+    const u8 *t = find_table(root, "DMAR");
+    /* VT-d, section 8.1: after 12 more bytes come entries with a kind and a
+     * length. Kind 0 is a unit, and bit 0 of its flags says "all others". */
+    u64 end = t ? number(t + 4, 4) : 0, only = 0, units = 0;
+    for (u64 at = HEADER + 12; at + 16 <= end && number(t + at + 2, 2);
+         at += number(t + at + 2, 2)) {
+        if (number(t + at, 2)) continue;
+        only = number(t + at + 8, 8);
+        units++;
+        if (t[at + 4] & 1) return only;
+    }
+    /* A simulator lists the devices of its only unit one by one. */
+    return units == 1 ? only : 0;
+}
+
 u64 acpi_pci(u64 root) {
     const u8 *t = find_table(root, "MCFG");
     /* After 8 more bytes come entries of 16 bytes: an address, a number for a

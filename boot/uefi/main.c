@@ -247,6 +247,7 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
     draft.settings_bytes =
         read_file(root, L"glimmung.cfg", settings, sizeof settings - 1);
     draft.pci = acpi_pci(draft.acpi_root);
+    draft.iommu = acpi_iommu(draft.acpi_root);
     draft.processor_count =
         acpi_processors(draft.acpi_root, this_processor(), draft.processors,
                         COUNT(draft.processors));

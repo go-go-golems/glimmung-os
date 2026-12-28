@@ -3,6 +3,7 @@
 #include "../../arch/x86_64/cpu.h"
 #include "../../arch/x86_64/paging.h"
 #include "../../lib/kernel/log.h"
+#include "../device/device.h"
 #include "../device/interrupt.h"
 #include "../ipc/endpoint.h"
 #include "process.h"
@@ -99,6 +100,32 @@ static i64 more_memory(struct process *p, u64 address, u64 bytes) {
     return 0;
 }
 
+static i64 for_devices(struct process *p, u64 number, u64 a, u64 b, u64 c) {
+    i64 why;
+    struct object *o;
+    switch (number) {
+    case CALL_MEMORY_KEEP:
+        if (p->creator || p->number != 1) return NOT_ALLOWED;
+        return !in_a_program(a, b)              ? BAD_ADDRESS
+               : space_keep(&p->space, a, b) ? 0
+                                             : NO_ROOM;
+    case CALL_DEVICE_OPEN:
+        return p->number != 1 ? NOT_ALLOWED : device_open(p, (u32)a);
+    case CALL_SIGNAL_CREATE:
+        return p->number != 1 ? NOT_ALLOWED : signal_create(p);
+    case CALL_SIGNAL:
+        o = handle_find(p, (i64)a, INTERRUPT, MAY_SEND, &why);
+        if (o) signal_send(o);
+        return why;
+    }
+    o = handle_find(p, (i64)a, DEVICE, MAY_TAKE, &why);
+    if (!o) return why;
+    if (number == CALL_DEVICE_REGISTERS)
+        return b % PAGE || b >= PROGRAM_NET ? BAD_ADDRESS
+                                            : device_registers(p, o, b);
+    return in_a_program(b, c) ? device_memory(p, o, b, c) : BAD_ADDRESS;
+}
+
 static i64 with_child(struct process *p, u64 number, i64 handle, u64 a, u64 b,
                       u64 c) {
     i64 why;
@@ -191,6 +218,12 @@ void call_from(struct process *p) {
     case CALL_REVOKE:
     case CALL_MEMORY_LEND:
     case CALL_GRANT: result = with_child(p, t->rax, (i64)a, b, c, d); break;
+    case CALL_MEMORY_KEEP:
+    case CALL_DEVICE_OPEN:
+    case CALL_SIGNAL_CREATE:
+    case CALL_SIGNAL:
+    case CALL_DEVICE_REGISTERS:
+    case CALL_DEVICE_MEMORY: result = for_devices(p, t->rax, a, b, c); break;
     case CALL_MEMORY_MORE: result = more_memory(p, a, b); break;
     case CALL_CLOSE: result = handle_close(p, (i64)a); break;
     case CALL_ENDPOINT_CREATE: result = endpoint_create(p); break;

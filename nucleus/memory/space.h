@@ -10,6 +10,8 @@ struct space {
 };
 #define SPACE_END 0x0000800000000000ull /* programs live below */
 
+/* Shows registers of a device to the nucleus, at DIRECT + physical. 0: no room. */
+int space_show_kernel(u64 physical, u64 bytes);
 /* kernel: tables whose upper half every space gets */
 void spaces_start(u64 kernel);
 int space_start(struct space *s, u32 most);
@@ -21,6 +23,8 @@ void *space_add(struct space *s, u64 address, u64 rights);
  * can read it, and with MAP_WRITE also change it. 0: no room for the tables. */
 int space_lend(struct space *s, u64 address, u64 physical, u64 bytes,
                u64 rights);
+/* New pages that belong to nobody and never go away, lent to this space. */
+int space_keep(struct space *s, u64 address, u64 bytes);
 /* Lends on what was lent to a space. 0: it was not, or there is no room. */
 int space_lend_on(const struct space *from, u64 mine, struct space *to,
                   u64 address, u64 bytes);

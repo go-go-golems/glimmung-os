@@ -1,6 +1,7 @@
 /* handles.c — the numbers with which a program names things. The place in its
  * table is in the lowest 8 bits, from 1 on. Above them is the number of lives of
  * this place. So an old number does not suddenly mean what is there now. */
+#include "../device/device.h"
 #include "process.h"
 
 static struct handle *place_of(struct process *p, i64 number) {
@@ -52,6 +53,8 @@ static void close(struct handle *h) {
                                           offsetof(struct process, object)));
     else if (o->kind == ENDPOINT)
         endpoint_unused(o);
+    else if (o->kind == DEVICE)
+        device_unused(o);
 }
 i64 handle_close(struct process *p, i64 number) {
     struct handle *h = place_of(p, number);

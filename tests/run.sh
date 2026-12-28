@@ -561,6 +561,65 @@ test_services_many() {
         "$(cat "out/run/test-$name/web-address")" &&
         ! grep "nucleus: .*fault\|I stop here" "out/run/test-$name/serial.txt"
 }
+# ---- without a monitor: the USB driver is a program behind an IOMMU ----
+runs_alone() {
+    rm -rf "out/run/test-$name"
+    mkdir -p "out/run/test-$name"
+    KEEP=1 WAIT=60 RUN=test-$name PROCESSORS=3 tools/qemu.sh network=on "$@" \
+        >/dev/null &
+    machine=$!
+    trap 'kill $machine 2>/dev/null; wait $machine' EXIT
+    for try in $(seq 100); do
+        [ -s "out/run/test-$name/web-address" ] && break
+        sleep 0.1
+    done
+}
+test_alone_services() {
+    runs_alone
+    python3 tests/services.py "$(cat "out/run/test-$name/web-address")"
+}
+# It gives the controller addresses that belong to others. The IOMMU refuses them.
+test_foreign() {
+    runs_alone usb=foreign
+    for try in $(seq 200); do
+        grep "nucleus: device 0.* was refused the address" \
+            "out/run/test-$name/serial.txt" && break
+        sleep 0.1
+    done
+    grep "refused the address 1000" "out/run/test-$name/serial.txt" &&
+        ! grep "nucleus: .*fault" "out/run/test-$name/serial.txt"
+}
+# The unit of the laptop has four levels of tables, others have three.
+test_three_levels() {
+    LEVELS=3 runs_alone
+    RUN=test-$name timeout 20 tools/glim services | grep "counter .*serves"
+}
+# As on the laptop: the monitor drives the USB controller itself, and the nucleus
+# switches the unit on. A new nucleus finds it on, again and again.
+test_monitor_iommu() {
+    PROCESSORS=3 serves iommu=on
+    glim state || return 1
+    at=http://$(cat "out/run/test-$name/address")
+    for i in $(seq 10); do
+        curl -sf -m 5 -X POST -H "Glimmung-Key: $(cat out/key)" \
+            "$at/nucleus" >/dev/null || return 1
+        for try in $(seq 50); do
+            RUN=test-$name timeout 5 tools/glim services 2>/dev/null |
+                grep "counter .*serves" && continue 2
+            sleep 0.1
+        done
+        return 1
+    done
+    ! grep "no program gets a device\|refused\|fault" \
+        "out/run/test-$name/serial.txt"
+}
+# The driver ends again and again in the middle of its work. Each time its memory
+# goes to others, and none of them is damaged.
+test_driver_ends() {
+    runs_alone usb=short
+    python3 tests/driver-ends.py "$(cat "out/run/test-$name/web-address")" \
+        "out/run/test-$name/serial.txt"
+}
 # two processors that run programs are held at the same time, again and again
 test_hold_two() {
     PROCESSORS=3 serves demo=stay

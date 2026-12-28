@@ -5,7 +5,7 @@
  * at the beginning of our part, which repeats the part's own number and size.
  * We write only if all of it fits together, and we never write a mark. */
 #include "card.h"
-#include "../usb/storage.h"
+#include "../../lib/usb/storage.h"
 
 /* the number that says what the part is for, from tools/make-card */
 static const u8 our_kind[16] = { 0x18, 0xfd, 0xdb, 0x23, 0x41, 0xfb,

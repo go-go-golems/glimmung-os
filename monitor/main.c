@@ -16,8 +16,8 @@
 #include "pci.h"
 #include "routes.h"
 #include "share.h"
-#include "usb/ethernet.h"
-#include "usb/storage.h"
+#include "../lib/usb/ethernet.h"
+#include "../lib/usb/storage.h"
 
 const char kernel_name[] = "monitor";
 

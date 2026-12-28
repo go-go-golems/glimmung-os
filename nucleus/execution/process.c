@@ -11,6 +11,7 @@
 #include "../../arch/x86_64/paging.h"
 #include "../../arch/x86_64/processor.h"
 #include "../../abi/ring.h"
+#include "../device/device.h"
 #include "../device/interrupt.h"
 #include "../../lib/kernel/events.h"
 #include "../../lib/kernel/log.h"
@@ -155,6 +156,7 @@ const char *process_first(const struct boot_info *b) {
     const struct bundle_entry *e = bundle_at(file, b->bundle_bytes, 0);
     boot = b;
     spaces_start(b->tables);
+    devices_start(b);
     processor_with_fractions();
     fractions_save(first_fractions);
     if (!alarm_start()) return "this processor has no alarm that we know";
@@ -195,7 +197,10 @@ void process_end(struct process *p, u32 how, i64 result) {
         write_cr3(boot->tables); /* its own are about to go */
         locals[here()].current = 0;
     }
-    space_end(&p->space);
+    if (devices_release(p))
+        space_end(&p->space);
+    else
+        p->space = (struct space){ 0 }; /* its pages are lost */
     event_by(p->number, EVENT_OVER, how, (u64)result);
     if (how == PROCESS_FAILED)
         log("nucleus: program %u, %s, has failed: trap %llu at %llx, address "
@@ -277,6 +282,7 @@ _Noreturn void processes_run(void) {
     struct processor_local *l = &locals[me];
     for (;;) {
         u64 now = ticks(), next = look_at_waiting(now);
+        if (!me) devices_look();
         struct process *p = choose();
         if (p) {
             if (p != l->current) {

@@ -36,6 +36,15 @@ enum call {
 
     CALL_MEMORY_MORE, /* address, bytes: new pages for the program itself. If
                        * they are more than its limit allows, it gets none */
+    /* These three are for the first program only. */
+    CALL_MEMORY_KEEP, /* address, bytes: new pages that never go away, so they can
+                       * be lent */
+    CALL_DEVICE_OPEN, /* kind, as PCI numbers them -> handle */
+    CALL_SIGNAL_CREATE, /* -> handle. It is waited for like an interrupt */
+    CALL_SIGNAL,           /* signal: whoever has a handle hears of it */
+    CALL_DEVICE_REGISTERS, /* device, address: shows them there -> bytes */
+    CALL_DEVICE_MEMORY,    /* device, address, bytes: new pages that the device can
+                            * reach, too, at the same address. Below 512 GiB */
     CALL_MEMORY_LEND, /* process, address there, address here, bytes. Only memory
                        * that was lent to this program and never goes away */
     CALLS
