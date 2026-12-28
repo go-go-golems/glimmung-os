@@ -1,0 +1,15 @@
+test_gic (__main__.Acpi.test_gic) ... ok
+test_gtdt_spcr_mcfg (__main__.Acpi.test_gtdt_spcr_mcfg) ... ok
+test_invalid (__main__.Acpi.test_invalid) ... ok
+test_psci (__main__.Acpi.test_psci) ... ok
+test_accounting (__main__.Evidence.test_accounting) ... ok
+test_image (__main__.Evidence.test_image) ... ok
+test_memory_and_uart (__main__.Evidence.test_memory_and_uart) ... ok
+test_stopped (__main__.Evidence.test_stopped) ... ok
+test_torn (__main__.Evidence.test_torn) ... ok
+test_valid_seal_wrong_payload (__main__.Evidence.test_valid_seal_wrong_payload) ... ok
+
+----------------------------------------------------------------------
+Ran 10 tests in 0.002s
+
+OK

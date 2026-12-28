@@ -1,0 +1,4 @@
+Temporary nucleus copy. Flip bit zero of the first build ID byte at 0x6010
+monitor: wrong nucleus build or map. I stop here.
+monitor: end of run
+PASS mismatch refused before starting the nucleus

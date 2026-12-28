@@ -12,6 +12,17 @@ kernel on another processor has stopped it, says where it stands, and shows its
 memory. It can send a new one into the running machine, two seconds after you
 have saved a file.
 
+## Try the Arm labs alongside Linux
+
+[The AArch64 handbook](handbook/aarch64/README.md) follows the same nine
+questions on QEMU virt. Boot the [shared nucleus](nucleus/main.c),
+walk its live page tables and check that a missing stack reservation
+stops the boot. Recover a fault even when its stack is unusable.
+Then [start the Arm monitor](handbook/aarch64/05-two-kernels.md).
+Have the nucleus try to overwrite the monitor's memory and ask the
+survivor about the failed instruction. See the [porting guide](handbook/aarch64/porting.md)
+for the remaining work before native boot on a laptop or DGX Spark.
+
 ## Try it
 
 You need Linux on an Intel or AMD processor with KVM. On Ubuntu:

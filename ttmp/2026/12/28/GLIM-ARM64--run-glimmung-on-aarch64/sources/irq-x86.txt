@@ -1,0 +1,28 @@
+out/nucleus.elf: ELF 64-bit LSB executable, x86-64, version 1 (SYSV), statically linked, BuildID[sha1]=d686e2fea70cb0f51a8bb0706ca1022481430941, with debug_info, not stripped
+ffffffff80003e40 T frames_agree
+ffffffff80003050 T kernel_main
+ffffffff800037b0 T trial_leak
+ffffffff80003840 T trial_tidy
+ok      the frames can be listed
+ok      list and page tables agree
+ok      four ranges are in use
+ok      the number of free frames is right
+ok      all of them can be taken
+ok      none is handed out twice
+ok      none of them was in use
+ok      one can be given back
+ok      but only once
+ok      and then it is the next one
+ok      addresses that are no frames are refused
+ok      missing entry 0: "the page at 2000000 is in use as a part of the kernel, but the boot record calls it free"
+ok      missing entry 1: "the page at 204d000 is in use as the kernel's stack, but the boot record calls it free"
+ok      missing entry 2: "the page at 205d000 is in use as the boot record, but the boot record calls it free"
+ok      missing entry 3: "the page at 2061000 is in use as a page table, but the boot record calls it free"
+ok      an empty map is refused
+ok      a map without a distance is refused
+ok      if two entries disagree, the frame is not handed out
+ok      memory that is kept back is not handed out
+ok      and does not appear in the kernel's page tables
+ok      all other memory does
+11938423 read, 61577 lost, 0 torn, 0 out of order
+ok

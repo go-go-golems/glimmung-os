@@ -4,6 +4,11 @@
 #include "../lib/kernel/log.h"
 #include "memory/frames.h"
 
+#if defined(__aarch64__)
+#include "../arch/aarch64/arm.h"
+#include "../arch/aarch64/irq.h"
+extern void write_word(u64 address);
+#endif
 static const struct boot_info *boot;
 
 /* Takes every free frame, writes its own address into it, and reads them all
@@ -30,25 +35,7 @@ static void trial_memory(void) {
         "free again\n", good, all, f->free);
 }
 
-/* Takes 100 frames and gives 99 of them back. No log line says which one is
- * missing. */
-static void trial_leak(void) {
-    enum { TAKEN = 100, KEPT = 41 };
-    u64 list[TAKEN];
-    for (u32 i = 0; i < TAKEN; i++) list[i] = frame_take(&the_frames);
-    for (u32 i = 0; i < TAKEN; i++)
-        if (i != KEPT) frame_give(&the_frames, list[i]);
-    log("trial leak: %llu frames are free\n", the_frames.free);
-}
-/* the same without the mistake */
-static void trial_tidy(void) {
-    enum { TAKEN = 100 };
-    u64 list[TAKEN];
-    for (u32 i = 0; i < TAKEN; i++) list[i] = frame_take(&the_frames);
-    for (u32 i = 0; i < TAKEN; i++) frame_give(&the_frames, list[i]);
-    log("trial tidy: %llu frames are free\n", the_frames.free);
-}
-
+#if defined(__x86_64__)
 /* ---- instructions that fail on purpose. tests/run.sh looks for the word
  * "planted" and compares its line with what the report says. ---- */
 static void trial_null(void) {
@@ -109,6 +96,13 @@ static void trial_deaf(void) {
     trial_hang();
 }
 
+static void trial_breakpoint(void) {
+    __asm__ volatile("int3");
+    log("trial breakpoint: and on it goes\n");
+}
+
+#endif
+
 /* the memory of another kernel, if there is one */
 static void trial_neighbour(void) {
     const struct used_range *other = used_for(boot, USE_KEPT_BACK);
@@ -116,25 +110,35 @@ static void trial_neighbour(void) {
         log("trial neighbour: no memory is kept back from us\n");
         return;
     }
+#if defined(__aarch64__)
+    write_word(DIRECT + other->start);
+#else
     volatile u64 *p = (volatile u64 *)(DIRECT + other->start);
     *p = 1; /* planted: neighbour */
-}
-
-static void trial_breakpoint(void) {
-    __asm__ volatile("int3");
-    log("trial breakpoint: and on it goes\n");
+#endif
 }
 
 static const struct {
     const char *name;
     void (*run)(void);
 } trials[] = {
-    { "memory", trial_memory },     { "null", trial_null },
+    { "memory", trial_memory },     { "hang", trial_hang },
+    { "breakpoint", trial_breakpoint },
+#if defined(__aarch64__)
+    { "masked", trial_masked },
+    { "timer", trial_timer },       { "smp", trial_smp },
+    { "double", trial_double },     { "null", trial_null },
+    { "constant", trial_constant }, { "stack", trial_stack },
+    { "data", trial_data },         { "undefined", trial_undefined },
+    { "otherbrk", trial_otherbrk },
+#else
+    { "null", trial_null },
     { "constant", trial_constant }, { "data", trial_data },
     { "divide", trial_divide },     { "address", trial_address },
-    { "stack", trial_stack },       { "breakpoint", trial_breakpoint },
-    { "neighbour", trial_neighbour }, { "hang", trial_hang },
-    { "deaf", trial_deaf },         { "leak", trial_leak },
+    { "stack", trial_stack },
+    { "deaf", trial_deaf },
+#endif
+    { "neighbour", trial_neighbour }, { "leak", trial_leak },
     { "tidy", trial_tidy },
 };
 

@@ -1,0 +1,36 @@
+test_gic (__main__.Acpi.test_gic) ... ok
+test_gtdt_spcr_mcfg (__main__.Acpi.test_gtdt_spcr_mcfg) ... ok
+test_invalid (__main__.Acpi.test_invalid) ... ok
+test_psci (__main__.Acpi.test_psci) ... ok
+test_accounting (__main__.Evidence.test_accounting) ... ok
+test_fault_not_just_a_pc (__main__.Evidence.test_fault_not_just_a_pc) ... ok
+test_faults (__main__.Evidence.test_faults) ... ok
+test_image (__main__.Evidence.test_image) ... ok
+test_interrupt_frames (__main__.Evidence.test_interrupt_frames) ... ok
+test_masked (__main__.Evidence.test_masked) ... ok
+test_memory_and_uart (__main__.Evidence.test_memory_and_uart) ... ok
+test_stopped (__main__.Evidence.test_stopped) ... ok
+test_torn (__main__.Evidence.test_torn) ... ok
+test_transcripts (__main__.Evidence.test_transcripts) ... ok
+test_valid_seal_wrong_payload (__main__.Evidence.test_valid_seal_wrong_payload) ... ok
+test_view (__main__.Evidence.test_view) ... ok
+test_wrong_irq_with_valid_seal (__main__.Evidence.test_wrong_irq_with_valid_seal) ... ok
+test_companions (__main__.Handbook.test_companions) ... ok
+test_bounded_reads (__main__.PageTables.test_bounded_reads) ... ok
+test_code_and_alias (__main__.PageTables.test_code_and_alias) ... ok
+test_exclusions_and_uart (__main__.PageTables.test_exclusions_and_uart) ... ok
+test_gic_devices (__main__.PageTables.test_gic_devices) ... ok
+test_second_page (__main__.PageTables.test_second_page) ... ok
+test_stack_and_boundaries (__main__.PageTables.test_stack_and_boundaries) ... ok
+test_corrupt_capture (__main__.TwoKernels.test_corrupt_capture) ... ok
+test_hidden_alias (__main__.TwoKernels.test_hidden_alias) ... ok
+test_read_only_window (__main__.TwoKernels.test_read_only_window) ... ok
+test_responses (__main__.TwoKernels.test_responses) ... ok
+test_translation (__main__.TwoKernels.test_translation) ... ok
+test_wrapped_ring (__main__.TwoKernels.test_wrapped_ring) ... ok
+test_wrong_build (__main__.TwoKernels.test_wrong_build) ... ok
+
+----------------------------------------------------------------------
+Ran 31 tests in 0.114s
+
+OK

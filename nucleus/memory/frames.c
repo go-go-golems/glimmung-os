@@ -1,6 +1,8 @@
 /* frames.c — see frames.h */
 #include "frames.h"
+#if defined(__x86_64__)
 #include "../../arch/x86_64/paging.h"
+#endif
 #include "../../lib/kernel/events.h"
 
 struct frames the_frames;
@@ -78,6 +80,8 @@ const char *frames_start(struct frames *f, const struct boot_info *boot,
     return 0;
 }
 
+/* The Arm implementation of frames_agree is in arch/aarch64/walk.c. */
+#if defined(__x86_64__)
 /* ---- the comparison with the page tables ---- */
 static int must_be_taken(const struct frames *f, u64 physical, const char *what,
                          struct text *why) {
@@ -121,6 +125,8 @@ int frames_agree(const struct frames *f, const struct boot_info *boot,
            must_be_taken(f, (u64)boot - f->seen_at, "the boot record", why) &&
            must_be_taken(f, boot->map, "the memory map", why);
 }
+
+#endif
 
 /* ---- taking and giving ---- */
 u64 frame_take(struct frames *f) {

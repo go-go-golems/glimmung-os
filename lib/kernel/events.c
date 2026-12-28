@@ -1,6 +1,10 @@
 /* events.c — see events.h */
 #include "events.h"
+#if defined(__aarch64__)
+#include "../../arch/aarch64/arm.h"
+#else
 #include "../../arch/x86_64/cpu.h"
+#endif
 
 struct events the_events;
 

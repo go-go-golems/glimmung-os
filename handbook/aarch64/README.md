@@ -1,0 +1,123 @@
+# The Glimmung lab handbook for AArch64
+
+Can we still find a bad store when the kernel has lost its stack? Can a
+second processor answer an interrupt? Will it answer if we keep IRQs
+masked? You can try all three on Linux without changing the boot order.
+You can also take the same guest to an Arm Linux machine and try KVM.
+
+The [main handbook](../README.md) builds Glimmung for the Framework Laptop
+12. Keep it open. Each Arm chapter has the same number and points to the
+part of the original that stays true. The [porting guide](porting.md)
+names the next pieces of code, Linux sources and hardware checks.
+
+## What we are building
+
+The F12 and Arm now call the same [kernel_main](../../nucleus/main.c).
+Both call `kernel_start`, build a frame bitmap, check page tables, read
+settings and dispatch a trial. On Arm the [bootstrap](../../arch/aarch64)
+boots a raw Arm64 Image under QEMU. One CPU starts the nucleus.
+The `smp` and `masked` trials bring up CPU 1 in the same address space.
+Four more trials use PSCI to start a [second kernel](../../monitor/aarch64)
+on CPU 1. It has its own address space, stack, boot record, log and
+exception vectors.
+
+The [Arm walker](../../arch/aarch64/walk.c) rejects a contradiction
+before the first frame is handed out. An independent
+[Linux reader](../../tools/aarch64/walk.py) translates addresses after a
+hang. We can now save integer state, deliver virtual timer interrupts,
+and exchange software interrupts on GICv3. The monitor answers
+questions over PL011. Linux stops both processors afterwards and checks
+the answers. An EFI loader, persistent crash records and live kernel
+replacement remain open.
+
+## The labs
+
+| Arm chapter | What you can try now | Still to build |
+|---|---|---|
+| [1. The first line](01-the-first-line.md) | Boot a raw Arm64 Image | Arm UEFI loader |
+| [2. Which memory is free?](02-which-memory-is-free.md) | Walk TTBR1 and test every free frame | Firmware memory map on real hardware |
+| [3. When an instruction fails](03-when-an-instruction-fails.md) | Explain six fatal faults and resume one breakpoint | Nested recovery and user state |
+| [4. A record that survives](04-a-record-that-survives.md) | Check saved bytes after QEMU exits | Guest crash record across reset |
+| [5. Two kernels in one machine](05-two-kernels.md) | Fault on a store to the monitor and compare both roots | Live replacement |
+| [6. When a kernel hangs](06-when-a-kernel-hangs.md) | Ask the monitor about a masked wait | Independent native stop and replacement |
+| [7. The first frame from outside](07-the-first-frame.md) | Trace the virtual timer through GICv3 | Receive a packet via virtio-net |
+| [8. Ask from another computer](08-ask-from-another-computer.md) | Ask CPU 1 over serial, then check with QMP | Glimmung's network protocol |
+| [9. Watch in the browser](09-watch-in-the-browser.md) | Read sixteen snapshots and compare memory use | Live controls and persistent history |
+
+## How to work through a lab
+
+Use the current checkout. The numbered `tools/lab` tags belong to the main
+handbook. Work from the repository root. On Ubuntu the tools are available
+as packages.
+
+```sh
+sudo apt install python3 qemu-system-arm clang lld binutils-aarch64-linux-gnu
+python3 tools/aarch64/build.py
+python3 tools/aarch64/run.py --accel tcg --save out/session
+python3 -B tools/aarch64/test.py out/session -v
+python3 -B tools/aarch64/view.py out/session >out/frames.html
+```
+
+Open `out/frames.html` locally. Compare `neighbour` with `watch-hang` first. Keep
+`out/session` for the worked examples. Each new capture needs a new path.
+On the project's shared desk machine use `SHORT=1 tools/careful.sh` before
+the simulator command. Tests start one VM at a time with 256 MiB of RAM.
+Do not run the VM as root.
+
+## Tools
+
+`build.py` uses Clang, LLD and GNU binutils. With native Arm GNU binutils,
+`CROSS_COMPILE='' python3 tools/aarch64/build.py` uses the unprefixed tools.
+If CC or LD are set globally, select `CC=clang LD=ld.lld`. Use Python 3.9+
+on Linux. The [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
+used Clang and LLD 19.1.7, binutils 2.44 and QEMU 10.0.13 on x86-64.
+
+`run.py` starts 28 disposable VMs, one at a time. Four ordinary boots
+complete and eight must refuse a specific inconsistent map. The host
+stops sixteen others through QEMU's machine protocol (QMP). Four of
+those run the same nucleus Image with a separate monitor. These are the
+quickest way to see why the second kernel matters.
+
+```sh
+python3 tools/aarch64/run.py --accel tcg --test neighbour
+python3 tools/aarch64/run.py --accel tcg --test watch-hang
+```
+
+| Trial | Nucleus | Monitor |
+|---|---|---|
+| `neighbour` | Store to a page kept back | Reports the instruction and intact private word |
+| `watch-stack` | Fault in a stack guard | Copies the 304-byte trap record |
+| `watch-hang` | Wait with IRQs masked and no terminal flag | Answers the host and declines to claim a snapshot |
+| `watch-memory` | Write and return every free frame | Checks the final event after ring wrap |
+
+The loader places `out/arm64/Monitor` at `0x4fe01000` in those four VMs.
+The associated ELF is `monitor.elf`. The standalone kernel still uses
+`Image` and `lab.elf`. The build emits both sets. Keep each capture
+and both matching ELFs together.
+
+`--test hang` selects the single-CPU wait. Use `--timeout 45` on a slow
+host. You can also run without `--save`. QEMU's human-readable register
+format can change. The check fails explicitly if it cannot recognize it.
+
+Walk a symbol from Linux and compare one valid boot with a broken one.
+
+```sh
+python3 tools/aarch64/walk.py out/session/hang kernel_main
+python3 tools/aarch64/run.py --accel tcg --test memory
+python3 tools/aarch64/run.py --accel tcg --test missing
+```
+
+Earlier captures have a different event sequence and address
+layout. Use a fresh capture and the matching ELF for these chapters.
+
+On a Linux AArch64 host, check the machine separately from the guest.
+
+```sh
+python3 tools/aarch64/hostcheck.py >out/host.json
+python3 tools/aarch64/run.py --accel kvm --save out/accelerated
+```
+
+A forced KVM run reports an error if unavailable. Automatic selection
+prefers KVM on Arm when the user has access and picks TCG otherwise. A
+successful software run says nothing about host virtualization support.
+Read the [porting guide](porting.md) before interpreting hardware results.

@@ -1,5 +1,9 @@
 /* main.c — the nucleus, from its first instruction in C. */
+#if defined(__aarch64__)
+#include "../arch/aarch64/arm.h"
+#else
 #include "../arch/x86_64/cpu.h"
+#endif
 #include "../lib/kernel/events.h"
 #include "../lib/kernel/log.h"
 #include "../lib/kernel/start.h"

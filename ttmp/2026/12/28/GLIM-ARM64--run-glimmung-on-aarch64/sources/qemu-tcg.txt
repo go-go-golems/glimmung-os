@@ -1,0 +1,46 @@
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+
+[normal] QEMU virt / tcg / 1 vCPU / 256 MiB
+GLIMMUNG A0 EL1 FDT=0x48000000 PL011=0x9000000 CNTFRQ=62500000
+frames pool=1024 free=1014 frame=0x400da000 double-give=rejected
+BRK pc=0x40080098 esr=0xf2000047 ERET=ok
+PASS sealed=6 PSCI=SYSTEM_OFF
+
+[hang] QEMU virt / tcg / 1 vCPU / 256 MiB
+GLIMMUNG A0 EL1 FDT=0x48000000 PL011=0x9000000 CNTFRQ=62500000
+frames pool=1024 free=1014 frame=0x400da000 double-give=rejected
+BRK pc=0x40080098 esr=0xf2000047 ERET=ok
+HANG sealed=6 DAIF=masked
+QMP stopped guest; reading log and events by physical address
+PC=0x400816c0 wait_here at arch/aarch64/main.c:47 PSTATE=0x600003c5
+  1 start  cpu=0 a=0x1 b=0x0
+  2 frames cpu=0 a=0x3f6 b=0x404d0
+  3 take   cpu=0 a=0x400da000 b=0x3f5
+  4 give   cpu=0 a=0x400da000 b=0x3f6
+  5 trap   cpu=0 a=0x40080098 b=0x3c
+  6 trial  cpu=0 a=0x400816b8 b=0x0
+PASS host recovered 6 sealed events and matched log
+
+[leak] QEMU virt / tcg / 1 vCPU / 256 MiB
+GLIMMUNG A0 EL1 FDT=0x48000000 PL011=0x9000000 CNTFRQ=62500000
+frames pool=1024 free=1014 frame=0x400da000 double-give=rejected
+BRK pc=0x40080098 esr=0xf2000047 ERET=ok
+trial leak: 1013 frames are free
+OBSERVE leak
+QMP stopped guest; reading log and events by physical address
+PC=0x400816c0 wait_here at arch/aarch64/main.c:47 PSTATE=0x600003c5
+Outstanding frames: 0x40103000
+PASS host recovered 206 sealed events and matched log
+
+[tidy] QEMU virt / tcg / 1 vCPU / 256 MiB
+GLIMMUNG A0 EL1 FDT=0x48000000 PL011=0x9000000 CNTFRQ=62500000
+frames pool=1024 free=1014 frame=0x400da000 double-give=rejected
+BRK pc=0x40080098 esr=0xf2000047 ERET=ok
+trial tidy: 1014 frames are free
+OBSERVE tidy
+QMP stopped guest; reading log and events by physical address
+PC=0x400816c0 wait_here at arch/aarch64/main.c:47 PSTATE=0x600003c5
+Outstanding frames: none
+PASS host recovered 207 sealed events and matched log
+
+Completed all on tcg
