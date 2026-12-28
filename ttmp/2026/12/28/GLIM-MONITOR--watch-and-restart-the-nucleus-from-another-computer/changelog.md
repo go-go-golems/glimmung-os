@@ -37,3 +37,7 @@ A page for the browser at `GET /`, opened with `tools/glim open`. Lab 9.
 
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/page/page.js — What the page asks and how it shows it
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/tests/page.mjs — A developer's way through the page
+
+## 2026-12-28
+
+Two reports are in the vault and in `reports/`: how the monitor is built, and what it does with a nucleus. Writing them showed that `freeze` restarts the machine if the nucleus has emptied its trap table. Labs 2, 6 and 8 and three comments are corrected.

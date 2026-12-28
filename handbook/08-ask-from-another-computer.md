@@ -303,10 +303,10 @@ with `filter-buffer` in `tools/qemu.sh` is this timer.
 showed that our side had closed the connection. After 10 seconds without a
 message the monitor took the other computer for gone.
 
-It was not gone. Its first message had been lost, and it repeats that one after
-6 seconds. Then the next message was lost as well. Each side doubles its waiting
-time with every loss, so ten seconds of silence can be quite normal. Now we wait
-30.
+It was not gone. It was repeating a message that had been lost. QEMU's network
+waits 1.35 seconds before it repeats one, and twice as long each time the same
+message is lost again: 2.7, 5.4, then 10.8 seconds. So more than ten seconds of
+silence can be quite normal. Now we wait 30.
 
 ## Try it
 

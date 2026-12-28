@@ -24,5 +24,5 @@ void tcp_answer(u32 connection, const void *head, u32 head_bytes,
 void http_begin(u32 connection);
 void http_take(u32 connection, const u8 *bytes, u32 n);
 
-/* For tests: every n-th message in each direction gets lost. 0: none. */
+/* For tests: every n-th message gets lost, whichever way it goes. 0: none. */
 extern u32 tcp_lose;

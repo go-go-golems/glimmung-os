@@ -19,3 +19,7 @@ Diagrams in labs 2 to 6: the 571 frames in use, the way of a trap and its stack,
 ## 2026-12-28
 
 The reports from the Obsidian vault are in `reports/`, unchanged, and the reader has a page and a list for them. Obsidian's links lead from one report to another. The repository has a README.
+
+## 2026-12-28
+
+READMEs in `nucleus/`, `monitor/`, `lib/`, `tools/` and `reader/`. All four reports are in `reports/`. The browser's test waits until its server knows the names.

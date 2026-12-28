@@ -55,9 +55,12 @@ function folder(pre, paths, text) {
 }
 // a ticket's path without its date and title
 const short = p => p.replace(/^ttmp\/[\d/]+\/([^/]+?)--[^/]*/, '$1');
+// 'handbook/01-the-first-line.md' is '1  the first line'
 const labName = p =>
   p
-    .slice('handbook/'.length, -'.md'.length)
+    .split('/')
+    .pop()
+    .replace(/\.md$/, '')
     .replace(/^0?(\d+)-/, '$1  ')
     .replaceAll('-', ' ');
 

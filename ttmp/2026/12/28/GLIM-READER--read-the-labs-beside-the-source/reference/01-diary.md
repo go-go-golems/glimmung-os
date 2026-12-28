@@ -185,3 +185,46 @@ comes up, the labs link the section of the manual, and each link was compared wi
 
 ### Technical details
 - `SHORT=1 tools/careful.sh reader/check.sh`: 83 checks in the browser.
+
+## Step 4: Reports and READMEs
+
+The reports from the vault are in the repository now, and the reader shows them. The repository has a page that greets a visitor, and the five folders that people ask about first have one each.
+
+### Prompt Context
+**User prompts (verbatim):** "add the reports into the repo and the lab web as well. (including the previous ones)", "Add a ncie README landing page", "add READMEs in nucleus and monitor", "and tools/", "and reader/", "and lib/"
+**Assistant interpretation:** Everything that explains the system should be reachable from the repository, and each folder should say what it is.
+**Inferred user intent:** Somebody who finds the repository can start without a guide.
+**Commit (code):** b10f3fa — "Show the reports in the reader, and greet a visitor with a README", and the one after it
+
+### What I did
+- `reports/NN-title.md` are unchanged copies, numbered in reading order. The vault keeps the originals.
+- `reader/text.js` follows Obsidian's `[[note]]` to our copy, or shows the words if there is none.
+- READMEs at the top and in `nucleus/`, `monitor/`, `lib/`, `tools/` and `reader/`.
+
+### Why
+- **A folder's README has what no single file can say**: the order of a start, the list of requests, which names are read from outside. What a file does stands at its own top.
+
+### What worked
+- Writing the README of `lib/` made a dependency visible that no document had: the monitor finds `the_log`, `the_crash` and `the_stop` by their names, so these names belong to the agreement.
+
+### What didn't work
+- I committed `b10f3fa` with the words "Tested: reader/check.sh" although 2 of the browser's checks had failed in that run: `reading: locator.waitFor: Timeout 8000ms exceeded`. The commit stood in the same command as the test and did not depend on its result.
+- The failure was the test's own. A new server reads all names first. Beside other work the first answers took 3 s, and in two runs more than the 8 s that the test allows. The test now asks for these files once before it begins.
+
+### What I learned
+- A test and the commit that relies on it do not belong into one command, unless `&&` stands between them.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- The table of requests in `monitor/README.md` repeats `routes.c`. Nothing compares them.
+
+### What should be done in the future
+- `boot/`, `arch/` and `tests/` have no README.
+
+### Code review instructions
+- Open the README in the reader and follow its links.
+
+### Technical details
+- `SHORT=1 tools/careful.sh reader/check.sh`: 95 checks in the browser.

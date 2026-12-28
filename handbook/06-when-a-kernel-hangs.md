@@ -72,8 +72,12 @@ monitor could read registers that are not there yet. `__ATOMIC_RELEASE` tells
 the compiler and the processor: everything before this write has to be visible
 before it. `__ATOMIC_ACQUIRE` is the counterpart for the reader.
 
-After 10 ms the monitor stops waiting. A processor that has destroyed its table
-of traps never answers. That is a result, too.
+After 10 ms the monitor stops waiting and says that the processor does not
+answer. We tried this with a nucleus whose entry for the NMI leads into an
+endless loop. If the nucleus has emptied its whole table of traps, the NMI finds
+no handler at all, and the next section says what happens then: the machine
+restarts, and the monitor is lost with it. A new nucleus can be sent in both
+cases. In the second one, send it without `freeze` before.
 
 ### Whom not to interrupt
 

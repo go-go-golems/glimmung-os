@@ -87,8 +87,8 @@ the frame at address 0 is never handed out, because 0 means "none". Together
 ### One bit for each frame
 
 How do we remember which frames are free? The simplest structure is a row of
-bits, one for each frame, with 1 for *taken*. For 512 MiB that is 15,852 bytes.
-For the laptop's 48 GiB it is about 1.5 MB.
+bits, one for each frame, with 1 for *taken*. We keep them in groups of 64, so
+for 512 MiB that is 15,856 bytes. For the laptop's 48 GiB it is about 1.5 MB.
 
 There is a second usual way: a chain in which every free frame contains the
 address of the next one. It needs no extra memory, and taking a frame is one

@@ -62,7 +62,14 @@ need to know C and what a pointer is, nothing about kernels.
 **The reports** tell the same work from its end: what we believed, what corrected
 it, and what we would do again.
 
-- [How a stopped kernel names its own line after the restart](reports/02-how-a-stopped-kernel-names-its-own-line-after-the-restart.md)
+1. [From the first instruction to memory that can be trusted](reports/01-from-the-first-instruction-to-memory-that-can-be-trusted.md)
+   (labs 1 to 4)
+2. [How a stopped kernel names its own line after the restart](reports/02-how-a-stopped-kernel-names-its-own-line-after-the-restart.md)
+   (labs 3 and 4)
+3. [A second kernel that answers over the network](reports/03-a-second-kernel-that-answers-over-the-network.md)
+   (labs 5, 7 and 8)
+4. [Holding, reading and replacing a running kernel](reports/04-holding-reading-and-replacing-a-running-kernel.md)
+   (labs 6 and 9)
 
 **A local web page** shows labs, reports, diaries and source side by side. Every
 name in the source and in the texts is a link:
@@ -96,12 +103,13 @@ flowchart LR
 |---|---|
 | `boot/` | the loader, and what it agrees with the kernels: boot record, crash record, file format |
 | `arch/x86_64/` | what only this processor has: page tables, traps, the start of another processor |
-| `lib/` | what both kernels use |
-| `nucleus/` | the kernel |
-| `monitor/` | the second kernel: USB, network, HTTP and its page |
-| `tests/`, `tools/` | `tests/run.sh` starts real machines in the simulator |
+| [`lib/`](lib/README.md) | what both kernels use |
+| [`nucleus/`](nucleus/README.md) | the kernel |
+| [`monitor/`](monitor/README.md) | the second kernel: USB, network, HTTP and its page |
+| [`tools/`](tools/README.md) | build it, start it, look into it |
+| `tests/` | `tests/run.sh` starts whole machines in the simulator and checks what they say |
 | `handbook/`, `reports/` | the labs and the reports |
-| `reader/` | the local web page |
+| [`reader/`](reader/README.md) | the local web page |
 | `ttmp/` | a folder for each piece of work: design, diary with every wrong turn, tasks |
 
 ## Where it stands

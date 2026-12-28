@@ -77,12 +77,13 @@ const group = key =>
   ['file', 'name'].includes(parse(key)?.kind) ? 'src' : 'read';
 function label(key) {
   const p = parse(key),
-    lab = /^handbook\/(\d+)-(.*)\.md$/.exec(p.path || ''),
+    numbered = /^(handbook|reports)\/(\d+)-.*\.md$/.exec(p.path || ''),
     hint = 'Drag to move. Shift and an arrow key splits.';
   let text = LISTS[p.key]?.[1] || p.id || '',
     small = p.at ? 'lab ' + +p.at.slice(4) : '';
   if (p.kind === 'name') text = p.id.split('/').pop().split(':')[0];
-  else if (lab) text = `Lab ${+lab[1]}`;
+  else if (numbered)
+    text = (numbered[1] === 'reports' ? 'Report ' : 'Lab ') + +numbered[2];
   else if (p.path) {
     text = p.path.split('/').pop();
     small ||= p.path.startsWith(OLD)

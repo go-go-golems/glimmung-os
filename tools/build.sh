@@ -50,7 +50,7 @@ $link -o out/monitor.elf $shared_objects $monitor_objects
 { echo "["; cat out/obj/*.json | sed '$ s/,$//'; echo "]"; } \
     >out/compile_commands.json
 # The card gets the kernels with the names of their functions, but without the
-# numbers of source lines, which are ten times as large. Those stay here under
+# numbers of source lines, which are twice as large. Those stay here under
 # the build's number, so that tools/where can explain an older build, too.
 for kernel in nucleus monitor; do
     llvm-objcopy --strip-debug out/$kernel.elf out/card/$kernel.elf

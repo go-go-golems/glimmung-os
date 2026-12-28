@@ -1,0 +1,83 @@
+# The nucleus
+
+This is the kernel of Glimmung OS. It is going to hold only what must stay true
+even if a program stops at its very next instruction: who owns which memory, who
+may send a message to whom, which thread runs. Drivers, the network, the screen
+and every service will run outside of it.
+
+Today it is at the beginning. It starts, finds out which memory is free, checks
+that, and can report its own crashes. There are no programs yet.
+
+```sh
+tools/build.sh
+tools/qemu.sh                   # start it, and show its log
+tools/qemu.sh trial=memory      # and let it try out all free memory
+```
+
+## What happens at a start
+
+1. Whoever starts it, the loader or the monitor, puts it into memory, builds its
+   first page tables and writes a **boot record**
+   ([`boot/bootinfo.h`](../boot/bootinfo.h)): which memory there is, what is in
+   use, which processors it may have. It looks for nothing else.
+2. `start` in [`arch/x86_64/entry.S`](../arch/x86_64/entry.S) is its first
+   instruction, and calls `kernel_main()` in [`main.c`](main.c).
+3. `kernel_start()` in [`lib/kernel/start.c`](../lib/kernel/start.c) reads the
+   boot record and puts the processor into a state of which we know everything.
+   From here on, an instruction that fails gives a report.
+4. `frames_start()` notes for each page of memory whether it is free.
+   `frames_agree()` compares that with the page tables. If they contradict each
+   other, the nucleus says where, and stops.
+5. If the settings contain `trial=NAME`, that trial runs. Then the processor
+   sleeps.
+
+## Files
+
+| File | What it does |
+|---|---|
+| `main.c` | the steps above |
+| `memory/frames.c` | which pages of physical memory are free; take one, give one back |
+| `trials.c` | tests that need the real machine |
+
+Most of the trials break something on purpose:
+
+| `trial=` | What it does |
+|---|---|
+| `memory` | writes to every free page and reads it back |
+| `null` | writes through a null pointer |
+| `constant` | writes to a constant |
+| `data` | runs data as if it were code |
+| `divide` | divides by zero |
+| `address` | uses an address that cannot exist |
+| `stack` | calls itself until the stack is full |
+| `breakpoint` | stops at a breakpoint, and goes on |
+| `neighbour` | writes to memory that is kept back from it |
+| `hang` | waits forever, with interrupts switched off |
+
+## Rules
+
+- **It knows no names.** No service, runtime or window appears in here, and no
+  monitor. Adding a program to the system must leave `nucleus.elf` unchanged.
+- **There is one nucleus.** Development and the finished system start the same
+  file.
+- **A file appears with its first caller.** `execution/`, `ipc/` and `device/`
+  are planned for milestone 3 and do not exist yet.
+
+## Change it while it runs
+
+```sh
+KEEP=1 WAIT=600 PROCESSORS=3 tools/qemu.sh monitor=on &
+tools/glim log -f
+```
+
+Change a line here. In a second terminal, `tools/build.sh && tools/glim start`
+puts the new nucleus into the place of the old one, in about two seconds.
+
+## Read on
+
+- Labs [2](../handbook/02-which-memory-is-free.md),
+  [3](../handbook/03-when-an-instruction-fails.md) and
+  [4](../handbook/04-a-record-that-survives.md) build what is here.
+- [From the first instruction to memory that can be trusted](../reports/01-from-the-first-instruction-to-memory-that-can-be-trusted.md)
+  tells how it came about.
+- `tests/memory.c` runs the code for free memory on your computer.

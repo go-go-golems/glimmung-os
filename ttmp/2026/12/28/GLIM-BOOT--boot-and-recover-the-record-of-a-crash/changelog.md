@@ -39,3 +39,7 @@ Steps 3 to 5: every exception is reported with its line; the crash record surviv
 ## 2026-12-28
 
 Milestone M1's report is in the vault: Projects/2026/12/28, "How a stopped kernel names its own line after the restart". A model's reading as a newcomer is in sources/. The step on the laptop is still open.
+
+## 2026-12-28
+
+A report on labs 1 to 4 is in the vault and in `reports/`: "From the first instruction to memory that can be trusted". The model's reading is in sources/.

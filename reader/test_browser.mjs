@@ -21,6 +21,10 @@ const port = 20000 + (process.pid % 20000),
     stdio: ['ignore', 'pipe', 'inherit'],
   });
 await new Promise(go => server.stdout.once('data', go));
+// A new server first reads all names, of our source as it is and as of lab 1.
+// That takes seconds, and longer beside other work. The page is not to blame.
+for (const at of ['', '&at=lab-01'])
+  await (await fetch(AT + '/api/file?path=boot/image.c' + at)).text();
 
 const bad = [];
 let good = 0;

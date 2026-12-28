@@ -325,3 +325,47 @@ the memory behind any name or address. Freeze, continue, start again and send a 
 
 ### Technical details
 - The four files have 22,981 bytes. The monitor grew from 65,528 to 86,424.
+
+## Step 7: Two reports, and what writing them found
+
+Two reports for the vault describe the monitor: how it is built and what it does with a nucleus. Their authors ran the examples again and compared our texts with the code. Five of our statements were wrong.
+
+### Prompt Context
+**User prompt (verbatim):** "write a vault report on the first part (lab 1-4 I think), then one about the new debug / http kernel, then a third about the monitor. Do a single deepseek review cycle. Launch subagents."
+**Assistant interpretation:** Three reports by three helpers at the same time, each read once by the newcomer model and revised once.
+**Inferred user intent:** Understand what was built without reading the diaries.
+**Commit (docs):** `ea26525` in the vault. Copies are in `reports/`, the model's readings in `sources/`.
+
+### What I did
+- I read each report completely and compared its numbers with the diary and the source before the commit.
+
+### Why
+- N/A
+
+### What worked
+- The model saw a contradiction: a processor without its trap table "never answers", and an NMI without a handler resets the machine. A trial decided it.
+
+### What didn't work
+- **With an empty trap table, `freeze` restarts the whole machine.** Lab 6 and `monitor/nucleus.h` said that such a processor does not answer. That is true only if entry 2 still leads somewhere. Replacing the nucleus without `freeze` works in both cases. The texts are corrected. Looking at entry 2 before the NMI is a task now.
+- Lab 8 explained the 10 seconds with a lost first message. The committed code never drops that one. QEMU's pauses of 1.35, 2.7, 5.4 and 10.8 s are the reason; the first was seen in a recording, the others are calculated by doubling.
+- `tcp.h` said that every n-th message *in each direction* is lost. There is one counter for both.
+- `build.sh` said that line numbers are ten times as large as the rest. It is twice.
+- Lab 2 gave 15,852 bytes for the bits. They are kept in groups of 64, so it is 15,856.
+
+### What I learned
+- Two of our documents contradicted each other for hours, and each was convincing alone. A reader who sees both in one text notices it.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- With `lose=7`, the monitor answers repeated FINs after the end of a connection with several RSTs. The files arrived complete.
+
+### What should be done in the future
+- Check entry 2 before the NMI.
+
+### Code review instructions
+- `reports/03-…` and `reports/04-…`, beside `sources/newcomer-vault-report-*.md`.
+
+### Technical details
+- Only comments changed in the code. All tests ran once more.

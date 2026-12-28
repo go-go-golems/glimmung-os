@@ -9,3 +9,4 @@
 - [ ] History in memory: SQLite with events of every run and the first live tables
 - [ ] History on the card: storage driver, debug partition, batches, thinning, and a script that extracts the database
 - [ ] Laptop: repeat the whole demonstration there, and test a second Ethernet address on the adapter
+- [ ] Before the NMI, look whether entry 2 of the nucleus's trap table is usable. With an empty table, freeze restarts the whole machine (tried for the third report, 28 December 2026) <!-- t:htn2 -->
