@@ -91,7 +91,7 @@ removable, and you have to type the card's size before it writes.
 ```sh
 lsblk
 tools/make-card --check /dev/sdX        # only say whether it would be accepted
-sudo tools/make-card /dev/sdX
+sudo tools/make-card /dev/sdX            # or with settings: … /dev/sdX trial=null
 ```
 
 ## The key

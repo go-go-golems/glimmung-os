@@ -5,6 +5,9 @@
   sudo tools/make-card /dev/sdX        a card. EVERYTHING ON IT IS LOST
   tools/make-card --check /dev/sdX     only say whether it would be accepted
 
+Words like trial=null behind the name become lines of glimmung.cfg on the card,
+as for tools/qemu.sh.
+
 A card gets a partition table (GPT) with three partitions:
 
   boot    1 GiB, FAT32: the loader, the kernels and glimmung.cfg with the
@@ -102,7 +105,7 @@ def may_replace(path):
         return stat.S_ISREG(os.stat(path).st_mode) and f.read(16) == MARK
 
 
-def write(path):
+def write(path, settings):
     table = f"""label: gpt
 start={BOOT_AT // SECTOR}, size={BOOT_SIZE // SECTOR}, type={BOOT_TYPE}, name="GLIMMUNG BOOT"
 size={DEBUG_SIZE // SECTOR}, type={DEBUG_TYPE}, name="GLIMMUNG DEBUG"
@@ -121,7 +124,8 @@ size={STORE_SIZE // SECTOR}, type={STORE_TYPE}, name="GLIMMUNG STORE"
     # The monitor answers only to who has this key. tools/glim reads it here.
     run("mcopy", "-i", fat, "-", "::glimmung.cfg",
         text=f"key={read(here, 'out/key')}\n"
-             f"web_key={read(here, 'out/web-key')}\n")
+             f"web_key={read(here, 'out/web-key')}\n" +
+             "".join(f"{line}\n" for line in settings))
 
     parts = re.findall(r"start= *(\d+), size= *(\d+), .*?uuid=([0-9A-F-]+)",
                        run("sfdisk", "--dump", path))
@@ -143,6 +147,8 @@ size={STORE_SIZE // SECTOR}, type={STORE_TYPE}, name="GLIMMUNG STORE"
 
 def main():
     words = [w for w in sys.argv[1:] if w != "--check"]
+    settings = [w for w in words[1:] if re.fullmatch(r"\w+=\S*", w)]
+    words = [w for w in words if w not in settings]
     if len(words) != 1:
         sys.exit(__doc__)
     path = words[0]
@@ -151,7 +157,7 @@ def main():
             sys.exit(f"make-card: {path} is no image of ours, so it stays")
         with open(path, "wb") as f:
             f.truncate(SMALLEST)  # takes only the room that is written
-        write(path)
+        write(path, settings)
         return print(f"make-card: {path} is ready. "
                      f"DISK={path} tools/qemu.sh starts it.")
     why = objection(path)
@@ -162,7 +168,7 @@ def main():
     confirm(path)
     if why := objection(path):  # it may have been mounted meanwhile
         sys.exit(f"make-card: {path} is refused: {why}")
-    write(path)
+    write(path, settings)
     run("blockdev", "--rereadpt", path)
     print(f"make-card: {path} is ready")
 
