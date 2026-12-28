@@ -258,8 +258,7 @@ that crashed. The line number is that of the old file, before your ten lines.
 
 1. A machine that hangs without a trap, for example in an endless loop. A
    third failure in a row, as in lab 1. Also a fault in the firmware's own
-   function while it stores the record. Labs 5 and 6 are about the first of
-   these.
+   function while it stores the record. Lab 6 is about the first of these.
 2. The crash may happen so early that the next nucleus does not get as far as
    printing anything. The loader has not changed, and it has just worked.
 3. Yes. That page fault is delivered on the ordinary stack, and 1 KiB is left.

@@ -1,7 +1,9 @@
 /* trials.c — see trials.h */
 #include "trials.h"
-#include "log.h"
+#include "../lib/kernel/log.h"
 #include "memory/frames.h"
+
+static const struct boot_info *boot;
 
 /* Takes every free frame, writes its own address into it, and reads them all
  * back. If two of them were the same memory, or if one belonged to the kernel,
@@ -67,6 +69,17 @@ static u64 deeper(u64 n) {
 }
 static void trial_stack(void) { log("%llu\n", deeper(0)); }
 
+/* the memory of another kernel, if there is one */
+static void trial_neighbour(void) {
+    const struct used_range *other = used_for(boot, USE_KEPT_BACK);
+    if (!other) {
+        log("trial neighbour: no memory is kept back from us\n");
+        return;
+    }
+    volatile u64 *p = (volatile u64 *)(DIRECT + other->start);
+    *p = 1; /* planted: neighbour */
+}
+
 static void trial_breakpoint(void) {
     __asm__ volatile("int3");
     log("trial breakpoint: and on it goes\n");
@@ -80,9 +93,11 @@ static const struct {
     { "constant", trial_constant }, { "data", trial_data },
     { "divide", trial_divide },     { "address", trial_address },
     { "stack", trial_stack },       { "breakpoint", trial_breakpoint },
+    { "neighbour", trial_neighbour },
 };
 
-void trial_start(const char *name) {
+void trial_start(const char *name, const struct boot_info *b) {
+    boot = b;
     for (size_t i = 0; i < COUNT(trials); i++)
         if (same_text(name, trials[i].name)) {
             trials[i].run();

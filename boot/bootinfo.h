@@ -8,7 +8,7 @@
 #include "../lib/base/base.h"
 
 #define BOOT_MAGIC 0x544f4f424d494c47ull /* "GLIMBOOT" */
-enum { BOOT_VERSION = 1 };
+enum { BOOT_VERSION = 2 };
 
 /* ---- how a kernel sees memory ----
  *
@@ -66,8 +66,17 @@ enum use {
     USE_TABLES,   /* its first page tables */
     USE_RECORD,   /* this record and what it points to */
     USE_BUNDLE,   /* files that were loaded together with the kernel */
-    USE_KEPT_BACK /* somebody else's: neither read it nor map it */
+    /* START_PAGES pages below 1 MiB. Another processor begins there, because
+     * its first instructions cannot reach any higher (launch.h). */
+    USE_START_CODE,
+    USE_KEPT_BACK, /* somebody else's: neither read it nor map it */
+    /* A kernel that shares the machine with another one gets these two. It
+     * takes memory for itself only from the first, and puts the other kernel
+     * into the second. */
+    USE_OWN_MEMORY,
+    USE_NEXT_KERNEL
 };
+enum { START_PAGES = 2 };
 
 struct used_range {
     u64 start, pages;
@@ -90,7 +99,7 @@ struct boot_info {
 
     /* memory: the firmware's map, each entry map_stride bytes long */
     u64 map, map_bytes, map_stride;
-    struct used_range used[12];
+    struct used_range used[16];
     u32 used_count, kept_device_count;
     struct kept_device kept_devices[8];
 
@@ -103,8 +112,11 @@ struct boot_info {
      * addresses to themselves, as the firmware's functions need it. The kernel
      * then changes to tables, where low addresses are not mapped at all. */
     u64 tables, firmware_tables;
-    u64 firmware_services; /* EFI_RUNTIME_SERVICES, or 0: there are none */
+    /* EFI_RUNTIME_SERVICES, or 0: this kernel must not call the firmware */
+    u64 firmware_services;
     u64 acpi_root;
+
+    u32 serial_port, unused; /* 0: do not use it */
 
     u64 ticks_per_ms; /* of the processor's time stamp counter */
     u64 loader_started, loader_finished;
@@ -113,6 +125,14 @@ struct boot_info {
     u64 settings, settings_bytes;
     u64 bundle, bundle_bytes;
 };
+
+/* The first of the used ranges with this use, or 0 */
+static inline const struct used_range *used_for(const struct boot_info *boot,
+                                                u32 use) {
+    for (u32 i = 0; i < boot->used_count && i < COUNT(boot->used); i++)
+        if (boot->used[i].use == use) return &boot->used[i];
+    return 0;
+}
 
 /* The kernel's first instruction runs with interrupts off, in 64-bit mode, on
  * the stack below STACK_TOP, with the record's physical address in RDI. */

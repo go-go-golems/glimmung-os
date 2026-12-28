@@ -68,6 +68,10 @@ static inline u64 ticks(void) {
 }
 
 static inline void relax(void) { __asm__ volatile("pause"); }
+/* the boot record says how many ticks a millisecond has */
+static inline void wait_ticks(u64 n) {
+    for (u64 start = ticks(); ticks() - start < n;) relax();
+}
 
 _Noreturn static inline void stop_here(void) {
     for (;;) __asm__ volatile("cli; hlt");

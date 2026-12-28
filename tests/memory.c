@@ -7,7 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-enum { MEMORY = 64 << 20, TABLES = 200 };
+enum { MEMORY = 64 << 20 };
 static u8 *memory;
 static struct image image;
 static int failures;
@@ -23,19 +23,11 @@ static struct firmware_range range(u32 type, u64 start, u64 end) {
 }
 
 /* The memory as a loader leaves it. The firmware kept two parts for itself, and
- * the loader's part, from 32 MiB on, has the usual five things in it. */
-static struct boot_info *machine(void) {
+ * the loader's part, from 32 MiB on, has the usual four things in it. */
+static struct boot_info *machine_with(const struct boot_info *more) {
     memset(memory, 0xcc, MEMORY); /* whoever relies on zeros will notice */
     struct region r = { 32 << 20, 48 << 20, (u64)memory };
-    u64 record = take_pages(&r, 2), stack = take_pages(&r, STACK_PAGES);
-    u64 copy = image_copy(&image, &r);
-    struct region tables = { take_pages(&r, TABLES), 0, (u64)memory };
-    tables.end = tables.next + TABLES * PAGE;
-
-    struct boot_info *boot = at(&r, record);
-    boot->map = record + PAGE;
-    boot->map_stride = 48; /* as real firmware does it: larger than ours */
-    struct firmware_range map[] = {
+    const struct firmware_range map[] = {
         range(RANGE_BOOT_DATA, 0, 0xa0000),
         range(RANGE_FREE, 1 << 20, 32 << 20),
         range(RANGE_LOADER_DATA, 32 << 20, 48 << 20),
@@ -43,22 +35,21 @@ static struct boot_info *machine(void) {
         range(RANGE_FREE, 50 << 20, MEMORY),
         range(11 /* device registers */, 0xfec00000, 0xfed00000),
     };
+    struct boot_info draft = *more;
+    draft.map = 60 << 20; /* where the loader had it before */
+    draft.map_stride = 48; /* as real firmware does it: larger than ours */
+    draft.map_bytes = COUNT(map) * 48;
     for (size_t i = 0; i < COUNT(map); i++)
-        memcpy(at(&r, boot->map + i * 48), &map[i], sizeof map[i]);
-    boot->map_bytes = sizeof map / sizeof *map * 48;
-    const struct used_range used[] = {
-        { copy, image.pages, USE_IMAGE, 0 },
-        { stack, STACK_PAGES, USE_STACK, 0 },
-        { tables.next, TABLES, USE_TABLES, 0 },
-        { record, 2, USE_RECORD, 0 },
-    };
-    boot->used_count = COUNT(used);
-    memcpy(boot->used, used, sizeof used);
-    if (!build_tables(boot, &tables, &image, copy, stack)) {
-        puts("no room for page tables");
+        memcpy(memory + draft.map + i * 48, &map[i], sizeof map[i]);
+    u64 record = place_kernel(&r, &image, &draft);
+    if (!record) {
+        puts("no room for the kernel");
         exit(1);
     }
-    return boot;
+    return at(&r, record);
+}
+static struct boot_info *machine(void) {
+    return machine_with(&(struct boot_info){ 0 });
 }
 
 static void ordinary(void) {
@@ -70,8 +61,9 @@ static void ordinary(void) {
     check(frames_agree(&f, boot, &why), "list and page tables agree");
     /* 0xa0 + 0x1f00 + 0x1000 + 0xe00 pages are free; without address 0, one
      * page for the list itself, and what the loader has put down */
-    u64 expected = 0xa0 + 0x1f00 + 0x1000 + 0xe00 - 1 - 1 - image.pages -
-                   STACK_PAGES - TABLES - 2;
+    u64 expected = 0xa0 + 0x1f00 + 0x1000 + 0xe00 - 1 - 1;
+    for (u32 i = 0; i < boot->used_count; i++) expected -= boot->used[i].pages;
+    check(boot->used_count == 4, "four ranges are in use");
     check(f.free == expected, "the number of free frames is right");
 
     static u8 seen[MEMORY / PAGE];
@@ -125,14 +117,44 @@ static void strange_maps(void) {
     frames_start(&f, boot, (u64)memory);
     check(frame_is_taken(&f, 20 << 20) && !frame_is_taken(&f, 21 << 20),
           "if two entries disagree, the frame is not handed out");
-    /* somebody else's memory in the middle of a free range */
-    boot = machine();
-    boot->used[boot->used_count++] =
-        (struct used_range){ 10 << 20, 512, USE_KEPT_BACK, 0 };
+}
+
+/* The physical address that the kernel's own tables show at DIRECT + p, or 0 */
+static u64 shown(const struct boot_info *boot, u64 p) {
+    u64 table = boot->tables, v = DIRECT + p;
+    for (int shift = FIRST_SHIFT;; shift -= SHIFT_STEP) {
+        u64 entry = ((u64 *)(memory + table))[v >> shift & 511];
+        if (!(entry & PRESENT)) return 0;
+        table = entry & ENTRY_ADDRESS;
+        if (shift == LAST_SHIFT || entry & LARGE)
+            return table | (v & ((1ull << shift) - 1));
+    }
+}
+
+/* Two neighbours in the middle of free memory, and one across its beginning */
+static void kept_back(void) {
+    const struct boot_info more = {
+        .used = { { (10 << 20) + 3 * PAGE, 512, USE_KEPT_BACK, 0 },
+                  { (12 << 20) + 3 * PAGE, 5, USE_KEPT_BACK, 0 },
+                  { (1 << 20) - PAGE, 2, USE_KEPT_BACK, 0 } },
+        .used_count = 3
+    };
+    struct boot_info *boot = machine_with(&more);
+    struct frames f;
     frames_start(&f, boot, (u64)memory);
-    check(frame_is_taken(&f, 10 << 20) && frame_is_taken(&f, (12 << 20) - 1) &&
-              !frame_is_taken(&f, 12 << 20),
-          "memory that is kept back is not handed out");
+    int handed_out = 0, seen = 0, hidden = 0;
+    for (u64 p = PAGE; p < MEMORY; p += PAGE) {
+        int kept = 0;
+        for (int i = 0; i < 3; i++)
+            kept |= p >= more.used[i].start &&
+                    p < more.used[i].start + more.used[i].pages * PAGE;
+        handed_out |= kept && !frame_is_taken(&f, p);
+        seen |= kept && shown(boot, p);
+        hidden |= !kept && (p < 0xa0000 || p >= 1 << 20) && shown(boot, p) != p;
+    }
+    check(!handed_out, "memory that is kept back is not handed out");
+    check(!seen, "and does not appear in the kernel's page tables");
+    check(!hidden, "all other memory does");
 }
 
 int main(void) {
@@ -145,8 +167,9 @@ int main(void) {
     ordinary();
     one_is_missing(0, "a part of the kernel");
     one_is_missing(1, "the kernel's stack");
-    one_is_missing(2, "a page table");
-    one_is_missing(3, "the boot record");
+    one_is_missing(2, "the boot record");
+    one_is_missing(3, "a page table");
     strange_maps();
+    kept_back();
     return failures != 0;
 }

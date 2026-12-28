@@ -47,7 +47,7 @@ test_half() {
     with_nucleus "$out/half.elf" "the end of the file is missing"
 }
 test_text() { with_nucleus /etc/hostname "this is not an ELF file"; }
-test_none() { with_nucleus none "there is no nucleus.elf"; }
+test_none() { with_nucleus none "nucleus.elf is missing"; }
 
 # the memory code, compiled for the workstation
 test_memory() {
@@ -119,6 +119,34 @@ test_refuse() {
     tools/make-card "$out/not-a-card" && bad=1
     cmp AGENTS.md "$out/not-a-card" && [ $bad = 0 ]
 }
+
+# ---- two kernels: these need a second processor ----
+# the monitor starts the nucleus, and we read the nucleus's log through it
+test_two() {
+    PROCESSORS=3 boots "the nucleus begins on processor 1" monitor=on &&
+        grep "^nucleus: boot 1, 2 processors" "out/run/test-$name/serial.txt"
+}
+# the nucleus writes into everything it calls free, and the monitor survives
+test_two_frames() {
+    PROCESSORS=2 boots "are free again" monitor=on monitor_memory=64 \
+        trial=memory
+    awk '/^trial memory/ { ok = $3 == $5 && $3 == $11 } END { exit !ok }' \
+        "out/run/test-$name/serial.txt"
+}
+# the nucleus crashes, the monitor does not, and the machine does not restart
+test_two_crash() {
+    PROCESSORS=2 UNTIL="Everything else goes on" \
+        boots "monitor: the nucleus has crashed" monitor=on trial=null &&
+        planted null "writing to 10" "out/run/test-$name/serial.txt"
+}
+# the monitor's memory does not exist for the nucleus
+test_neighbour() {
+    PROCESSORS=2 UNTIL="Everything else goes on" \
+        boots "monitor: the nucleus has crashed" monitor=on trial=neighbour &&
+        planted neighbour "where nothing is mapped" \
+            "out/run/test-$name/serial.txt"
+}
+test_alone() { boots "there is only one processor" monitor=on; }
 
 # this script calls itself for each of them
 if [ "${1:-}" = --one ]; then

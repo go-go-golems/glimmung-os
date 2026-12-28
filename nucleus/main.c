@@ -1,19 +1,11 @@
 /* main.c — the nucleus, from its first instruction in C. */
 #include "../arch/x86_64/cpu.h"
-#include "../arch/x86_64/processor.h"
-#include "../arch/x86_64/serial.h"
-#include "../boot/bootinfo.h"
-#include "build_id.h"
-#include "faults.h"
-#include "log.h"
+#include "../lib/kernel/log.h"
+#include "../lib/kernel/start.h"
 #include "memory/frames.h"
 #include "trials.h"
 
-_Noreturn static void refuse(const char *why) {
-    log("nucleus: %s. I stop here.\n", why);
-    log("nucleus: end of run\n");
-    stop_here();
-}
+const char kernel_name[] = "nucleus";
 
 static void memory_start(const struct boot_info *boot) {
     const char *wrong = frames_start(&the_frames, boot, DIRECT);
@@ -26,32 +18,23 @@ static void memory_start(const struct boot_info *boot) {
 }
 
 _Noreturn void kernel_main(u64 record) {
-    const struct boot_info *boot = (const void *)(DIRECT + record);
-    serial_start();
-    log("nucleus: build %s\n", build_name());
-    if (boot->magic != BOOT_MAGIC || boot->version != BOOT_VERSION ||
-        boot->size != sizeof *boot)
-        refuse("this is not a boot record I can read");
-    faults_start(boot);
-    processor_start(boot->tables);
+    const struct boot_info *boot = kernel_start(record);
     log("nucleus: boot %llu, %u processors, %llu ms after the loader began\n",
         boot->boot_number, boot->processor_count,
         (ticks() - boot->loader_started) / boot->ticks_per_ms);
     memory_start(boot);
 
-    char trial[32];
-    if (setting((const char *)(DIRECT + boot->settings), "trial", trial,
-                sizeof trial)) {
+    const char *settings = (const char *)(DIRECT + boot->settings);
+    char trial[32], repeat[8];
+    if (setting(settings, "trial", trial, sizeof trial)) {
         /* A trial that crashes would crash again after every restart. That is
          * only wanted for testing what the loader does then. */
-        char repeat[8];
         if (boot->crashes_in_a_row &&
-            !setting((const char *)(DIRECT + boot->settings), "repeat", repeat,
-                     sizeof repeat))
+            !setting(settings, "repeat", repeat, sizeof repeat))
             log("nucleus: the run before this one crashed, so there is no "
                 "trial\n");
         else
-            trial_start(trial);
+            trial_start(trial, boot);
     }
     log("nucleus: end of run\n");
     stop_here();

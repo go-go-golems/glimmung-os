@@ -1,6 +1,6 @@
 /* image.h — turn a kernel's file into a kernel that can run: check the file,
  * copy its parts into memory and build its first page tables. The UEFI loader
- * uses it.
+ * uses it for the first kernel, and the monitor for the nucleus.
  *
  * It works in a region of memory that the caller provides, and takes pages
  * from it one after the other. It never gives one back. */
@@ -38,7 +38,15 @@ int map(struct region *r, u64 root, u64 v, u64 p, u64 bytes, u64 rights);
 /* Maps the parts of the image, each with the rights that its file asks for. */
 int map_image(struct region *r, u64 root, const struct image *image,
               u64 copied_to);
-/* Builds the two sets of page tables that bootinfo.h describes and enters them
- * into the record, whose memory map has to be there already. 0: no room. */
-int build_tables(struct boot_info *boot, struct region *r,
-                 const struct image *image, u64 copied_to, u64 stack);
+
+/* Puts a kernel into r with everything that its first instruction needs: its
+ * image, a stack, a boot record and the page tables. The caller has written
+ * into *draft what it knows. The memory map, the settings and the bundle are
+ * copied from where the draft says they are. Memory that the draft lists as kept
+ * back does not appear in the kernel's own page tables. Returns the physical
+ * address of the finished record, or 0: r is too small. */
+u64 place_kernel(struct region *r, const struct image *image,
+                 const struct boot_info *draft);
+/* The map may be read once more into the finished record, because it is copied
+ * into this much room more than it needs. */
+enum { MAP_SPARE = PAGE };

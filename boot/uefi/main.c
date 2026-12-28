@@ -1,7 +1,9 @@
 /* main.c — the loader. The firmware starts it from the boot partition. It
- * reads the nucleus, puts it into memory, writes down what a kernel has to
- * know (bootinfo.h), leaves the firmware and jumps. */
+ * reads a kernel, puts it into memory, writes down what a kernel has to know
+ * (bootinfo.h), leaves the firmware and jumps. The kernel is the nucleus, or
+ * for development the monitor, which then starts the nucleus. */
 #include "../../arch/x86_64/cpu.h"
+#include "../acpi.h"
 #include "../crash.h"
 #include "../image.h"
 #include "efi.h"
@@ -41,13 +43,15 @@ _Noreturn static void give_up(const char *why) {
     stop_here();
 }
 
-static u64 pages(u64 n) {
-    u64 memory;
-    if (efi->boot->allocate_pages(0, 2 /* loader data */, n, &memory))
+/* n pages below the address highest. Their contents are random. */
+static u64 pages(u64 n, u64 highest) {
+    enum { AT_MOST = 1, LOADER_DATA = 2 };
+    u64 memory = highest;
+    if (efi->boot->allocate_pages(AT_MOST, LOADER_DATA, n, &memory) || !memory)
         give_up("the firmware has no memory left");
-    memset((void *)memory, 0, n * PAGE);
     return memory;
 }
+#define ANYWHERE (~0ull)
 
 /* ---- files on the partition that the loader came from ---- */
 static struct efi_file *open_root(void *image) {
@@ -63,7 +67,7 @@ static struct efi_file *open_root(void *image) {
     return root;
 }
 
-/* how many bytes of the file are in memory at to now; at most room */
+/* how many bytes of the file have been copied to to, at most room */
 static u64 read_file(struct efi_file *root, const wide *name, void *to,
                      u64 room) {
     struct efi_file *f;
@@ -72,6 +76,20 @@ static u64 read_file(struct efi_file *root, const wide *name, void *to,
     if (f->read(f, &bytes, to)) bytes = 0;
     f->close(f);
     return bytes;
+}
+
+struct file {
+    void *start;
+    u64 bytes;
+};
+static struct file read_kernel(struct efi_file *root, const wide *name,
+                               const char *shown) {
+    enum { MOST = 16 << 20 }; /* one page more: then it is too large */
+    struct file f = { (void *)pages(MOST / PAGE + 1, ANYWHERE), 0 };
+    f.bytes = read_file(root, name, f.start, MOST + 1);
+    if (f.bytes && f.bytes <= MOST) return f;
+    say("loader: %s is %s\n", shown, f.bytes ? "too large" : "missing");
+    give_up("there is no kernel to start");
 }
 
 /* adds text to the end of a file */
@@ -112,7 +130,9 @@ static u32 report_crash(struct efi_file *root) {
         put(&t, "loader: there is a crash record, but it is damaged\n");
         crash.in_a_row = 1;
     } else {
-        put(&t, "loader: the run before this one crashed\nloader: build ");
+        crash.kernel[sizeof crash.kernel - 1] = 0;
+        put(&t, "loader: the run before this one crashed\nloader: %s, build ",
+            crash.kernel);
         for (int i = 0; i < 8; i++) put(&t, "%02x", crash.build[i]);
         put(&t, ", boot %llu, %llu ms after it began, crash %u in a row\n",
             crash.boot_number, crash.milliseconds, crash.in_a_row);
@@ -130,13 +150,11 @@ static u32 report_crash(struct efi_file *root) {
     return crash.in_a_row;
 }
 
-/* ---- the memory map ---- */
-enum { MAP_PAGES = 16 };
-
-static u64 read_map(struct boot_info *boot) {
+/* ---- describing the machine ---- */
+static u64 read_map(struct boot_info *boot, u64 room) {
     u64 key;
     u32 version;
-    boot->map_bytes = MAP_PAGES * PAGE;
+    boot->map_bytes = room;
     if (efi->boot->memory_map(&boot->map_bytes, (void *)boot->map, &key,
                               &boot->map_stride, &version))
         give_up("the firmware does not tell its memory map");
@@ -155,10 +173,35 @@ static u64 measure_clock(void) {
     return (ticks() - before) / (MICROSECONDS / 1000);
 }
 
+static u64 find_acpi(void) {
+    const struct guid acpi = ACPI_ID;
+    for (u64 i = 0; i < efi->table_count; i++)
+        if (!memcmp(&efi->tables[i].id, &acpi, sizeof acpi))
+            return (u64)efi->tables[i].table;
+    return 0;
+}
+
 /* the number of the processor that executes this */
 static u32 this_processor(void) { return cpuid(1, 0).b >> 24; }
 
+/* With monitor=on in glimmung.cfg, two kernels share the machine. The monitor
+ * gets memory of its own and starts the nucleus by itself. */
+static int monitor_wanted(const char *settings, u64 *memory) {
+    char value[16];
+    if (!setting(settings, "monitor", value, sizeof value) ||
+        !same_text(value, "on"))
+        return 0;
+    u64 mebibytes = 0;
+    if (setting(settings, "monitor_memory", value, sizeof value))
+        for (const char *c = value; *c >= '0' && *c <= '9'; c++)
+            mebibytes = mebibytes * 10 + (u64)(*c - '0');
+    *memory = (mebibytes ? mebibytes : 256) << 20;
+    return 1;
+}
+
 EFI efi_status efi_main(void *self, struct efi_system *system) {
+    static u8 settings[PAGE], map[8 * PAGE];
+    enum { NEXT_KERNEL = 32 << 20, LOW_END = 0xa0000 };
     u64 started = ticks();
     efi = system;
     efi->boot->set_watchdog(0, 0, 0, 0);
@@ -170,65 +213,65 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
      * record is erased, so the next start after this one tries again. */
     if (crashes >= CRASHES_ALLOWED) give_up("it crashed too often in a row");
 
-    /* the nucleus's file. One byte more than allowed: then it is too large */
-    enum { FILE_ROOM = 4096 };
-    void *file = (void *)pages(FILE_ROOM + 1);
-    u64 bytes = read_file(root, L"nucleus.elf", file, FILE_ROOM * PAGE + 1);
-    if (!bytes) give_up("there is no nucleus.elf");
-    if (bytes > FILE_ROOM * PAGE) give_up("nucleus.elf is too large");
+    struct boot_info draft = {
+        .boot_number = boot_number,
+        .crashes_in_a_row = crashes,
+        .map = (u64)map,
+        .firmware_services = (u64)efi->runtime,
+        .acpi_root = find_acpi(),
+        .settings = (u64)settings,
+        .serial_port = 0x3f8,
+        .loader_started = started,
+        .ticks_per_ms = measure_clock(),
+    };
+    draft.settings_bytes =
+        read_file(root, L"glimmung.cfg", settings, sizeof settings - 1);
+    draft.processor_count =
+        acpi_processors(draft.acpi_root, this_processor(), draft.processors,
+                        COUNT(draft.processors));
+
+    /* the kernel that this loader starts */
+    u64 memory = 0;
+    int monitor = monitor_wanted((char *)settings, &memory);
+    const char *name = monitor ? "monitor.elf" : "nucleus.elf";
+    struct file file =
+        read_kernel(root, monitor ? L"monitor.elf" : L"nucleus.elf", name);
     struct image image;
-    const char *wrong = image_check(&image, file, bytes);
+    const char *wrong = image_check(&image, file.start, file.bytes);
     if (wrong) {
-        say("loader: nucleus.elf, %llu bytes: %s\n", bytes, wrong);
+        say("loader: %s, %llu bytes: %s\n", name, file.bytes, wrong);
         give_up("there is no kernel to start");
     }
+    if (monitor) {
+        struct file nucleus = read_kernel(root, L"nucleus.elf", "nucleus.elf");
+        draft.bundle = (u64)nucleus.start;
+        draft.bundle_bytes = nucleus.bytes;
+        use(&draft, pages(NEXT_KERNEL / PAGE, ANYWHERE), NEXT_KERNEL / PAGE,
+            USE_NEXT_KERNEL);
+    } else /* what is left over belongs to the nucleus like all other memory */
+        memory = (image.pages + 1024) * PAGE;
+    use(&draft, pages(START_PAGES, LOW_END), START_PAGES, USE_START_CODE);
 
-    /* everything that the nucleus gets lies together in one region */
-    enum { TABLE_PAGES = 512, RECORD_PAGES = 1 + MAP_PAGES + 1 };
-    u64 record = pages(RECORD_PAGES), stack = pages(STACK_PAGES);
-    struct region image_room = { pages(image.pages), 0, 0 },
-                  tables = { pages(TABLE_PAGES), 0, 0 };
-    image_room.end = image_room.next + image.pages * PAGE;
-    tables.end = tables.next + TABLE_PAGES * PAGE;
-
+    /* Everything that the kernel gets lies together. From here on, allocating
+     * more would only change how the map is divided, not where memory is. */
+    struct region room = { pages(memory / PAGE, ANYWHERE), 0, 0 };
+    room.end = room.next + memory / PAGE * PAGE;
+    read_map(&draft, sizeof map);
+    u64 begin = room.next, record = place_kernel(&room, &image, &draft);
+    if (!record) give_up("there is too little room for the kernel");
     struct boot_info *boot = (void *)record;
-    *boot = (struct boot_info){ .magic = BOOT_MAGIC,
-                                .version = BOOT_VERSION,
-                                .size = sizeof *boot,
-                                .boot_number = boot_number,
-                                .crashes_in_a_row = crashes,
-                                .processor_count = 1,
-                                .processors = { this_processor() },
-                                .map = record + PAGE,
-                                .firmware_services = (u64)efi->runtime,
-                                .loader_started = started,
-                                .ticks_per_ms = measure_clock() };
-    boot->settings = record + (1 + MAP_PAGES) * PAGE;
-    boot->settings_bytes = read_file(root, L"glimmung.cfg",
-                                     (void *)boot->settings, PAGE - 1);
-    const struct guid acpi = ACPI_ID;
-    for (u64 i = 0; i < efi->table_count; i++)
-        if (!memcmp(&efi->tables[i].id, &acpi, sizeof acpi))
-            boot->acpi_root = (u64)efi->tables[i].table;
-
-    u64 copied_to = image_copy(&image, &image_room);
-    use(boot, copied_to, image.pages, USE_IMAGE);
-    use(boot, stack, STACK_PAGES, USE_STACK);
-    use(boot, tables.next, TABLE_PAGES, USE_TABLES);
-    use(boot, record, RECORD_PAGES, USE_RECORD);
-    /* allocating changes how the map is divided, but not where memory is */
-    read_map(boot);
-    if (!build_tables(boot, &tables, &image, copied_to, stack))
-        give_up("there is too little room for the page tables");
-    say("loader: nucleus.elf, %llu bytes, goes to %llx and starts at %llx\n",
-        bytes, copied_to, image.entry);
+    if (monitor)
+        use(boot, room.next, (room.end - room.next) / PAGE, USE_OWN_MEMORY);
+    say("loader: %s, %llu bytes, goes to %llx and starts at %llx\n", name,
+        file.bytes, begin, image.entry);
 
     /* Leave the firmware. It accepts that only from someone who knows the
      * newest map, and the first attempt can itself change the map. */
     efi_status status;
     int tries = 0;
+    u64 map_room = draft.map_bytes + MAP_SPARE;
     do {
-        u64 key = read_map(boot);
+        u64 key = read_map(boot, map_room);
         leaving = 1;
         status = efi->boot->exit_boot_services(self, key);
     } while (status == EFI_INVALID_PARAMETER && ++tries < 4);

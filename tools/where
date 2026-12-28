@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""where — say which line of the source an address of the nucleus belongs to.
+"""where — say which line of the source an address of a kernel belongs to.
 
   tools/where [LOG]        the whole log, with a place behind each address
   tools/where BUILD ADDRESS ...
@@ -46,10 +46,10 @@ if len(sys.argv) > 2:
     for a, place in places(sys.argv[1], sys.argv[2:]).items():
         print(a, place)
     sys.exit()
-build = None
+build = {}  # of each kernel that has written into this log
 with open(sys.argv[1] if sys.argv[1:] else "out/run/main/serial.txt",
           errors="replace") as log:
     for line in log:
         if m := re.search(r"\bbuild ([0-9a-f]{16})\b", line):
-            build = m[1]
-        print(explain(line.rstrip("\n"), build))
+            build[line.split(":")[0]] = m[1]
+        print(explain(line.rstrip("\n"), build.get(line.split(":")[0])))

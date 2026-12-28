@@ -1,0 +1,9 @@
+/* acpi.h — which processors the machine has, from the tables that the firmware
+ * leaves in memory for every operating system (ACPI specification 6.5). */
+#pragma once
+#include "../lib/base/base.h"
+
+/* Writes the numbers of all usable processors into list, first before all
+ * others, and returns how many there are. root is the physical address of the
+ * first table. Without readable tables, first is the only one. */
+u32 acpi_processors(u64 root, u32 first, u32 *list, u32 room);

@@ -5,15 +5,16 @@
  * walked that somebody else maintains, and the record, the text and the stack
  * have their places from the beginning. */
 #include "faults.h"
-#include "../arch/x86_64/cpu.h"
-#include "../arch/x86_64/processor.h"
-#include "../boot/crash.h"
-#include "../boot/uefi/efi.h"
+#include "../../arch/x86_64/cpu.h"
+#include "../../arch/x86_64/processor.h"
+#include "../../boot/crash.h"
+#include "../../boot/uefi/efi.h"
 #include "build_id.h"
 #include "log.h"
+#include "start.h"
 
 static const struct boot_info *boot;
-static struct crash record;
+struct crash the_crash;
 static __attribute__((aligned(16))) u8 stack[16384];
 
 void faults_start(const struct boot_info *b) { boot = b; }
@@ -53,36 +54,40 @@ _Noreturn static void store_and_restart(void) {
     const struct guid id = GLIMMUNG_ID;
     const struct efi_runtime *firmware =
         (const void *)boot->firmware_services;
-    if (firmware) {
-        processor_for_firmware(boot->firmware_tables);
-        efi_status status = firmware->set_variable(
-            CRASH_VARIABLE, &id,
-            VARIABLE_KEPT | VARIABLE_BOOT | VARIABLE_RUNTIME, sizeof record,
-            &record);
-        if (status)
-            log("nucleus: the firmware did not keep the record: %llx\n",
-                status);
-        else
-            log("nucleus: the record is stored, and the machine restarts\n");
-        firmware->reset(RESET_COLD, 0, 0, 0);
+    if (!firmware) {
+        log("%s: the record stays in memory, and I stop\n", kernel_name);
+        stop_here();
     }
+    processor_for_firmware(boot->firmware_tables);
+    efi_status status = firmware->set_variable(
+        CRASH_VARIABLE, &id, VARIABLE_KEPT | VARIABLE_BOOT | VARIABLE_RUNTIME,
+        sizeof the_crash, &the_crash);
+    if (status)
+        log("%s: the firmware did not keep the record: %llx\n", kernel_name,
+            status);
+    else
+        log("%s: the record is stored, and the machine restarts\n",
+            kernel_name);
+    firmware->reset(RESET_COLD, 0, 0, 0);
     processor_reset();
 }
 
 void trap(struct trap *t) {
     static int crashed;
     if (t->vector == TRAP_BREAKPOINT) {
-        log("nucleus: breakpoint before %llx\n", t->rip);
+        log("%s: breakpoint before %llx\n", kernel_name, t->rip);
         return;
     }
     /* A second fault comes from this file or from the firmware. Storing would
-     * lead here again, so all that is left is to restart. */
+     * lead here again, so all that is left is to restart. Without permission to
+     * call the firmware, the machine is not ours to restart. */
     if (crashed++) {
-        log("nucleus: trap %llu at %llx during the report of a crash\n",
-            t->vector, t->rip);
+        log("%s: trap %llu at %llx during the report of a crash\n",
+            kernel_name, t->vector, t->rip);
+        if (!boot->firmware_services) stop_here();
         processor_reset();
     }
-    record = (struct crash){
+    the_crash = (struct crash){
         .magic = CRASH_MAGIC,
         .version = CRASH_VERSION,
         .in_a_row = boot->crashes_in_a_row + 1,
@@ -91,14 +96,15 @@ void trap(struct trap *t) {
         .registers = *t,
         .fault_address = read_cr2(),
     };
-    memcpy(record.build, build_id(), sizeof record.build);
-    find_callers(&record);
-    find_last_words(&record);
-    crash_seal(&record);
+    memcpy(the_crash.kernel, kernel_name, MIN(strlen(kernel_name), 7));
+    memcpy(the_crash.build, build_id(), sizeof the_crash.build);
+    find_callers(&the_crash);
+    find_last_words(&the_crash);
+    crash_seal(&the_crash);
 
     static char line[1200];
     struct text text = { line, sizeof line, 0 };
-    crash_text(&text, &record, "nucleus");
+    crash_text(&text, &the_crash, kernel_name);
     log_text(line, text.length);
     /* the present stack may be the thing that is broken, or full */
     __asm__ volatile("mov %0, %%rsp\n\t"

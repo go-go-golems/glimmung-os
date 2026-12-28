@@ -1,0 +1,62 @@
+/* acpi.c — see acpi.h.
+ *
+ * The first table names a list of tables, and the one that is called "APIC"
+ * lists the processors. Nothing in them is aligned, so each number is copied
+ * out. Every table is made so that the sum of its bytes is 0. */
+#include "acpi.h"
+
+static u64 number(const u8 *at, size_t bytes) {
+    u64 n = 0;
+    memcpy(&n, at, bytes);
+    return n;
+}
+
+static int adds_up(const u8 *table, u64 bytes) {
+    u8 sum = 0;
+    for (u64 i = 0; i < bytes; i++) sum += table[i];
+    return bytes && !sum;
+}
+
+/* sections 5.2.5.3 and 5.2.8. The header of a table has 36 bytes: its name in
+ * the first four, its length in the next four. */
+enum { HEADER = 36 };
+static const u8 *find_table(u64 root, const char *name) {
+    const u8 *pointer = (const void *)root;
+    if (!root || memcmp(pointer, "RSD PTR ", 8) || !adds_up(pointer, 20))
+        return 0;
+    const u8 *list = (const void *)number(pointer + 24, 8);
+    if (pointer[15] < 2 || !list || !adds_up(list, number(list + 4, 4)))
+        return 0;
+    for (u64 at = HEADER; at + 8 <= number(list + 4, 4); at += 8) {
+        const u8 *table = (const void *)number(list + at, 8);
+        if (!memcmp(table, name, 4) && adds_up(table, number(table + 4, 4)))
+            return table;
+    }
+    return 0;
+}
+
+u32 acpi_processors(u64 root, u32 first, u32 *list, u32 room) {
+    u32 n = 0;
+    list[n++] = first;
+    const u8 *t = find_table(root, "APIC");
+    /* section 5.2.12: after 8 more bytes come entries of different kinds, each
+     * beginning with its kind and its length */
+    u64 end = t ? number(t + 4, 4) : 0;
+    for (u64 at = HEADER + 8; at + 2 <= end && t[at + 1]; at += t[at + 1]) {
+        const u8 *e = t + at;
+        u32 processor, flags;
+        if (e[0] == 0 && e[1] >= 8) { /* table 5.22 */
+            processor = e[3];
+            flags = (u32)number(e + 4, 4);
+        } else if (e[0] == 9 && e[1] >= 16) { /* table 5.34 */
+            processor = (u32)number(e + 4, 4);
+            flags = (u32)number(e + 8, 4);
+        } else
+            continue;
+        if (!(flags & 1)) continue; /* table 5.23: a place without one */
+        int known = 0;
+        for (u32 i = 0; i < n; i++) known |= list[i] == processor;
+        if (!known && n < room) list[n++] = processor;
+    }
+    return n;
+}

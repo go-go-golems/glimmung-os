@@ -1,21 +1,6 @@
 /* image.c — see image.h */
 #include "image.h"
-
-/* ---- the kernel's file: ELF for 64 bits, linked to a fixed address ---- */
-struct elf {
-    u8 magic[4], class, order, version, padding[9];
-    u16 type, machine;
-    u32 file_version;
-    u64 entry, parts, sections;
-    u32 flags;
-    u16 size, part_size, part_count, section_size, section_count, names;
-};
-
-struct part {
-    u32 type, flags;
-    u64 offset, virtual, physical, in_file, in_memory, alignment;
-};
-enum { PART_LOAD = 1, PART_RUN = 1, PART_WRITE = 2 };
+#include "elf.h"
 
 static const struct part *part_of(const struct image *image, int i) {
     const struct elf *e = (const void *)image->file;
@@ -120,8 +105,24 @@ int map_image(struct region *r, u64 root, const struct image *image,
     return 1;
 }
 
-int build_tables(struct boot_info *boot, struct region *r,
-                 const struct image *image, u64 copied_to, u64 stack) {
+/* Maps memory from start to end at offset + its address, without the parts
+ * that are kept back. */
+static int map_memory(struct region *r, u64 root, u64 offset, u64 start,
+                      u64 end, u64 rights, const struct boot_info *boot) {
+    for (u32 i = 0; i < boot->used_count; i++) {
+        const struct used_range *u = &boot->used[i];
+        u64 from = u->start, to = from + u->pages * PAGE;
+        if (u->use != USE_KEPT_BACK || from >= end || to <= start) continue;
+        return (start >= from ||
+                map_memory(r, root, offset, start, from, rights, boot)) &&
+               (end <= to || map_memory(r, root, offset, to, end, rights, boot));
+    }
+    return map(r, root, offset + start, start, end - start, rights);
+}
+
+/* The two sets of page tables that bootinfo.h describes. 0: no room. */
+static int build_tables(struct region *r, struct boot_info *boot,
+                        const struct image *image, u64 copied_to, u64 stack) {
     const u64 low_end = 1ull << 32;
     u64 own = take_pages(r, 1), firmware = take_pages(r, 1);
     if (!own || !firmware || !map_image(r, own, image, copied_to) ||
@@ -141,8 +142,8 @@ int build_tables(struct boot_info *boot, struct region *r,
             f = range_at(ranges, boot->map_stride, i);
             if (!is_memory(f->type) || f->start != end) break;
         }
-        if (!map(r, own, DIRECT + start, start, end - start,
-                 MAP_WRITE | MAP_NO_RUN))
+        if (!map_memory(r, own, DIRECT, start, end, MAP_WRITE | MAP_NO_RUN,
+                        boot))
             return 0;
         if (start < low_end) start = low_end;
         if (end > start && !map(r, firmware, start, start, end - start,
@@ -156,4 +157,50 @@ int build_tables(struct boot_info *boot, struct region *r,
     boot->tables = own;
     boot->firmware_tables = firmware;
     return 1;
+}
+
+static int use(struct boot_info *boot, enum use what, u64 start, u64 end) {
+    if (boot->used_count >= COUNT(boot->used)) return 0;
+    boot->used[boot->used_count++] = (struct used_range){
+        .start = start, .pages = (end - start) / PAGE, .use = what
+    };
+    return 1;
+}
+
+/* A copy in pages of its own, with at least spare bytes of 0 behind it */
+static u64 copy(struct region *r, u64 from, u64 bytes, u64 spare) {
+    u64 to = take_pages(r, ROUND_UP(bytes + spare, PAGE) / PAGE);
+    if (to) memcpy(at(r, to), at(r, from), bytes);
+    return to;
+}
+
+u64 place_kernel(struct region *r, const struct image *image,
+                 const struct boot_info *draft) {
+    u64 begin = r->next, copied_to = image_copy(image, r), stack = r->next;
+    if (!copied_to || !take_pages(r, STACK_PAGES)) return 0;
+    u64 record = copy(r, 0, 0, sizeof *draft), bundle = 0;
+    if (!record) return 0;
+    struct boot_info *boot = at(r, record);
+    *boot = *draft;
+    boot->magic = BOOT_MAGIC;
+    boot->version = BOOT_VERSION;
+    boot->size = sizeof *boot;
+    /* one byte of 0 ends the text of the settings */
+    boot->map = copy(r, draft->map, draft->map_bytes, MAP_SPARE);
+    boot->settings = copy(r, draft->settings, draft->settings_bytes, 1);
+    if (!boot->map || !boot->settings) return 0;
+    u64 record_end = r->next;
+    if (draft->bundle_bytes) {
+        bundle = boot->bundle = copy(r, draft->bundle, draft->bundle_bytes, 0);
+        if (!bundle) return 0;
+    }
+    u64 tables = r->next;
+    if (!build_tables(r, boot, image, copied_to, stack) ||
+        !use(boot, USE_IMAGE, begin, stack) ||
+        !use(boot, USE_STACK, stack, record) ||
+        !use(boot, USE_RECORD, record, record_end) ||
+        (bundle && !use(boot, USE_BUNDLE, bundle, tables)) ||
+        !use(boot, USE_TABLES, tables, r->next))
+        return 0;
+    return record;
 }

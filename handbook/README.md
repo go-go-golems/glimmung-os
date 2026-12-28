@@ -26,7 +26,7 @@ Three pieces run on the machine, one after the other or side by side:
 |---|---|---|
 | Loader | The firmware starts it. It puts the others into memory and disappears. | `boot/` |
 | Nucleus | The kernel of the finished system. | `nucleus/` |
-| Monitor | A second, separate kernel for development. It watches the nucleus, stops it and starts a new one. The finished system leaves it out. | `monitor/`, from lab 6 on |
+| Monitor | A second, separate kernel for development. It watches the nucleus, stops it and starts a new one. The finished system leaves it out. | `monitor/`, from lab 5 on |
 
 Our earlier attempt at such a system is called *devloop* in these texts. It
 ran on the laptop for some days and taught us most of what these labs warn

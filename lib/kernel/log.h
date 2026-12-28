@@ -1,10 +1,12 @@
-/* log.h — lines of text about what the nucleus does. They go to the serial
+/* log.h — lines of text about what a kernel does. They go to the serial
  * port, if there is one, and into memory, where they can be read later. */
 #pragma once
-#include "../lib/base/base.h"
+#include "../base/base.h"
 
 struct log {
-    u64 written; /* all bytes ever written; the newest are kept */
+    /* All bytes ever written; the newest are kept. It grows after the text is
+     * there, so somebody else may read along. */
+    u64 written;
     char text[1 << 16];
 };
 extern struct log the_log;

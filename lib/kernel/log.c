@@ -1,12 +1,13 @@
 /* log.c — see log.h */
 #include "log.h"
-#include "../arch/x86_64/serial.h"
+#include "../../arch/x86_64/serial.h"
 
 struct log the_log;
 
 void log_text(const char *text, size_t n) {
     for (size_t i = 0; i < n; i++)
-        the_log.text[the_log.written++ % sizeof the_log.text] = text[i];
+        the_log.text[(the_log.written + i) % sizeof the_log.text] = text[i];
+    __atomic_store_n(&the_log.written, the_log.written + n, __ATOMIC_RELEASE);
     serial_write(text, n);
 }
 

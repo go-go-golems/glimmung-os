@@ -28,22 +28,30 @@ compile() {
 }
 
 # in lines of their own, so that an error ends this script
-loader_objects=$(compile loader boot/uefi/main.c boot/image.c boot/crash.c \
-    lib/base/base.c)
-nucleus_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c \
-    boot/crash.c lib/base/base.c nucleus/*.c nucleus/memory/*.c)
+loader_objects=$(compile loader boot/uefi/main.c boot/acpi.c boot/image.c \
+    boot/crash.c lib/base/base.c)
+shared_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c boot/crash.c \
+    lib/base/base.c lib/kernel/*.c)
+nucleus_objects=$(compile kernel nucleus/*.c nucleus/memory/*.c)
+monitor_objects=$(compile kernel monitor/*.c boot/image.c boot/symbols.c)
 
 lld-link /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib \
     /machine:x64 /Brepro /out:out/card/EFI/BOOT/BOOTX64.EFI $loader_objects
-ld.lld -static -T arch/x86_64/kernel.ld --build-id=sha1 -z max-page-size=4096 \
-    -o out/nucleus.elf $nucleus_objects
+link="ld.lld -static -T arch/x86_64/kernel.ld --build-id=sha1
+    -z max-page-size=4096"
+$link -o out/nucleus.elf $shared_objects $nucleus_objects
+$link -o out/monitor.elf $shared_objects $monitor_objects
 # how each file was compiled, for editors and for reader/
 { echo "["; cat out/obj/*.json | sed '$ s/,$//'; echo "]"; } \
     >out/compile_commands.json
-# The card gets the kernel without its symbols. They stay here under the build's
-# number, so that tools/where can explain the crash of an older build, too.
-llvm-objcopy --strip-all out/nucleus.elf out/card/nucleus.elf
-id=$(llvm-readelf -n out/nucleus.elf | awk '/Build ID/ { print substr($3, 1, 16) }')
-cp out/nucleus.elf "out/symbols/$id.elf"
-ls -l out/card/EFI/BOOT/BOOTX64.EFI out/card/nucleus.elf |
+# The card gets the kernels with the names of their functions, but without the
+# numbers of source lines, which are ten times as large. Those stay here under
+# the build's number, so that tools/where can explain an older build, too.
+for kernel in nucleus monitor; do
+    llvm-objcopy --strip-debug out/$kernel.elf out/card/$kernel.elf
+    id=$(llvm-readelf -n out/$kernel.elf |
+        awk '/Build ID/ { print substr($3, 1, 16) }')
+    cp out/$kernel.elf "out/symbols/$id.elf"
+done
+ls -l out/card/EFI/BOOT/BOOTX64.EFI out/card/*.elf |
     awk '{ print "build.sh: " $NF ", " $5 " bytes" }'
