@@ -15,6 +15,7 @@ folder.
 | `read-card` | takes the monitor's history from such a card, as a file for `sqlite3` |
 | `lab` | prepares a folder in which you work through a lab |
 | `careful.sh` | runs a command with little memory and processor time. For the computer that we work on; you can leave it out |
+| `far.sh` | runs tests on another computer with more processors |
 | `browser.mjs` | a browser without a window, for tests of web pages |
 
 The tests are in `tests/`. `tests/run.sh` starts all of them, and

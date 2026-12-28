@@ -45,6 +45,9 @@ tools/qemu.sh trial=memory      # and let it try out all free memory
 | `execution/process.c` | programs begin, take turns and end |
 | `execution/calls.c` | what a program can ask ([`abi/calls.h`](../abi/calls.h)) |
 | `execution/handles.c` | the numbers with which a program names things |
+| `device/interrupt.c` | interrupts for programs, and signals, which programs cause |
+| `device/device.c` | a PCI device in the hands of one program |
+| `device/iommu.c` | which memory a device can reach |
 | `ipc/endpoint.c` | requests, and who may answer them |
 | `trials.c` | tests that need the real machine |
 
@@ -73,7 +76,10 @@ Most of the trials break something on purpose:
 - **There is one nucleus.** Development and the finished system start the same
   file.
 - **Nothing in it waits.** What a program waits for is written in its record. There
-  is one stack for the processor and none for a program.
+  is one stack for each processor and none for a program.
+- **One lock.** Whoever holds it never waits for another processor.
+- **Pages of a device go back last.** First it stops, then the IOMMU says that
+  nothing is on its way.
 - **A request that was taken is never given to somebody else.** If its receiver ends,
   the client learns that nobody knows what has happened.
 - **A file appears with its first caller.**

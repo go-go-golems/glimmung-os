@@ -108,9 +108,11 @@ restart, the same tables show the runs on the card as well.
 | `history/live.c` | `processors`, `frames`, `symbol()` |
 | `history/guard.S`, `guard.c` | come back if SQLite fails |
 | `history/save.c` | copy new rows to the card, and find those from before |
-| `history/files.c` | SQLite's files on numbered blocks |
-| `history/card.c` | our part of the card, and refusing all others |
-| `history/system.c`, `library.c` | what SQLite wants from an operating system and from C |
+| `history/card.c` | our part of the card |
+| `history/system.c` | what SQLite wants from an operating system |
+
+The files of SQLite and the checks of a card are in `lib/store/` and `lib/usb/`,
+because the program `store` uses them as well.
 
 - **If SQLite fails**, the history begins again and the monitor goes on. Try it
   with `select fail()`.

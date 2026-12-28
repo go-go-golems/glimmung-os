@@ -9,7 +9,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: "Several processors, a USB driver as a program behind an IOMMU, and a store on the card. Runs in the simulator."
 LastUpdated: 2026-12-28T15:18:38.48937004-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -19,7 +19,14 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+The part of milestone M5 that a simulated computer can show. It runs: several
+processors, a USB driver that is a program behind an IOMMU, and settings and installed
+services that survive a loss of power. The laptop and all of its other hardware are open.
+
+- [The guide](design-doc/01-drivers-storage-and-several-processors-a-guide.md), with a
+  last section about what turned out differently
+- [The diary](reference/01-diary.md)
+- Report 08: `reports/08-a-driver-that-may-die-and-settings-that-may-not.md`
 
 ## Key Links
 

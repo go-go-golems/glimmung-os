@@ -16,6 +16,11 @@ the other still has its own.
 | `kernel/layout.c` | a number computed from the headers of all structures that the monitor reads in the nucleus | kernels |
 | `kernel/stop.c` | hold a processor so that somebody else can look at its registers | kernels |
 
+| `net/` | frames, TCP and HTTP | monitor, program `http` |
+| `usb/` | the USB controller, network adapters, card readers, our parts of a card (`part.c`), and blocks for the store (`blocks.c`) | monitor, program `usb` |
+| `store/` | SQLite's files on numbered blocks (`files.c`), and what it wants from C (`library.c`) | monitor, program `store` |
+| `program/` | the bundle of programs | nucleus, programs |
+
 `base/` uses nothing of ours. `kernel/` uses `base/`, the processor's code in
 `arch/x86_64/`, and the boot and crash records in `boot/`.
 

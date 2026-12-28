@@ -106,6 +106,8 @@ Devloop's `js/grammar.js` implements this. Port it with its tests before inventi
 - **This computer, `f`, is Manuel's desk computer: spare its memory and its processor.** Building the kernels is small and may run
   here. Simulators and long tests go through `tools/careful.sh COMMAND`, which shares its turn and its memory limit with the
   earlier project. Whole browser builds go to `uu` (`tools/far.sh` in the earlier project).
+  Our test suite goes there, too: `tools/far.sh tests/run.sh`, two minutes. Manuel, 28 December 2026: "you can offload
+  work to 'uu'".
 - `/tmp` is lost at a restart. What is worth keeping lies in the ticket.
 - Save the log of every laptop run in the ticket's `sources/`, including the failed ones.
 - Check web pages without opening a window on Manuel's screen.

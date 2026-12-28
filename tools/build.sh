@@ -5,7 +5,7 @@ cd "$(dirname "$0")/.."
 rm -rf out/obj
 mkdir -p out/obj out/card/EFI/BOOT out/symbols
 
-# Whoever has this key may ask the monitor everything (monitor/net/http.h).
+# Whoever has this key may ask the monitor everything (lib/net/http.h).
 # The other one is for the services of the nucleus's programs.
 for key in key web-key; do
     [ -s out/$key ] ||

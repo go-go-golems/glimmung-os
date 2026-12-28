@@ -16,7 +16,7 @@ RelatedFiles:
       Note: Every read of the nucleus's memory
     - Path: repo://monitor/routes.c
       Note: The table of requests that gets /sql and /history.db
-    - Path: repo://monitor/usb/device.c
+    - Path: repo://lib/usb/device.c
       Note: Finding devices; the card reader needs a second kind
     - Path: repo://tools/make-card
       Note: Prepares the partition that the monitor writes to

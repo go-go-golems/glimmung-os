@@ -651,7 +651,8 @@ USB controller as the network adapter (ports `0-5` and `0-4.1` in
 `notes/hw-runs/2026-12-25-cycle49-coldstart-from-the-card.txt`), so the
 monitor owns both.
 
-Divide a new card into two partitions and leave the rest for M5.
+Divide a new card into two partitions and leave the rest for M5. (Since 28
+December 2026 `make-card` adds a third one of 512 MiB for the store.)
 
 | Partition | Size | Written by |
 |---|---|---|

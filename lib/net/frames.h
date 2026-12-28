@@ -1,5 +1,5 @@
 /* frames.h — what net.c needs from whoever has a network card. The monitor has a
- * USB adapter (monitor/usb/ethernet.c), a program a ring in shared memory
+ * USB adapter (lib/usb/ethernet.c), a program a ring in shared memory
  * (services/http/card.c). */
 #pragma once
 #include "../base/base.h"

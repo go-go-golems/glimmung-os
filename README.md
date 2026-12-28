@@ -62,6 +62,16 @@ tools/glim service counter services/counter/service.js   # change it before
 tools/glim get /services/counter/docs
 ```
 
+Leave the monitor away. The USB driver is a program then. A service with a setting
+is kept on a card, and is still there after you have ended the simulator:
+
+```sh
+tools/make-card out/card-disk.img
+DISK=out/card-disk.img KEEP=1 WAIT=600 tools/qemu.sh network=on &
+tools/glim service heater tests/heater.js
+tools/glim js 'const h = await use("heater"); await h.set(63)'
+```
+
 ## Read it
 
 **[The lab handbook](handbook/README.md)** builds the system step by step. You
@@ -96,6 +106,8 @@ it, and what we would do again.
    (milestone 3: programs and messages)
 7. [Changing a service while others use it](reports/07-changing-a-service-while-others-use-it.md)
    (milestone 4: HTTP and services in JavaScript)
+8. [A driver that may die, and settings that may not](reports/08-a-driver-that-may-die-and-settings-that-may-not.md)
+   (milestone 5, as far as a simulator can show it)
 
 **A local web page** shows labs, reports, diaries and source side by side. Every
 name in the source and in the texts is a link:
@@ -132,7 +144,8 @@ flowchart LR
 | [`lib/`](lib/README.md) | what both kernels use |
 | [`nucleus/`](nucleus/README.md) | the kernel |
 | `abi/` | what a program can ask of the nucleus |
-| `programs/` | the programs. `init` is the first one and starts the others. `demo=NAME` in the settings chooses what it shows |
+| `services/` | the programs that make up the running system: `http`, the USB driver `usb`, the `store`, and the services in JavaScript |
+| `programs/` | the first programs. `init` is the first one and starts the others. `demo=NAME` in the settings chooses what it shows |
 | `runtimes/quickjs/` | the program `js`: a JavaScript engine, and the few functions through which a script reaches the nucleus |
 | `js/` | what that program runs |
 | [`monitor/`](monitor/README.md) | the second kernel: USB, network, HTTP, its page, and the history of all runs in SQLite |
@@ -154,7 +167,7 @@ laptop yet**, and there is no screen.
 | M2 Monitor | watch, stop and replace the kernel from another computer | runs in the simulator |
 | M3 Nucleus | separate programs, and services that can be replaced | runs in the simulator |
 | M4 Programmable OS | network and JavaScript services, changed while they run | runs in the simulator |
-| M5 Hardware and persistence | drivers outside of the kernel, storage, power | |
+| M5 Hardware and persistence | drivers outside of the kernel, storage, power | drivers and storage run in the simulator |
 | M6 Graphical runtime | a desktop on the Blink browser engine | |
 | M7 Compiler and self-hosting | the system builds itself | |
 

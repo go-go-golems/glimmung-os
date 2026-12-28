@@ -8,9 +8,9 @@ DocType: design-doc
 Intent: long-term
 Owners: []
 RelatedFiles:
-    - Path: repo://monitor/usb/xhci.h
+    - Path: repo://lib/usb/xhci.h
       Note: The USB driver that becomes a program
-    - Path: repo://monitor/history/files.c
+    - Path: repo://lib/store/files.c
       Note: SQLite's files on blocks, used by the store
     - Path: repo://abi/ring.h
       Note: The network card that the USB program serves from now on
@@ -330,3 +330,42 @@ the firmware's picture depends. Devloop's notes say that neither looks into the
 processor's caches, so each change of a table has to be written back to memory. We do this
 from the beginning, although the simulator does not need it. Orderly handover to a new
 kernel, a recognised workstation with encryption, and all other devices are separate work.
+
+## 11. What turned out differently
+
+Written after the work. Sections 1 to 10 are the plan as it was.
+
+- **The unit of the laptop has only tables with four levels**, for 48 bits. Its register
+  says `cap d2008c40660462`, in devloop's logs of the laptop, and bit 10 of it is set, but
+  bit 9 is not. The first version wanted three levels, as the simulator's unit has them
+  without an option. It would have refused every driver on the laptop. Now it takes four
+  if they are there, and otherwise three. `LEVELS=3` tests the other kind.
+- **The monitor's own controller has to pass.** On the laptop there will be a monitor and
+  an IOMMU together, which the plan forgot. If the nucleus switches the unit on, the
+  devices in the boot record's list `kept_devices` get an entry that lets everything pass.
+- **A new nucleus finds the unit switched on**, with tables in memory that is free now. So
+  all devices except the kept ones are made quiet first, and then the unit goes off, gets
+  new tables and goes on.
+- **No `shared` object.** `memory_keep` gives init pages that never go away, and
+  `memory_lend` shows them to others. That is enough, because the ring and the desk live as
+  long as the machine.
+- **The rings are not reset after the end of a driver.** Both counters are in the shared
+  pages, so the next driver goes on where the last one was.
+- **Blocks at a desk and not in messages.** One order at a time in shared memory
+  (`abi/blocks.h`), with room for 64 blocks. The monitor serves the same desk, so
+  services keep their settings during development as well.
+- **The driver has no interrupt.** It looks every 50 us while something moves, and every
+  millisecond otherwise. That costs a processor 1,000 short wakes a second. For a battery
+  this has to change.
+- **`iommu=none` was not built.** Nobody needed it.
+- **The store ends after any error**, and init begins it again. That replaced all the code
+  that would have tidied up. A hung order is waited for before the next one is given.
+- **`changed` in the host is per field.** A setting that somebody has changed since the
+  service began wins over the card, and the others are taken from there.
+- **One lock was enough.** With two processors a request and its answer took 17.2 us, with
+  four 17.6 us.
+
+Still open, also in the simulator: a device can send **interrupts** by writing to
+addresses from FEE00000 on. The unit never looks into tables for those. A driver can so
+cause any interrupt of the nucleus. Interrupt remapping, a second part of the unit, closes
+this. And removing a service from the bundle holds only until the next start.

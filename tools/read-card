@@ -5,7 +5,7 @@
   sudo tools/read-card /dev/sdX history.db
 
 It only reads the card. It looks for the part with the history as
-monitor/history/card.c does, and takes it apart as monitor/history/files.c has
+lib/usb/part.c does, and takes it apart as lib/store/files.c has
 written it. The result is an ordinary SQLite database. If the machine has lost
 its power, the last changes are still in the log. SQLite copies them into the
 database here."""
