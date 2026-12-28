@@ -2,6 +2,7 @@
  * computed relative to the PC are physical. Keep this part position-
  * independent and do not use pointers initialized by the linker here. */
 #include "arm.h"
+#include "partition.h"
 #include "../../lib/kernel/log.h"
 #include "../../lib/kernel/events.h"
 #include "../../lib/kernel/start.h"
@@ -34,6 +35,7 @@ u64 prepare(const u8 *dt) {
     u64 freq;
     __asm__ volatile("mrs %0,cntfrq_el0" : "=r"(freq));
     if (freq < 1000 || !read_virt(dt, &board)) park();
+    if (!partition(&board)) park();
     b->magic = BOOT_MAGIC;
     b->version = BOOT_VERSION;
     b->size = sizeof *b;
@@ -50,6 +52,7 @@ u64 prepare(const u8 *dt) {
     reserve(USE_IMAGE, LOAD, (u64)&handoff);
     reserve(USE_RECORD, (u64)&handoff, (u64)tables);
     reserve(USE_TABLES, (u64)tables, (u64)__stack_bottom);
+    if (board.kept) reserve(USE_KEPT_BACK, board.kept, board.kept + BLOCK);
     reserve(USE_KEPT_BACK, board.dt_block, board.dt_block + BLOCK);
     u64 top = (u64)__stack_top;
     if (same_text(board.trial, "missing")) top -= PAGE;
@@ -67,6 +70,7 @@ u64 prepare(const u8 *dt) {
     b->settings_bytes = strlen(handoff.settings);
     b->tables = make_tables();
     b->loader_finished = ticks();
+    if (board.kept && !start_peer(b, &board)) park();
     return (u64)b;
 }
 
@@ -86,12 +90,17 @@ void serial_write(const char *s, size_t n) {
     }
 }
 
+/* Readers may now copy the completed records. No promise of CPU_OFF. */
+u64 terminal;
+
 __attribute__((noinline)) _Noreturn void wait_here(void) {
+    __atomic_store_n(&terminal, 1, __ATOMIC_RELEASE);
     for (;;) __asm__ volatile("dsb sy; wfe" ::: "memory");
 }
 
 _Noreturn void stop_here(void) {
-    if (same_text(board.trial, "leak") || same_text(board.trial, "tidy") ||
+    if (board.kept || same_text(board.trial, "leak") ||
+        same_text(board.trial, "tidy") ||
         same_text(board.trial, "timer") || same_text(board.trial, "smp") ||
         same_text(board.trial, "masked"))
         wait_here();

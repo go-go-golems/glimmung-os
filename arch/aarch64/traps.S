@@ -95,6 +95,12 @@ failed:
     mov     x0, #0
     ret
 
+.global write_word, fault_neighbour
+write_word:
+fault_neighbour:
+    str     xzr, [x0]            // planted: neighbour
+    ret
+
 .global trial_null, fault_null
 trial_null:
     mov     x0, #0x10

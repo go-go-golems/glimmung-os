@@ -17,7 +17,7 @@ void trial_double(void);
 enum { RAM = 0x40000000, RAM_END = 0x50000000, LOAD = RAM + 0x80000,
        BLOCK = 1 << 21, TABLES = 11 };
 struct board {
-    u64 uart, ram, bytes, dt_block;
+    u64 uart, ram, bytes, dt_block, kept;
     u64 gicd, gicr, redist_bytes, mpidr[2];
     u32 cpus, ppi;
     int hvc;

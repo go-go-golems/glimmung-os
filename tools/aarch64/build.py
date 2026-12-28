@@ -15,6 +15,40 @@ def digest(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
+    """Resolve the observed image at build time, keeping two separate ELFs."""
+    names = ("tables", "__stack_bottom", "terminal", "the_events",
+             "the_log", "last_trap", "trial_hang")
+    with (tmp / "symbols.h").open("w") as f:
+        for key in names:
+            name = key.lstrip("_")
+            print(f"#define N_{name} {nucleus[key]:#x}ull", file=f)
+    objects = []
+    for name in ("entry.S", "map.c", "look.c", "main.c"):
+        src = Path("monitor/aarch64") / name
+        obj = tmp / ("monitor-" + name + ".o")
+        sp.run([cc, *flags, "-I", tmp, "-c", src, "-o", obj], check=True)
+        objects.append(obj)
+    elf = tmp / "monitor.elf"
+    sp.run([ld, "-static", "--build-id=sha1", "--gc-sections",
+            "--defsym=peer=1", "-T", "arch/aarch64/link.ld", *objects,
+            *shared, "-o", elf], check=True)
+    sp.run([prefix + "objcopy", "-O", "binary", elf, tmp / "Monitor"],
+           check=True)
+    output = sp.check_output([prefix + "nm", "-n", elf], text=True)
+    symbols = {x[2]: int(x[0], 16) for line in output.splitlines()
+               if len(x := line.split()) == 3}
+    names = ("_start", "__load", "__image_size", "__ro", "__rw",
+             "__stack_bottom", "tables", "the_log", "saved", "question",
+             "vectors", "emergency", "monitor_main")
+    result = {name: symbols[name] for name in names}
+    sized = sp.check_output([prefix + "nm", "-S", elf], text=True)
+    result["question_size"] = next(
+        int(x[1], 16) for line in sized.splitlines()
+        if len(x := line.split()) == 4 and x[3] == "question")
+    return result
+
+
 def main():
     os.chdir(ROOT)
     prefix = os.environ.get("CROSS_COMPILE", "aarch64-linux-gnu-")
@@ -37,18 +71,21 @@ def main():
                  "-I."]
         units = [arm / u for u in ("entry.S", "main.c", "virt.c",
                                     "map.c", "walk.c", "irq.c", "traps.c",
-                                    "traps.S", "smp.c")]
+                                    "traps.S", "smp.c", "partition.c")]
         units += [Path(u) for u in (
             "lib/base/base.c", "lib/kernel/events.c", "lib/kernel/log.c",
             "lib/kernel/start.c", "lib/kernel/build_id.c", "nucleus/main.c",
             "nucleus/trials.c", "nucleus/memory/frames.c",
             "nucleus/memory/balance.c")]
-        objects = []
+        objects, shared = [], []
         for unit in units:
             obj = t / (str(unit).replace("/", "-") + ".o")
             extra = ["-g"] if unit.name == "traps.S" else []
             sp.run([cc, *flags, *extra, "-c", unit, "-o", obj], check=True)
             objects.append(obj)
+            if (unit.name == "traps.S" or
+                    unit.parts[0] == "lib" and unit.name != "events.c"):
+                shared.append(obj)
         elf = t / "lab.elf"
         sp.run([ld, "-static", "--build-id=sha1", "--gc-sections", "-T",
                 arm / "link.ld", *objects, "-o", elf], check=True)
@@ -62,8 +99,9 @@ def main():
         keep += ["last_trap", "trial_timer", "readonly", "vectors",
                  "exception_stacks", "__stack1_top", "secondary_entry",
                  "secondary_main", "trial_smp", "trial_masked"]
-        for name in ("null", "constant", "stack", "undefined", "data",
-                     "otherbrk"):
+        keep += ["terminal", "handoff", "trial_memory"]
+        for name in ("neighbour", "null", "constant", "stack", "undefined",
+                     "data", "otherbrk"):
             keep += ["fault_" + name, "trial_" + name]
         sp.run([prefix + "objcopy", "-O", "binary", elf, t / "Image"],
                check=True)
@@ -82,7 +120,9 @@ def main():
                 raise SystemExit("missing source line for " + pc)
             locations[pc] = str(arm / source.split("/")[-1])
         meta["symbols"]["wait_sites"] = locations
-        for name in ["Image", "lab.elf"]:
+        meta["monitor"] = build_monitor(t, cc, ld, flags, prefix,
+                                        syms, shared)
+        for name in ["Image", "lab.elf", "Monitor", "monitor.elf"]:
             meta[name] = digest(t / name)
             shutil.copyfile(t / name, out / name)
         (out / "manifest.json").write_text(json.dumps(meta, indent=2) + "\n")

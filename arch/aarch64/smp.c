@@ -2,23 +2,11 @@
  * It never reinitializes the nucleus, the shared tables or the console. */
 #include "arm.h"
 #include "irq.h"
+#include "psci.h"
 #include "../../lib/kernel/log.h"
 #include "../../lib/kernel/start.h"
 
 extern u8 secondary_entry[];
-
-static int cpu_on(void) {
-    /* PSCI 64-bit CPU_ON via the HVC conduit required by read_virt. */
-    register u64 fn __asm__("x0") = 0xc4000003;
-    register u64 target __asm__("x1") = board.mpidr[1];
-    register u64 pc __asm__("x2") = LOAD + ((u64)secondary_entry - IMAGE_BASE);
-    register u64 context __asm__("x3") = 1;
-    __asm__ volatile("dsb sy; hvc #0"
-        : "+r"(fn), "+r"(target), "+r"(pc), "+r"(context)
-        :: "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12",
-           "x13", "x14", "x15", "x16", "x17", "cc", "memory");
-    return (int)fn;
-}
 
 enum { STARTING, READY, DONE, HELD, INIT_FAILED, NO_PENDING, NO_HANDLER };
 static u32 phase;
@@ -71,7 +59,8 @@ static void launch(void) {
     if (board.cpus != 2 || (board.mpidr[0] & 255) >= 16 ||
         (board.mpidr[1] & 255) >= 16) refuse("need two SGI targets");
     if (!gic_start(0)) refuse("GIC startup");
-    int result = cpu_on();
+    u64 entry = LOAD + ((u64)secondary_entry - IMAGE_BASE);
+    int result = cpu_on(board.mpidr[1], entry, 1);
     log("smp: PSCI CPU_ON target=0x%llx status=%d\n", board.mpidr[1], result);
     if (result) refuse("CPU_ON failed");
     await_phase(READY);

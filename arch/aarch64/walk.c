@@ -50,6 +50,8 @@ static int leaf(struct walk *w, u64 va, u64 entry, u64 size) {
         target = va - DIRECT;
         if (target >= board.dt_block && target < board.dt_block + BLOCK)
             return wrong(w, "mapped device tree", va);
+        if (board.kept && target >= board.kept && target < board.kept + BLOCK)
+            return wrong(w, "mapped reserved memory", va);
         write = target < LOAD || target >= physical(__rw);
     } else if (device_page(va)) {
         target = va - DIRECT;
@@ -115,6 +117,12 @@ int frames_agree(const struct frames *f, const struct boot_info *boot,
     /* The only permitted leaves are disjoint. Once all of them have
      * valid targets, their total size detects any absent page or block. */
     u64 direct = (RAM_END - RAM - BLOCK) / PAGE;
+    if (board.kept) {
+        direct -= BLOCK / PAGE;
+        for (u64 p = board.kept; p < board.kept + BLOCK; p += PAGE)
+            if (!frame_is_taken(f, p))
+                return wrong(&w, "reserved page marked free", p);
+    }
     u64 image = ((u64)__stack_top - IMAGE_BASE) / PAGE;
     if (w.covered != direct + image + 2 + 2 * board.cpus) {
         put(why, "arm walk: incomplete map (%llu pages)", w.covered);

@@ -1,10 +1,10 @@
-/* The Image is loaded at 0x40080000. Before the high branch, code and
- * data addresses must be PC-relative. ELF symbols name the high view. */
+/* The raw loader fixes both physical addresses. Before the high branch,
+ * code and data use PC-relative addressing. ELF symbols name the high view. */
 OUTPUT_ARCH(aarch64)
 ENTRY(_start)
 SECTIONS {
-  __load = 0x40080000;
-  . = 0xffffffff80000000;
+  __load = DEFINED(peer) ? 0x4fe01000 : 0x40080000;
+  . = DEFINED(peer) ? 0xffffffffa0000000 : 0xffffffff80000000;
   .text : AT(__load) { KEEP(*(.text.boot)) *(.text .text.*) }
   . = ALIGN(4096);
   __ro = .;
@@ -30,7 +30,7 @@ SECTIONS {
   }
   .stack (NOLOAD) : {
     __stack_bottom = .;
-    . += 65536;
+    . += DEFINED(peer) ? 0 : 65536;
     __stack1_top = .;
     . += 65536;
     __stack_top = .;

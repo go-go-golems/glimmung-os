@@ -7,9 +7,9 @@
 #if defined(__aarch64__)
 #include "../arch/aarch64/arm.h"
 #include "../arch/aarch64/irq.h"
-#else
-static const struct boot_info *boot;
+extern void write_word(u64 address);
 #endif
+static const struct boot_info *boot;
 
 /* Takes every free frame, writes its own address into it, and reads them all
  * back. If two of them were the same memory, or if one belonged to the kernel,
@@ -96,6 +96,13 @@ static void trial_deaf(void) {
     trial_hang();
 }
 
+static void trial_breakpoint(void) {
+    __asm__ volatile("int3");
+    log("trial breakpoint: and on it goes\n");
+}
+
+#endif
+
 /* the memory of another kernel, if there is one */
 static void trial_neighbour(void) {
     const struct used_range *other = used_for(boot, USE_KEPT_BACK);
@@ -103,16 +110,13 @@ static void trial_neighbour(void) {
         log("trial neighbour: no memory is kept back from us\n");
         return;
     }
+#if defined(__aarch64__)
+    write_word(DIRECT + other->start);
+#else
     volatile u64 *p = (volatile u64 *)(DIRECT + other->start);
     *p = 1; /* planted: neighbour */
-}
-
-static void trial_breakpoint(void) {
-    __asm__ volatile("int3");
-    log("trial breakpoint: and on it goes\n");
-}
-
 #endif
+}
 
 static const struct {
     const char *name;
@@ -131,19 +135,15 @@ static const struct {
     { "null", trial_null },
     { "constant", trial_constant }, { "data", trial_data },
     { "divide", trial_divide },     { "address", trial_address },
-    { "stack", trial_stack },       { "neighbour", trial_neighbour },
+    { "stack", trial_stack },
     { "deaf", trial_deaf },
 #endif
-    { "leak", trial_leak },
+    { "neighbour", trial_neighbour }, { "leak", trial_leak },
     { "tidy", trial_tidy },
 };
 
 void trial_start(const char *name, const struct boot_info *b) {
-#if defined(__x86_64__)
     boot = b;
-#else
-    (void)b;
-#endif
     for (size_t i = 0; i < COUNT(trials); i++)
         if (same_text(name, trials[i].name)) {
             event(EVENT_TRIAL, (u64)trials[i].run, 0);
