@@ -83,13 +83,13 @@ void trap(struct trap *t) {
         return;
     }
     /* The alarm of a kernel that sleeps. It looks at the time by itself. */
-    if (t->vector == TRAP_ALARM) {
+    if (t->vector == TRAP_ALARM || t->vector == TRAP_LOOK) {
         alarm_taken();
         return;
     }
     if (t->vector == TRAP_SPURIOUS) return;
-    if (t->vector - TRAP_DEVICE < DEVICES && interrupt_came) {
-        interrupt_came((u32)t->vector);
+    if (t->vector - TRAP_DEVICE < DEVICES && interrupt_while_idle) {
+        interrupt_while_idle((u32)t->vector);
         return;
     }
     event(EVENT_TRAP, t->rip, t->vector);

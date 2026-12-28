@@ -14,6 +14,7 @@ enum {
     TRAP_MACHINE_CHECK = 18,
     TRAP_NMI = 2,
     TRAP_ALARM = 0x40, /* alarm.h */
+    TRAP_LOOK = 0x41,  /* another processor has something for this one */
     TRAP_DEVICE = 0x50, /* and those behind it: interrupts of devices */
     DEVICES = 16,
     TRAP_SPURIOUS = 0xff, /* the APIC has changed its mind */
@@ -42,20 +43,23 @@ struct trap {
  * with the registers in *t. */
 void trap(struct trap *t);
 
-/* Tells the processor about the 256 functions. */
-void traps_start(void);
+/* Tells this processor, number i of this kernel, about the 256 functions. Each
+ * processor has tables and stacks of its own for them. */
+enum { PROCESSORS = 16 };
+void traps_start(u32 i);
 
 /* ---- programs ----
  *
  * When a program is interrupted, for whatever reason, its registers go directly
  * into the structure that was named last here. It has to begin at a multiple of
- * 16, because the processor rounds its end down to one (section 7.14.2). */
-void traps_save_to(struct trap *t);
+ * 16, because the processor rounds its end down to one (section 7.14.2). Behind it
+ * there has to be room for one more number, the stack of this processor. */
+void traps_save_to(u32 i, struct trap *t, u64 stack);
 /* Then this is called, on an empty stack. It must not return. A kernel without
  * programs has none. */
 _Noreturn void program_stopped(struct trap *t) __attribute__((weak));
 /* An interrupt of a device, also while no program runs. */
-void interrupt_came(u32 trap) __attribute__((weak));
+void interrupt_while_idle(u32 trap) __attribute__((weak));
 /* Goes on with the program that has these registers. */
 _Noreturn void program_goes_on(const struct trap *t);
 

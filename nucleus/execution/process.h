@@ -25,10 +25,13 @@ enum thread_state { THREAD_NEW, THREAD_READY, THREAD_WAITS, THREAD_ENDED };
 struct process {
     /* The processor writes here itself when the program is interrupted. */
     struct trap registers __attribute__((aligned(16)));
+    u64 stack, unused_stack; /* of the processor that it runs on (traps.S) */
     u8 fractions[512]; /* those of SSE, while another process runs */
     struct object object;
     enum thread_state thread;
     int in_use;
+    u32 on;    /* 1 + the processor that runs it now, or 0 */
+    u32 leave; /* it is ordered to end like this; its processor does it */
     u32 number; /* counts up; no two of a run have the same one */
     char name[24];
     struct space space;
@@ -51,10 +54,19 @@ extern struct process the_processes[PROCESSES];
 
 /* Starts the first program of the bundle. 0, or why it does not run. */
 const char *process_first(const struct boot_info *boot);
-/* Leaves the nucleus and goes on with a program, or sleeps. */
+/* The other processors come here, one after the other. */
+void processors_start(const struct boot_info *boot);
+/* Leaves the nucleus and goes on with a program, or sleeps. The processor has to
+ * hold the lock. */
 _Noreturn void processes_run(void);
 
-/* It does not run any more, and everything that it had is given back. how is one
+/* One lock for the whole nucleus: every way in takes it, and every way out gives
+ * it back. Nobody waits for another processor while holding it. */
+void nucleus_lock(void);
+void nucleus_unlock(void);
+
+/* It does not run any more, and everything that it had is given back. If another
+ * processor runs it at this moment, that one is told to do it, very soon. how is one
  * of the last three states of a report. */
 void process_end(struct process *p, u32 how, i64 result);
 

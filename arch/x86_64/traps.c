@@ -14,14 +14,15 @@
  * It therefore gets a stack of its own. A non-maskable interrupt and a machine
  * check can come at any instruction, so they do too. */
 enum { OWN_STACKS = 3 };
-static __attribute__((aligned(16))) u8 stacks[OWN_STACKS][OWN_STACK];
+static __attribute__((aligned(16))) u8 stacks[PROCESSORS][OWN_STACKS]
+                                             [OWN_STACK];
 
 /* The task state segment: where the processor looks for these stacks
  * (SDM volume 3A, section 10.7) */
-static struct task_state tss;
+static struct task_state tss[PROCESSORS];
 
 /* ---- the segments (section 3.4.5) ---- */
-static u64 gdt[7] = {
+static const u64 first_gdt[7] = {
     0,
     CODE_SEGMENT, /* 64 bits, for the kernel */
     0x00cf92000000ffffull, /* data */
@@ -29,6 +30,7 @@ static u64 gdt[7] = {
     0x00cff2000000ffffull, /* data for programs */
     0x00affa000000ffffull, /* code for programs */
 };
+static u64 gdt[PROCESSORS][COUNT(first_gdt)];
 
 /* ---- the 256 functions (section 7.14.1) ---- */
 static struct gate idt[TRAPS];
@@ -56,20 +58,26 @@ struct __attribute__((packed)) table_pointer {
     u64 address;
 };
 
-void traps_save_to(struct trap *t) { tss.stack_from_user[0] = (u64)(t + 1); }
+void traps_save_to(u32 i, struct trap *t, u64 stack) {
+    *(u64 *)(t + 1) = stack;
+    tss[i].stack_from_user[0] = (u64)(t + 1);
+}
 
-void traps_start(void) {
+void traps_start(u32 me) {
+    struct task_state *t = &tss[me];
+    u64 *own = gdt[me];
     for (int i = 0; i < OWN_STACKS; i++)
-        tss.own_stack[i] = (u64)(stacks[i] + sizeof stacks[i]);
-    tss.port_rights = sizeof tss; /* none */
-    u64 where = (u64)&tss, last = sizeof tss - 1;
-    gdt[3] = last | (where & 0xffffff) << 16 | 0x89ull << 40 |
+        t->own_stack[i] = (u64)(stacks[me][i] + OWN_STACK);
+    t->port_rights = sizeof *t; /* none */
+    u64 where = (u64)t, last = sizeof *t - 1;
+    memcpy(own, first_gdt, sizeof first_gdt);
+    own[3] = last | (where & 0xffffff) << 16 | 0x89ull << 40 |
              (where >> 24 & 0xff) << 56;
-    gdt[4] = where >> 32;
+    own[4] = where >> 32;
 
     for (u32 i = 0; i < TRAPS; i++) idt[i] = trap_gate(i, (u64)trap_entries);
 
-    const struct table_pointer g = { sizeof gdt - 1, (u64)gdt },
+    const struct table_pointer g = { sizeof first_gdt - 1, (u64)own },
                                i = { sizeof idt - 1, (u64)idt };
     /* The code segment can only be changed by a jump: put the new one and an
      * address on the stack and "return" there. */

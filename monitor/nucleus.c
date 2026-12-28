@@ -177,19 +177,21 @@ static int read_part(const struct nucleus *n, const char *name, u64 offset,
     u64 at = symbol_address(&n->image, name);
     return at && look(n->boot->tables, at + offset, to, bytes) == bytes;
 }
-static int can_be_interrupted(const struct nucleus *n) {
+static int can_be_interrupted(const struct nucleus *n, u32 i) {
     u64 entries = symbol_address(&n->image, "trap_entries"), code, stack;
     const struct gate good = trap_gate(TRAP_NMI, entries);
     struct gate gate;
     return read_part(n, "idt", TRAP_NMI * sizeof gate, &gate, sizeof gate) &&
            !memcmp(&gate, &good, sizeof gate) &&
-           read_part(n, "gdt", KERNEL_CODE, &code, sizeof code) &&
+           read_part(n, "gdt", i * 7 * sizeof code + KERNEL_CODE, &code,
+                     sizeof code) &&
            (code | SEGMENT_USED) == (CODE_SEGMENT | SEGMENT_USED) &&
            read_part(n, "tss",
-                     offsetof(struct task_state, own_stack[NMI_STACK - 1]),
+                     i * sizeof(struct task_state) +
+                         offsetof(struct task_state, own_stack[NMI_STACK - 1]),
                      &stack, sizeof stack) &&
            stack == symbol_address(&n->image, "stacks") +
-                        NMI_STACK * OWN_STACK &&
+                        (i * 3 + NMI_STACK) * OWN_STACK &&
            look_up(n->boot->tables, stack - 8) &&
            look_up(n->boot->tables, entries + TRAP_NMI * TRAP_ENTRY);
 }
@@ -197,9 +199,10 @@ static int can_be_interrupted(const struct nucleus *n) {
 const char *nucleus_freeze(struct nucleus *n) {
     if (n->held) return 0;
     if (!n->stop) return "it has nothing called the_stop";
-    if (!can_be_interrupted(n))
-        return "its table of traps is damaged, and an interrupt would restart "
-               "the machine. Another nucleus can still be started";
+    for (u32 i = 0; i < n->boot->processor_count; i++)
+        if (state_of(n, i) == RUNNING && !can_be_interrupted(n, i))
+            return "its table of traps is damaged, and an interrupt would "
+                   "restart the machine. Another nucleus can still be started";
     if (!poke(n->boot->tables, n->stop, 1)) return "its memory is damaged";
     n->held = 1;
     /* A processor that is still in the firmware's waiting loop has a table of

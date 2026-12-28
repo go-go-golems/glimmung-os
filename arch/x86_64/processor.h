@@ -5,7 +5,7 @@
 /* Changes to the page tables at this physical address, sets every control
  * register to a value of ours, whatever was in it before, and has traps
  * reported to us (traps.h). */
-void processor_start(u64 tables);
+void processor_start(u64 tables, u32 i);
 
 /* Changes to page tables that map the firmware's functions, and to the settings
  * that the firmware expects when a kernel calls it (UEFI 2.10, 2.3.4). */

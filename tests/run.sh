@@ -146,6 +146,12 @@ test_trouble() { shows trouble; }
 test_turns() { shows turns || shows turns || shows turns; }
 test_thousand() { shows thousand; }
 test_fates() { shows fates; }
+# the same with four processors, where everything can happen at the same time
+test_many() {
+    for demo in turns replace fates thousand trouble; do
+        PROCESSORS=4 shows $demo && grep "4 processors run" "$log" || return 1
+    done
+}
 # the engine answers lines, stops a loop, and survives the end of its memory
 test_js() { shows js && grep "js goes on with" \
     "out/run/test-$name/serial.txt"; }
@@ -548,6 +554,26 @@ test_services() {
         sleep 0.1
     done
     python3 tests/services.py "$(cat "out/run/test-$name/web-address")"
+}
+test_services_many() {
+    PROCESSORS=5 serves
+    glim state && python3 tests/services.py \
+        "$(cat "out/run/test-$name/web-address")" &&
+        ! grep "nucleus: .*fault\|I stop here" "out/run/test-$name/serial.txt"
+}
+# two processors that run programs are held at the same time, again and again
+test_hold_two() {
+    PROCESSORS=3 serves demo=stay
+    glim state || return 1
+    for try in $(seq 20); do
+        glim freeze >"$out/$name-says.txt" && glim continue >/dev/null || return 1
+        [ "$(grep -c "of the nucleus: held" "$out/$name-says.txt")" = 2 ] ||
+            return 1
+    done
+    cat "$out/$name-says.txt"
+    # both programs have gone on
+    glim sql "select min(us) > 100000 as good, count(*) as n from processes
+        where name = 'trouble'" | grep "^1 *2$"
 }
 # the part of them that is only JavaScript, under node
 test_host() { node tests/host.mjs; }

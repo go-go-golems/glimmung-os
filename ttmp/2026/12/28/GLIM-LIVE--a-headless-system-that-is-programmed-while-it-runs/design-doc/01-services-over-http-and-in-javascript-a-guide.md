@@ -12,7 +12,7 @@ RelatedFiles:
       Note: Everything that a program can ask of the nucleus
     - Path: repo://abi/ring.h
       Note: The network card made of memory
-    - Path: repo://monitor/net/tcp.c
+    - Path: repo://lib/net/tcp.c
       Note: The TCP that the HTTP service is built from as well
     - Path: repo://programs/init.c
       Note: Becomes the supervisor and knows the names of services

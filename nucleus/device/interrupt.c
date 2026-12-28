@@ -25,6 +25,12 @@ void interrupt_came(u32 trap) {
     }
 }
 
+void interrupt_while_idle(u32 trap) {
+    nucleus_lock();
+    interrupt_came(trap);
+    nucleus_unlock();
+}
+
 i64 interrupt_has(struct process *p) {
     u64 bit = 1ull << (p - the_processes);
     for (u32 i = 0; i < DEVICES; i++) {

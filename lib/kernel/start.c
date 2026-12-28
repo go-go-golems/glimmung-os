@@ -23,7 +23,7 @@ const struct boot_info *kernel_start(u64 record) {
     log("%s: build %s\n", kernel_name, build_name());
     if (!readable) refuse("this is not a boot record I can read");
     faults_start(boot);
-    processor_start(boot->tables);
+    processor_start(boot->tables, 0);
     stop_ready(boot);
     return boot;
 }

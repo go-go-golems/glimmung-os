@@ -42,5 +42,7 @@ _Noreturn void kernel_main(u64 record) {
     else
         trial_start(trial, boot); /* the nucleus alone, without programs */
     if (wrong) log("nucleus: the first program does not run: %s\n", wrong);
+    nucleus_lock();
+    processors_start(boot);
     processes_run();
 }
