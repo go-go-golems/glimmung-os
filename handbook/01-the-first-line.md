@@ -55,8 +55,8 @@ test -w /dev/kvm && echo yes
 ```
 
 If that does not say `yes`, run `sudo usermod -aG kvm $USER`, log out and in
-again, and repeat the test. If the file `/dev/kvm` does not exist, virtualization
-is switched off in your computer's firmware settings.
+again, and repeat the test. If the file `/dev/kvm` does not exist,
+virtualization is switched off in your computer's firmware settings.
 
 Now prepare a folder to work in. Run this in the folder of this repository, and
 it makes a new one beside it:
@@ -120,11 +120,13 @@ own functions and variables cannot be moved around like that.
 
 So the processor has a translation built in. A program uses **virtual
 addresses**, and for every access the processor looks up which physical address
-is meant. The tables for this lookup are called **page tables**
-([Intel manual, volume 3A, section 5.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3280)),
-and the kernel decides what is in them. Memory is translated in pieces of 4096 bytes, called
-**pages**. Our kernel is linked for `ffffffff80000000`, and the loader writes
-tables that translate this address to wherever the kernel really is.
+is meant. The tables for this lookup are called **page tables** ([Intel manual,
+volume 3A, section
+5.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3280)),
+and the kernel decides what is in them. Memory is translated in pieces of 4096
+bytes, called **pages**. Our kernel is linked for `ffffffff80000000`, and the
+loader writes tables that translate this address to wherever the kernel really
+is.
 
 Here is one translation, read from a running machine. The build ID is stored at
 the virtual address `ffffffff80001218`. The processor cuts this number into
@@ -457,8 +459,8 @@ start:
 1. makes a usable pointer from its argument: `DIRECT + record`,
 2. calls `serial_start()`,
 3. logs its build ID, in the form `nucleus: build b0f67d64b34b9ed6`,
-4. checks `magic`, `version` and `size` of the boot record and, if one of them is
-   wrong, says so and stops,
+4. checks `magic`, `version` and `size` of the boot record and, if one of them
+   is wrong, says so and stops,
 5. logs the boot number and the number of processors, then the line
    `nucleus: end of run`, and stops with `stop_here()`. `tools/qemu.sh` waits
    for these words.
@@ -470,9 +472,34 @@ into one line of text.
 
 It needs two helpers. `nucleus/log.c` formats a line with `put_list()` from
 `lib/base` and gives it to `serial_write()`. It also keeps the text in memory,
-which lab 4 and the monitor will use. `nucleus/build_id.c` finds the build ID:
-the linker script defined the symbol `build_id_note` at its start, and 16 bytes
-of header come before the hash.
+which lab 4 and the monitor will use.
+
+Where does `serial_write()` send the bytes? Not to the firmware. The loader has
+ended the firmware's services, so from here on the kernel talks to the devices
+itself. A **serial port** is about the simplest device there is: a chip that
+sends one byte after the other over a wire. On a PC the first one has been at
+the same place since 1981. Its registers are not in memory but in a second,
+small address space, the **I/O ports**, which only the instructions `in` and
+`out` reach ([Intel manual, volume 1, section
+20.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=435)).
+For each byte, `arch/x86_64/serial.c` does this:
+
+```text
+in  3fd      wait until bit 5 is set: the chip can take another byte
+out 3f8      the byte
+```
+
+At the other end of the wire is the simulator. `tools/qemu.sh` starts it with
+`-serial file:out/run/main/serial.txt`, so each byte that our kernel writes to
+port `3f8` ends up in this file, and the script shows it to you.
+
+`serial_start()` first tries whether the chip exists. It writes `5a` into a
+register that does nothing, and reads it back. Where no device answers, the
+value is a different one, and the kernel stays silent. The laptop has no such
+chip. There the log is only in memory, and we need the monitor to read it.
+
+`nucleus/build_id.c` finds the build ID: the linker script defined the symbol
+`build_id_note` at its start, and 16 bytes of header come before the hash.
 
 ```c
 extern const u8 build_id_note[];
@@ -542,9 +569,9 @@ if (p->offset > bytes || p->in_file > bytes - p->offset)
 
 **`take_pages`** hands out pages from a region of memory, one after the other,
 each filled with 0. **`image_copy`** takes as many pages as the image needs and
-copies each part to its place. The parts keep their distances: if the pages begin
-at physical address `to`, a part with the virtual address `v` goes to
-`to + (v - image->start)`.
+copies each part to its place. The parts keep their distances: if the pages
+begin at physical address `to`, a part with the virtual address `v` goes to `to
++ (v - image->start)`.
 
 Two kinds of addresses meet here. Everything in `struct region` and in page
 tables is physical. To write to a physical address, this code calls
@@ -609,10 +636,12 @@ Two lines need an explanation. The map is read twice, because building the
 tables needs it, but allocating the tables changes it. That is harmless: an
 allocation changes how the memory is divided and not where memory exists.
 
-And EFER ([section 2.2.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215)):
-a processor treats bit 63 of an entry as an error unless this register allows it. The simulator's firmware had already set it. We set it
-anyway. Devloop once relied on a register bit that the simulator's firmware
-sets and the laptop's does not, and that mistake shows only on the laptop.
+And EFER ([section
+2.2.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215)):
+a processor treats bit 63 of an entry as an error unless this register allows
+it. The simulator's firmware had already set it. We set it anyway. Devloop once
+relied on a register bit that the simulator's firmware sets and the laptop's
+does not, and that mistake shows only on the laptop.
 
 Build it, run it, then run the checks:
 
@@ -712,12 +741,14 @@ a row makes the processor give up and reset the machine.
 1. Its functions are called by virtual addresses, which the linker fixed.
    Only the page tables contain the physical ones.
 2. The next push goes to an address without an entry. In this lab that restarts
-   the machine without a word. From lab 3 on we can report it. If the page were mapped, the stack would overwrite
-   whatever lies there, and the damage would show up much later somewhere else.
+   the machine without a word. From lab 3 on we can report it. If the page were
+   mapped, the stack would overwrite whatever lies there, and the damage would
+   show up much later somewhere else.
 3. The linker computes the hash over everything it writes, so code, constants
    and symbols are the same. (`tools/build.sh` removes the symbols from the copy
-   for the card afterwards. The number inside stays.) In particular, an address from a crash report of one can be looked
-   up in the symbols of the other. Lab 3 uses this.
+   for the card afterwards. The number inside stays.) In particular, an address
+   from a crash report of one can be looked up in the symbols of the other. Lab
+   3 uses this.
 4. A table of our own that says which function to call for each kind of error,
    at an address that is always mapped. That is lab 3. But first the kernel
    needs to know which memory it may use.

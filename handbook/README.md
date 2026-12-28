@@ -43,6 +43,7 @@ about. You do not need it.
 | [5. Two kernels in one machine](05-two-kernels.md) | run a second kernel that watches the first |
 | [6. When a kernel hangs](06-when-a-kernel-hangs.md) | stop a kernel that hangs, say where, and replace it without a restart |
 | [7. The first frame from outside](07-the-first-frame.md) | find a USB network adapter and show what arrives there |
+| [8. Ask from another computer](08-ask-from-another-computer.md) | say over the network where the nucleus stands, and exchange it while it runs |
 
 ## How to work through a lab
 
@@ -91,6 +92,7 @@ clang 18.1.3.
 | `tools/build.sh` | builds everything into `out/` |
 | `tools/qemu.sh` | starts it in the simulator and shows the log |
 | `tools/ask-qemu` | looks into a simulated machine that is still there |
+| `tools/glim` | asks a running machine over the network, from lab 8 on |
 | `tests/run.sh` | runs every check of every lab so far |
 
 `tools/careful.sh` limits memory and processor time on the computer that we

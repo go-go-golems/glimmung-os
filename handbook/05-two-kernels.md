@@ -194,7 +194,9 @@ and
 Bytes 4 to 7 of every table with a name of four letters are its length. An entry
 counts only if bit 0 of its flags is set. The others are empty sockets. The sum
 of all bytes of a table is 0, modulo 256; use that to refuse a damaged one. The
-first processor in the result has to be the one that the loader runs on.
+first processor in the list that you return has to be the one that the loader
+runs on. Its number is in bits 24 to 31 of EBX after `cpuid` with EAX = 1. If
+the tables are missing or damaged, it is the only one in the list.
 
 ### Step 2: One function that places a kernel
 
@@ -233,7 +235,9 @@ that you have just written into the page.
 it may not use the address of any label. Take the distance from the beginning
 instead, as in `mov LOW_TABLES(%ebx), %eax`.
 
-`processor_launch()` waits until the code has set the word at `11c`. If nothing
+`processor_launch()` waits until the code has set the word at `11c`. The code
+does that after it has read its last value from the page. From then on the page
+is free for the next processor. If nothing
 comes within a millisecond, it sends the start message again. If nothing comes
 within 100 ms, it tries once more from the beginning, with 10 ms between INIT
 and start, as the manual asks for. Linux leaves these 10 ms out for every Intel
@@ -243,9 +247,10 @@ processor since 1995, so we try that first.
 
 `nucleus_start()` in `monitor/nucleus.c` copies the monitor's own boot record
 and changes the fields in the table above. Everything in its `used` list becomes
-`USE_KEPT_BACK`, except for the start pages, which both use, and the room for the
-nucleus. Then `place_kernel`, then `processor_launch` with the nucleus's
-`firmware_tables`, `STACK_TOP`, entry and record.
+`USE_KEPT_BACK`, except for two entries. The start pages stay visible, because
+the nucleus will wake up processors of its own with them. And the room for the
+nucleus is now its own memory. Then `place_kernel`, then `processor_launch` with
+the nucleus's `firmware_tables`, `STACK_TOP`, entry and record.
 
 The monitor's main program ends in a loop that never ends:
 
@@ -270,8 +275,8 @@ In the other order the monitor could read characters that are not there yet.
 tools/qemu.sh monitor=on trial=null`. Compare with lab 4: which lines are
 missing, and why does the machine not restart?
 
-**2. The neighbour.** `trial=neighbour` writes to the first address of the memory
-that is kept back. Run it with `monitor=on`. Then change `map_memory` in
+**2. The neighbour.** `trial=neighbour` writes to the first address of the
+memory that is kept back. Run it with `monitor=on`. Then change `map_memory` in
 `boot/image.c` so that it leaves nothing out, build, and run it again. What do
 you expect? Which of the two results would you rather have at three in the
 morning?

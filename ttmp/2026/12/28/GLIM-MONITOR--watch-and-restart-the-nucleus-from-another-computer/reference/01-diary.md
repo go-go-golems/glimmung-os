@@ -163,3 +163,111 @@ machine instead, because I had left out a step that the design contains.
 
 ### Technical details
 - Start 2 reports 41 ms after the loader began, start 101 reports 461 ms, with 1 ms of waiting in each round.
+
+## Step 4: Find the USB network adapter
+
+The monitor finds the USB controller, asks every device what it is, also behind hubs, and opens the adapter that speaks the
+Ethernet Control Model. A pulled plug is noticed within two seconds. This is the state of lab 7.
+
+### Prompt Context
+**User prompt (verbatim):** "ok, anyway, lte's go back to the lab, and leave the browser qmeu / CTK self-compile for now". Later during this step: "what happens when I "Resolve" a thread, does it still stay in the page collapsed?"
+**Assistant interpretation:** Finish step 4 of the design, and split its lab in two, because USB and TCP together are too much for one.
+**Inferred user intent:** Follow the system lab by lab.
+**Commit (code):** 551b119 — "Find the USB network adapter and show what arrives at it", tag `lab-07`
+
+### What I did
+- `boot/acpi.c` reads the table `MCFG`; the boot record has the new field `pci` (version 3).
+- `monitor/pci.c`, `monitor/usb/xhci.c`, `device.c`, `ethernet.c`: new files. The order of the steps at the hardware is from devloop, `kernel/xhci18.c` at 51b1b4a.
+- `ethernet_check()` asks the adapter once a second whether it is there.
+- The loader measures the processor's clock ten times 2 ms and takes the smallest value.
+
+### Why
+- **New files and no port.** devloop's driver serves sound, cameras and storage. The monitor needs one kind of device, and the result should be readable.
+- **One recovery for everything: reset the controller and begin again.** This costs 111 ms, or 461 ms behind a hub, and it needs no code for single failures.
+- **PCI registers through memory, not through the two I/O ports.** Two kernels would mix up their addresses at those ports.
+
+### What worked
+- The first run found the adapter in its second configuration.
+- A trace of every order and event gave lab 7 its bytes.
+
+### What didn't work
+- Pulling the plug was not noticed at all. QEMU does not report the transfers that were under way.
+- `plug` passed for hours and then failed: `monitor: the network adapter is gone` did not come within 5 s. Three machines side by side needed 1.42 s, 3.40 s and 1.06 s for the same thing. The loader had measured its clock once, over 20 ms. Another program had the processor during that time, and all waiting times of that machine were 2.4 times too long. After the change, four machines at once took between 1.02 and 1.43 s.
+- My new tests `frame` and `plug` read the log of the previous run and asked before the new machine existed. They now delete it first.
+- `restart` of lab 6 demanded 100 looks at `trial_hang`. When the computer was busy, one look came while the nucleus counted its frames, and one before it had announced its processor.
+- I wrote `kernel/xhci.c` into the commit message from memory. That file does not exist. Corrected before anything was built on the commit.
+
+### What I learned
+- A measurement of time can be too long but never too short. So the smallest of several is right, and the average is wrong.
+- `tools/where` took 19 s for one crash report at 1 % processor time. Ubuntu sets `DEBUGINFOD_URLS`, and `llvm-symbolizer` asked `debuginfod.ubuntu.com` about our kernels. Their build IDs left this computer. `tools/where` removes the variable now and takes 0.12 s.
+
+### What was tricky to build
+- The mark in the rings, and the context structures that the controller reads. A wrong size gives only "no network adapter is plugged in".
+
+### What warrants a second pair of eyes
+- `introduce()` and `look_behind()` in `monitor/usb/device.c`: USB 3 hubs have never been tried.
+- `understand()`: it reads what a device says about itself.
+
+### What should be done in the future
+- The laptop. Open there: USB 3 hubs, the controller's power state, an IOMMU that the firmware may have left switched on, and USB 3 links that need a warm reset.
+- A log line for each device that is not an adapter.
+
+### Code review instructions
+- `monitor/usb/xhci.h` first, then `device_ask()`. `tests/run.sh frame plug` at `lab-07`.
+
+### Technical details
+- QEMU: configuration registers at `e0000000`, controller at 2.0, its registers at `7000000000`, 8 sockets, contexts of 32 bytes.
+- Laptop, from devloop: controller 00:0d.0 `8086:a71e`, 5 sockets, 34 pages of its own; adapters with RTL8153 and RTL8156.
+
+## Step 5: Ask over the network
+
+`tools/glim` asks what runs, holds the nucleus, reads its memory and sends a new one. A changed nucleus runs 2.1 s after saving:
+2.0 s for the build and 0.09 s for the replacement. This is the state of lab 8.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 4. During this step: "how are things going?", and in the reader, about `serial_write` in lab 1: "where is the serial_write connected? Is the firmware doing that for us?"
+**Assistant interpretation:** The rest of step 4 of the design.
+**Inferred user intent:** Work on the nucleus from the desk, without restarts.
+**Commit (code):** f9073e6 — "Ask the monitor over the network, and restart the nucleus from there"; the upload fix follows with lab 8, tag `lab-08`
+
+### What I did
+- `monitor/net/net.c`, `tcp.c`, `http.c`, `monitor/routes.c`, `tools/glim`.
+- A key in `glimmung.cfg` for every request except `GET /`. `tools/build.sh` makes it, `tools/make-card` and `tools/qemu.sh` write it.
+- The settings `look_after`, `restarts` and `restart_after` of lab 6 are gone.
+
+### Why
+- **The monitor only answers.** So it needs no table of neighbours, no router and no name service.
+- **The key is in a header of our own.** A page from the internet in the developer's browser cannot add it.
+- **What arrives after a gap is thrown away.** The other side sends it again. This saves the code that puts pieces together.
+
+### What worked
+- 2,067 rounds of freeze and restart, 4,134 requests, none failed, the slowest took 67 ms.
+- 12 MB in both directions with every 200th message lost.
+
+### What didn't work
+- Each request took 502 ms. QEMU's main loop slept and did not see a new connection. A filter whose timer rings every millisecond brought it to 4 ms, without any other change. It is in `tools/qemu.sh`.
+- `lossy` failed sometimes. The capture showed a request at 24.199 s and our RST at 34.204 s: we had given up after 10 s, while QEMU was still doubling its waiting time. Now 30 s.
+- That change broke something else, which I found only while writing the answers of lab 8. An upload was forgotten after 20 s, its connection only after 30. A second upload could have been written into the same room. Now the last byte counts, and 40 s. The new test `busy` sends two at once.
+- `repair` took between 9 and 46 s. `glim` asked before the network was there, and QEMU repeats a lost first message after 6 and 18 s. `glim` now asks `GET /` every second until somebody answers. Since then it takes 9 s.
+
+### What I learned
+- A number that is always the same, like 502 ms, comes from a timer.
+- Two limits in two files can depend on each other. A comment that says so does not stop anybody from changing one of them.
+
+### What was tricky to build
+- The window of 0, and that SYN and FIN count as bytes.
+
+### What warrants a second pair of eyes
+- `take_confirmation()` and `send_more()` in `monitor/net/tcp.c`.
+- `answer_echo()` has never run. QEMU's network passes no ping on.
+
+### What should be done in the future
+- The page at `GET /`.
+- Ping and the time for a request on the laptop.
+
+### Code review instructions
+- `monitor/net/tcp.h`, then the table of routes at the end of `monitor/routes.c`.
+- `tests/run.sh key busy repair restart hang plug lossy large`
+
+### Technical details
+- With every third message lost, fetching 28,680 bytes takes 1.5 s. Sending them had not ended after 12 s, because we keep nothing after a gap.

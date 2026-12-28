@@ -17,3 +17,14 @@ Steps 1 to 3 in QEMU: the monitor starts the unchanged nucleus on another proces
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/arch/x86_64/launch.S — How another processor begins
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/lib/kernel/stop.h — The agreement for holding
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/nucleus.c — Start, hold and replace
+
+## 2026-12-28
+
+Step 4 in QEMU: the monitor has a USB driver for one kind of network adapter, answers over HTTP and replaces the nucleus from there. Labs 7 and 8. A changed nucleus runs 2.1 s after saving.
+
+### Related Files
+
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/net/tcp.c — Connections, and what happens when messages get lost
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/routes.c — Everything that can be asked
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/usb/xhci.h — How we talk to the controller
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/tools/glim — The command on the workstation

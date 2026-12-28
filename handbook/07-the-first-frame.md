@@ -158,11 +158,12 @@ mark.
 The controller answered in the ring of events:
 
 ```text
-8fd9010  00000000 01000000 01018001
-8fd9020  00000000 01000000 01018001
+word 0   word 1   word 2   word 3
+08fd9010 00000000 01000000 01018001
+08fd9020 00000000 01000000 01018001
 ```
 
-The first two words are the address of the order. The highest byte of word 2 is
+Words 0 and 1 are the address of the order. The highest byte of word 2 is
 the **completion code**, and 1 means success
 ([table 6-90](https://cdrdv2-public.intel.com/625472/625472_xHCI_Rev1_2b.pdf#page=465)).
 The rest of word 2 says how many bytes were *not* transferred: none. And at
@@ -233,7 +234,7 @@ reader can skip what it does not know. This is the second configuration of our
 simulated adapter, 80 bytes:
 
 ```text
-09 02 50 00 02 01 07 c0 32               configuration: 80 bytes, 2 interfaces, number 1
+09 02 50 00 02 01 07 c0 32               configuration: 80 bytes, 2 interfaces, its number is 1
 09 04 00 00 01 02 06 00 05               interface 0: kind 02 06, controls an Ethernet adapter
 05 24 00 10 01                             version 1.10
 05 24 06 00 01                             interface 1 has the data
@@ -256,6 +257,12 @@ Windows, with a protocol of Microsoft. The adapters that we have for the laptop
 do the same: one has the standard in its second configuration, another in its
 third. Whoever only looks at the first finds no adapter.
 
+We choose a configuration by the number in its sixth byte, not by its place in
+the order. Here the second one has the number 1, and the first one has 2. The
+request is `00 09 01 00 00 00 00 00`: set configuration 1. The setting of an
+interface is chosen in the same way: `01 0b 01 00 01 00 00 00`, setting 1 for
+interface 1.
+
 Setting 0 has no endpoints, so an adapter is silent until somebody chooses
 setting 1. This is easily forgotten, and the result is an adapter that accepts
 every order and never sends anything.
@@ -268,7 +275,7 @@ Now read the 42 bytes from the beginning. The first 14 are the head of every
 | Bytes | Meaning |
 |---|---|
 | `ff ff ff ff ff ff` | to everybody |
-| `52 55 0a 00 02 02` | from this adapter |
+| `52 55 0a 00 02 02` | from the adapter of the computer that asks |
 | `08 06` | the content is an ARP message |
 
 And ARP ([RFC 826](https://www.rfc-editor.org/rfc/rfc826.html)) asks for the
@@ -279,7 +286,7 @@ adapter that has a certain IP address:
 | `00 01` `08 00` | about Ethernet and IP |
 | `06` `04` | their addresses have 6 and 4 bytes |
 | `00 01` | this is a question |
-| `52 55 0a 00 02 02` `0a 00 02 02` | from this adapter, which has the address 10.0.2.2 |
+| `52 55 0a 00 02 02` `0a 00 02 02` | I have this adapter and the address 10.0.2.2 |
 | `00 00 00 00 00 00` `0a 00 02 0f` | who has 10.0.2.15? |
 
 `curl` wanted to connect to 10.0.2.15. Before that, its computer has to know the
@@ -311,7 +318,8 @@ Note the device in `kept_devices` of the boot record *before* the nucleus
 starts. From this list it learns what it must leave alone. As always, it does
 not learn why.
 
-Print what is at offsets `0`, `8`, `10` and `14`. Compare with the table above.
+Print what is at offsets `0`, `8`, `10` and `14`, and run
+`PROCESSORS=2 tools/qemu.sh monitor=on`. Compare with the table above.
 
 ### Step 2: Starting it
 
@@ -345,9 +353,11 @@ you have the hardest part behind you.
 know it already.
 
 A device may refuse a question that it does not know. Then the endpoint stands
-still, code 6, and every further order in its ring waits forever. We have to say
-that we have seen it, and where to go on ([section 4.6.8](https://cdrdv2-public.intel.com/625472/625472_xHCI_Rev1_2b.pdf#page=114)). `device_ask()`
-does both and returns -1.
+still, code 6, and every further order in its ring waits forever. Two commands
+put it in order again. `ORDER_RESET_ENDPOINT` says that we have seen it, and
+`ORDER_SET_NEXT` says at which place in the ring to go on, with the mark in bit
+0 ([section 4.6.8](https://cdrdv2-public.intel.com/625472/625472_xHCI_Rev1_2b.pdf#page=114)). `device_ask()`
+sends both and returns -1.
 
 ### Step 5: The adapter
 
@@ -371,14 +381,19 @@ reset, too. We have only one.
 
 How do we notice that the plug was pulled? On paper, the controller reports the
 transfers that were under way. The simulator does not. So once a second we ask
-the adapter how it is, unless a frame has come in the meantime.
+the adapter how it is, unless a frame has come in the meantime. The question is
+`80 00 00 00 00 00 02 00`, "your status, in 2 bytes". Every device has to answer
+it (USB 2.0, section 9.4.5). What it says does not matter. If nothing comes
+within a second, nobody is there.
+
+At the end, `tests/run.sh frame plug` has to say `ok` twice.
 
 ## How long is a millisecond?
 
 The steps above wait: 100 ms for the sockets, 10 ms after a reset, a second for
 an answer. The monitor has no clock. It counts the processor's ticks, and the
-loader has measured how many there are in a millisecond. It let the firmware
-wait for 20 ms and counted.
+loader has measured how many there are in a millisecond. In our first version it
+let the firmware wait for 20 ms, once, and counted.
 
 The test that pulls the plug passed many times and then failed. Three machines
 side by side showed why:
@@ -390,14 +405,14 @@ machine   until it was back after plugging in
 3         1.06 s   (without a hub)
 ```
 
-Everything in machine 2 took more than twice as long. During the 20 ms of its
+Everything in machine 2 took more than twice as long. During those 20 ms of its
 measurement, another program had the processor. The firmware's waiting ended
 late, the loader counted too many ticks, and every "millisecond" of this machine
 was too long until its end.
 
 Such an error only goes in one direction. A measurement can be too long, but
-never too short. So we do not take the average. The loader measures ten times 2
-ms and takes the smallest value:
+never too short. So we do not take the average. The loader now waits ten times
+for 2 ms and takes the smallest value:
 
 ```c boot/uefi/main.c:172
 static u64 measure_clock(void) {

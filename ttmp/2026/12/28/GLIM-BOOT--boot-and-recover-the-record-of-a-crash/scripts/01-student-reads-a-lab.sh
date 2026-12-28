@@ -10,6 +10,13 @@ lab=$1
     for f in 0*.md; do [ "$f" = "$lab" ] && break; cat "$f"; done
     echo "=== THE LAB TO REVIEW: $lab ==="
     cat "$lab"
+    # the headers come with the lab, so the student has them, too
+    n=${lab%%-*}
+    [ "$n" = 01 ] || for f in $(git diff --name-only --diff-filter=d \
+        "$(printf 'lab-%02d' $((${n#0} - 1)))" "lab-$n" -- ':(top)*.h'); do
+        echo "=== GIVEN WITH THIS LAB: $f ==="
+        git show "lab-$n:$f"
+    done
 } | timeout 600 pi -p --model lunaroute/deepseek-4.1-flash \
     --no-session --no-tools --no-context-files \
     'You are a developer who knows C but has never written a kernel, and you are

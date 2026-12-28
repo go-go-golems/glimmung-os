@@ -164,6 +164,25 @@ is where the surprises are.
 The USB and network files are ports. They include `loop.h`, `wakes.h`,
 `boottime.h` and the IOMMU code, and those references go away.
 
+## What turned out differently
+
+Steps 1 to 4 run in QEMU. Where they differ from the text above:
+
+- **The USB and network files are new, not ports.** The driver serves one kind
+  of device. From devloop it has the order of the steps at the hardware.
+- **The nucleus's memory is not cleared** before a new one is loaded. A frame's
+  contents are undefined anyway.
+- **All processors are parked, always**, not only those that have been started.
+  Their states lie in the memory of a kernel that may be broken.
+- **PCI registers are read through memory.** The boot record has a field `pci`
+  for that. Two kernels would mix up their addresses at the old I/O ports.
+- **The adapter's address is fixed** in `glimmung.cfg`, without DHCP. The
+  monitor only answers, so it needs no router and no table of neighbours.
+- **A key.** Every request but `GET /` has to carry it.
+- **USB has one recovery**: reset the controller and begin again. Once a second
+  the monitor asks the adapter whether it is there.
+- **`/trace`, `/sql` and `/history.db`** come with step 5.
+
 ## Open questions
 
 - Does the adapter pass on frames for a second Ethernet address? Test it

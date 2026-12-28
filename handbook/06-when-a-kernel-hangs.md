@@ -17,8 +17,8 @@ monitor: 2 of its processors have not been started
 monitor: it was held after 9 us, 0 processors did not answer
 ```
 
-And with `restarts=100` a hundred kernels one after the other, about 4 ms each.
-A restart of the machine takes 0.8 seconds in the simulator.
+And with `look_after=1 restarts=100` a hundred kernels one after the other,
+about 4 ms each. A restart of the machine takes 0.8 seconds in the simulator.
 
 ## What you need to know
 
@@ -143,8 +143,16 @@ In `trap()`, before anything else: if this is trap 2 and `the_stop.wanted` is
 set, call `stop_wait(t)` and return. An NMI that nobody has asked for is still a
 fault. It may mean that the hardware is broken.
 
-`stop_ready()` belongs at the end of `kernel_start()`. Before that line there is
-no table of traps.
+`stop_ready()` belongs at the end of `kernel_start()` in `lib/kernel/start.c`,
+the function that both kernels call first. It looks up this processor's place in
+the boot record and sets its state to `RUNNING`. Before that line there is no
+table of traps.
+
+On the other side are two functions in `monitor/nucleus.c`. `nucleus_freeze()`
+sets `wanted`, sends the interrupts and waits until each processor has answered
+or 10 ms are over. `nucleus_continue()` sets `wanted` back to 0 and waits until
+no processor is `STOPPED` any more. Without this second wait, the next freeze
+could take an old answer for a new one.
 
 ### Step 2: Looking
 
@@ -156,17 +164,21 @@ no harm to the monitor.
 
 ### Step 3: Replacing
 
-`processor_park()` is `processor_launch()` with another destination: a loop of
-three instructions in the monitor's code. It needs no stack. Give it the
-*monitor's* `firmware_tables`, because the nucleus's are about to disappear.
+`processor_park()` is `processor_launch()` with another destination: a loop in
+the monitor's code, `cli`, `hlt`, and a jump back to the `cli`. It uses no
+stack, so any value will do for it. Give it the *monitor's* `firmware_tables`,
+because the nucleus's are about to disappear. It returns when the processor has
+left the start page, and from then on it executes nothing of the nucleus.
 
-`nucleus_start()` then begins with parking all processors but its own, if a
-nucleus has been started before.
+If a nucleus has been started before, `nucleus_start()` first parks every
+processor in that nucleus's boot record, one after the other. The monitor's own
+processor is not in that list. Only then may it write to the nucleus's memory.
 
 ### Step 4: Orders without a keyboard
 
 There is no network yet, so `glimmung.cfg` gives the orders: `look_after=100`
-looks after 100 ms, `restarts=100` replaces the nucleus so many times. Lab 8
+looks once, 100 ms after each start of a nucleus. `restarts=100` replaces it so
+many times, each time after that look. Without a value nothing happens. Lab 8
 replaces these settings by requests from another computer.
 
 ## Try it
@@ -216,15 +228,15 @@ out/nucleus.elf`. What has the compiler concluded?
 **Experiment 1.** One start, and then the machine restarts without a crash
 record. `tools/qemu.sh` says so.
 
-**Experiment 2.** In `stop_here`, which the compiler has put into
-`kernel_main`. It has finished its work and sleeps. A healthy system mostly waits
-as well, so one look does not tell you whether something hangs. Two looks and a
-log that does not grow say more.
+**Experiment 2.** In `stop_here`, which the compiler has put into `kernel_main`.
+It has finished its work and sleeps. A healthy system mostly waits as well, so
+one look does not tell you whether something hangs. Two looks and a log that
+does not grow say more.
 
 **Experiment 3.** `near nucleus/trials.c:75`, one line too early. Nobody ever
-writes to `answer`, so the compiler has replaced the whole loop by an instruction
-that jumps to itself. It belongs to no line. The report was right, and the
-program was not the one that we had written.
+writes to `answer`, so the compiler has replaced the whole loop by an
+instruction that jumps to itself. It belongs to no line. The report was right,
+and the program was not the one that we had written.
 
 1. No. `nucleus_continue()` waits until all processors have left the state
    `STOPPED`.

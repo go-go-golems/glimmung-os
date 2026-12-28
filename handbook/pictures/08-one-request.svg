@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 236" width="860" height="236" role="img">
+<title>A request inside of TCP, IP and Ethernet</title>
+<style>
+  text { font: 13px ui-monospace, "DejaVu Sans Mono", monospace; fill: #1c2624 }
+  .t { font: 13px system-ui, sans-serif }
+  .h { font: 600 13px system-ui, sans-serif }
+  .q { font: 12px system-ui, sans-serif; fill: #5f6c68 }
+  .m { text-anchor: middle }
+  .e { text-anchor: end }
+  .b { fill: #f2f5f3; stroke: #c3cec8 }
+  .n { fill: none; stroke: #c3cec8 }
+  .on { fill: #d5e8e6; stroke: #176b73 }
+  .warm { fill: #f6e6d3; stroke: #a35c12 }
+  .a { fill: none; stroke: #176b73; stroke-width: 1.5; marker-end: url(#tip) }
+  .w { fill: none; stroke: #a35c12; stroke-width: 1.5; stroke-dasharray: 5 4;
+       marker-end: url(#warm) }
+  .tip { fill: #176b73 }
+  .wtip { fill: #a35c12 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #d8dfdc }
+    .q { fill: #8f9c98 }
+    .b { fill: #1a2122; stroke: #3b484a }
+    .n { stroke: #3b484a }
+    .on { fill: #1d3f42; stroke: #7cbcc0 }
+    .warm { fill: #40311f; stroke: #dba65e }
+    .a { stroke: #7cbcc0 }
+    .w { stroke: #dba65e }
+    .tip { fill: #7cbcc0 }
+    .wtip { fill: #dba65e }
+  }
+</style>
+<defs>
+  <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker>
+  <marker id="warm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="wtip" d="M0 0 8 4 0 8z"/></marker>
+</defs>
+<text x="20" y="26" class="h">One frame, 132 bytes</text>
+<rect x="20" y="40" width="110" height="48" class="b"/>
+<text x="75.0" y="61" class="t m">Ethernet</text>
+<text x="75.0" y="78" class="q m">14 bytes</text>
+<rect x="130" y="40" width="140" height="48" class="b"/>
+<text x="200.0" y="61" class="t m">IP</text>
+<text x="200.0" y="78" class="q m">20 bytes</text>
+<rect x="270" y="40" width="170" height="48" class="on"/>
+<text x="355.0" y="61" class="t m">TCP</text>
+<text x="355.0" y="78" class="q m">20 bytes</text>
+<rect x="440" y="40" width="400" height="48" class="warm"/>
+<text x="640.0" y="61" class="t m">HTTP</text>
+<text x="640.0" y="78" class="q m">78 bytes</text>
+<path d="M75.0 88V102L80 122" class="n"/>
+<text x="20" y="140" class="h">Which adapter?</text>
+<text x="20" y="162" class="t">to 40:54:00:12:34:56</text>
+<text x="20" y="181" class="t">from 52:55:0a:00:02:02</text>
+<text x="20" y="200" class="t">content 0800: IP</text>
+<path d="M200.0 88V102L275 122" class="n"/>
+<text x="215" y="140" class="h">Which computer?</text>
+<text x="215" y="162" class="t">from 10.0.2.2</text>
+<text x="215" y="181" class="t">to 10.0.2.15</text>
+<text x="215" y="200" class="t">content 6: TCP</text>
+<text x="215" y="219" class="t">a sum of its own</text>
+<path d="M355.0 88V102L470 122" class="n"/>
+<text x="410" y="140" class="h">Which program, which bytes?</text>
+<text x="410" y="162" class="t">from port 42206</text>
+<text x="410" y="181" class="t">to port 80</text>
+<text x="410" y="200" class="t">number 1, expects 1</text>
+<text x="410" y="219" class="t">a sum over the rest</text>
+<path d="M640.0 88V102L670 122" class="n"/>
+<text x="610" y="140" class="h">What does it want?</text>
+<text x="610" y="162" class="t">GET / HTTP/1.1</text>
+<text x="610" y="181" class="t">Host: 127.0.0.1:…</text>
+<text x="610" y="200" class="t">… more headers, then an empty line</text>
+</svg>
