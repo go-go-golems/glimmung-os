@@ -7,6 +7,8 @@ topics:
       description: WebSocket lifecycle & events
     - slug: kernel
       description: Glimmung kernel design and experiments
+    - slug: reader
+      description: The local site for reading labs, source and diaries
 docTypes:
     - slug: design-doc
       description: Structured rationale and architecture notes

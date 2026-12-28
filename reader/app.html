@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Glimmung OS</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="/reader/colors.css">
+<link rel="stylesheet" href="/reader/style.css">
+<script type="module" src="/reader/app.js"></script>
+</head>
+<body>
+<header class="bar">
+  <button type="button" class="btn" id="menu" aria-controls="files">Files</button>
+  <a class="brand" data-in href="/">Glimmung OS</a>
+  <nav aria-label="Pages">
+    <a data-in href="/">Labs</a><a data-in href="/tickets">Tickets</a><a data-in href="/diary">Diary</a><a data-in href="/commits">Commits</a><a data-in href="/comments" id="nav-comments">Comments</a><a data-in href="/notes">Notes</a>
+  </nav>
+  <span class="stat" id="watch" role="status"></span>
+  <button type="button" class="btn" id="layouts" aria-haspopup="menu">Layout</button>
+  <button type="button" class="btn" id="theme">Dark</button>
+</header>
+<div class="cols">
+  <nav id="files" aria-label="Files">
+    <input class="field" id="filter" type="search" placeholder="Find a file or a name  /" aria-label="Find a file or a name" autocomplete="off" spellcheck="false">
+    <div id="tree"></div>
+  </nav>
+  <main id="dock"></main>
+</div>
+<div id="card" role="dialog" aria-label="About this name" hidden></div>
+<div id="toasts" aria-live="polite"></div>
+</body>
+</html>

@@ -1,0 +1,368 @@
+#!/usr/bin/env python3
+"""server.py — the reader: labs, source, documents and diaries on one local
+page. It needs Python 3, git and clang.
+  python3 reader/server.py [--port 8767]
+It listens on 127.0.0.1 only and refuses requests that name another host or
+come from another site: what is written here is read by a program that can act
+on this machine."""
+
+import argparse, json, os, re, threading, time
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs, unquote, urlsplit
+import names, project, store, tree
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+PARTS = (
+    "app.html",
+    "colors.css",
+    "style.css",
+    "text.js",
+    "dom.js",
+    "dock.js",
+    "pages.js",
+    "threads.js",
+    "views.js",
+    "app.js",
+)
+TYPES = {
+    ".html": "text/html",
+    ".js": "text/javascript",
+    ".css": "text/css",
+    ".png": "image/png",
+    ".jpg": "image/jpeg",
+    ".jpeg": "image/jpeg",
+    ".gif": "image/gif",
+    ".webp": "image/webp",
+}
+PAGES = re.compile(
+    r"/|/(?:home|tickets|diary|commits|comments|notes)"
+    r"|/(?:lab|src|doc|name|ticket|commit)/.+"
+)
+
+
+class Wrong(Exception):
+    """A request that cannot be answered: its code and why."""
+
+
+# ---- what the page asks for
+def located(path, lines, ts):
+    """The threads about a file, with the place of their lines now."""
+    out = []
+    for t in ts:
+        if t["path"] == path:
+            a, z, exact = store.locate(t, lines)
+            out.append({**t, "at": a, "to": z, "exact": exact})
+    return out
+
+
+def file(path, at, base):
+    if not tree.known(path, at):
+        raise Wrong(404, "There is no such file.")
+    old = path.startswith(tree.OLD)
+    lines = tree.lines(path, at)
+    text = "\n".join(lines)
+    ts = located(path, lines, store.threads())
+    out = {
+        "path": path,
+        "at": at or "",
+        "stamp": tree.stamp(path, at),
+        "text": text,
+        "threads": ts,
+        "hunks": tree.hunks(path, tree.before(at) if at else base, at),
+        "mentions": [] if old else project.of_file(path),
+    }
+    if path.endswith(".md"):
+        # a lab talks about the source as it was when the lab was finished
+        lab = project.LAB.fullmatch(path)
+        tag = f"lab-{lab[2]}" if lab else ""
+        out["tag"] = tag if tag in tree.tags() else ""
+        words = text + "\n".join(m["text"] for t in ts for m in t["messages"])
+        out["meaning"] = names.of(out["tag"] or None).meaning(words)
+        out["old"] = old_meaning(words, out["meaning"])
+        if lab:
+            out["files"], out["beside"] = project.lab_files(out["tag"])
+        return out
+    return {**out, **(names.old_file(path) if old else
+                      names.of(at).file(path))}
+
+
+def old_meaning(text, ours):
+    """Words that only devloop's own kernel defines, and only once."""
+    out = {}
+    for w in set(re.findall(r"[A-Za-z_]\w{2,}", text)) - set(ours):
+        ds = [d for d in names.old_names().get(w, ())
+              if d[0].endswith((".c", ".h", ".S"))]
+        if len(ds) == 1 and ("_" in w or f"{w}(" in text):
+            p, line, kind = ds[0]
+            out[w] = {"id": f"{p}/{w}", "name": w, "kind": kind, "path": p,
+                      "line": line}
+    return out
+
+
+def name(i, at):
+    d = names.old_detail(i) if i.startswith(tree.OLD) else (
+        names.of(at).detail(i))
+    if not d:
+        raise Wrong(404, "There is no such name.")
+    d["at"] = at or ""
+    outside = d["kind"] in names.GLOBAL and not i.startswith(tree.OLD)
+    d["mentions"] = project.of_name(d["name"]) if outside else []
+    return d
+
+
+def watching():
+    try:
+        return time.time() - os.path.getmtime(store.BEAT) < 6
+    except OSError:
+        return False
+
+
+def app_stamp():
+    return "|".join(tree.stamp("reader/" + n) for n in PARTS)
+
+
+def pulse():
+    """The stamps by which a page notices that something is new."""
+    return {
+        "tree": tree.stamp_all(),
+        "comments": tree.stamp(store.FILE),
+        "watching": watching(),
+        "app": app_stamp(),
+    }
+
+
+def state(base, paths):
+    ts = store.threads("comment")
+    count = {}
+    for t in ts:
+        if t["path"]:
+            n = count.setdefault(t["path"], [0, 0])
+            n[0] += not t["resolved"]
+            n[1] += t["waiting"]
+    answers = [
+        {"id": f"{t['id']}:{m['id']}", "thread": t["id"], "path": t["path"],
+         "line": t["line"], "ts": m["ts"]}
+        for t in ts for m in t["messages"] if m["author"] == "claude"
+    ]
+    return {
+        **pulse(),
+        "files": tree.files(),
+        "old": len(tree.old_files()),
+        "tags": list(tree.tags()),
+        "head": tree.head(),
+        "changed": tree.changed(base),
+        "stamps": {p: tree.stamp(p) for p in paths if tree.known(p)},
+        "threads": count,
+        "answers": answers,
+        "waiting": sum(t["waiting"] for t in ts),
+    }
+
+
+def work():
+    ahead = tree.git("log", "--format=%h", "@{u}..").split()
+    dirty = tree.git("status", "--porcelain").splitlines()
+    return {**project.project(), "log": tree.log(), "ahead": ahead,
+            "dirty": len(dirty)}
+
+
+def new_thread(d):
+    text, note = str(d.get("text") or "").strip(), d.get("kind") == "note"
+    path, line, end = d.get("path") or None, d.get("line"), d.get("end")
+    at, lines = d.get("at") or None, None
+    if not text and not note:  # a note without text is a bookmark
+        raise Wrong(400, "Nothing to save.")
+    if at and at not in tree.tags():
+        raise Wrong(404, "There is no such lab.")
+    if path:
+        if not tree.known(path, at):
+            raise Wrong(404, "There is no such file.")
+        lines = tree.lines(path, at)
+        if line is not None:
+            whole = isinstance(line, int) and isinstance(end, int)
+            if not whole or not 1 <= line <= end <= len(lines):
+                raise Wrong(400, "There are no such lines.")
+            if lines[line - 1 : end] != d.get("quote"):
+                raise Wrong(409, "These lines changed while you were writing."
+                            " Select them again; your text is kept.")
+    else:
+        line = end = None
+    url = str(d.get("url") or "")[:500] if note and not path else ""
+    if url and not re.match(r"/(?!/)", url):
+        raise Wrong(400, "This is not a page of the reader.")
+    sel = str(d.get("sel") or "").strip()[:2000] or None
+    title = str(d.get("title") or "")[:200] if url else ""
+    return {"id": store.new_thread(
+        text, "reader", path, line, end, lines, at or tree.head(), sel,
+        "note" if note else "comment", url or None, title or None)}
+
+
+def on_thread(i, act, d):
+    text = str(d.get("text") or "").strip()
+    kind = next((t["kind"] for t in store.threads() if t["id"] == i), "")
+    if act == "withdraw" and isinstance(d.get("id"), int):
+        if not store.withdraw(i, d["id"], bool(d.get("value", True))):
+            raise Wrong(409, "It has been answered meanwhile.")
+    elif kind == "note" and act == "edit":
+        store.edit_note(i, text)
+    elif kind == "note" and act == "delete":
+        store.delete_note(i)
+    elif kind == "comment" and act == "resolve":
+        store.resolve(i, bool(d.get("value", True)))
+    elif kind == "comment" and act == "message" and text:
+        store.message(i, text, "reader")
+    else:
+        raise Wrong(400, "Nothing to save.")
+    return {"ok": True}
+
+
+class Handler(BaseHTTPRequestHandler):
+    server_version = "reader"
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, *a):
+        pass
+
+    def send(self, body, kind="application/json", code=200):
+        if not isinstance(body, bytes):
+            body = json.dumps(body, ensure_ascii=False).encode()
+        if kind.startswith(("text", "application")):
+            kind += "; charset=utf-8"
+        self.send_response(code)
+        self.send_header("Content-Type", kind)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", "default-src 'self';"
+                         " img-src 'self' data:; frame-ancestors 'none';"
+                         " style-src 'self' 'unsafe-inline'")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def local(self):
+        """Another site's page, or a name that resolves here, may not ask."""
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        origin = self.headers.get("Origin")
+        return host in ("127.0.0.1", "localhost") and (
+            not origin or urlsplit(origin).netloc == self.headers.get("Host")
+        )
+
+    def static(self, full):
+        with open(full, "rb") as f:
+            kind = TYPES.get(os.path.splitext(full)[1], "text/plain")
+            self.send(f.read(), kind)
+
+    def events(self):
+        """Server-sent events: one now, then one whenever something changes,
+        until the page goes away."""
+        self.close_connection = True
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "close")
+        self.end_headers()
+        was, spoke = None, 0
+        try:
+            while self.command != "HEAD":
+                now = pulse()
+                if now != was:
+                    self.wfile.write(f"data: {json.dumps(now)}\n\n".encode())
+                    was, spoke = now, time.time()
+                elif time.time() - spoke > 10:
+                    self.wfile.write(b": still here\n\n")  # fails if not
+                    spoke = time.time()
+                time.sleep(0.4)
+        except OSError:
+            pass
+
+    def answer(self, p, q):
+        one = {k: v[0] for k, v in q.items()}
+        base, at = tree.commit_ok(one.get("base")), one.get("at") or None
+        if at and at not in tree.tags():
+            raise Wrong(404, "There is no such lab.")
+        if p == "/api/state":
+            return state(base, q.get("path", []))
+        if p == "/api/file":
+            return file(one.get("path", ""), at, base)
+        if p == "/api/name":
+            return name(one.get("id", ""), at)
+        if p == "/api/find":
+            return names.find(one.get("q", ""))
+        if p == "/api/work":
+            return work()
+        if p == "/api/old":
+            return tree.old_files()
+        if p == "/api/files":
+            return tree.files(at)
+        if p == "/api/threads":
+            return store.threads()[::-1]
+        if p == "/api/commit" and (c := tree.commit(one.get("id", ""))):
+            return c
+        raise Wrong(404, "There is no such thing.")
+
+    def do_GET(self):
+        if not self.local():
+            return self.send({"error": "Only for this machine."}, code=403)
+        u = urlsplit(self.path)
+        p = unquote(u.path)
+        try:
+            if p == "/api/events":
+                return self.events()
+            if p.startswith("/api/"):
+                return self.send(self.answer(p, parse_qs(u.query)))
+            if p.startswith("/reader/") and p[8:] in PARTS:
+                return self.static(os.path.join(HERE, p[8:]))
+            if p.startswith("/picture/") and tree.BINARY.search(p):
+                if tree.known(p[9:]):
+                    return self.static(tree.full(p[9:]))
+            elif PAGES.fullmatch(p):
+                return self.static(os.path.join(HERE, "app.html"))
+            raise Wrong(404, "There is no such page.")
+        except Wrong as x:
+            self.send({"error": x.args[1]}, code=x.args[0])
+
+    do_HEAD = do_GET
+
+    def do_POST(self):
+        kind = self.headers.get("Content-Type") or ""
+        if not self.local() or not kind.startswith("application/json"):
+            return self.send({"error": "Refused."}, code=403)
+        n = int(self.headers.get("Content-Length") or 0)
+        try:
+            if n > 200_000:
+                self.close_connection = True
+                raise Wrong(413, "This is too long.")
+            try:
+                d = json.loads(self.rfile.read(n))
+            except ValueError:
+                d = None
+            if not isinstance(d, dict):
+                raise Wrong(400, "This is not JSON.")
+            p = urlsplit(self.path).path
+            if p == "/api/threads":
+                return self.send(new_thread(d))
+            m = re.fullmatch(r"/api/threads/([0-9a-f]+)/(\w+)", p)
+            if not m:
+                raise Wrong(404, "There is no such thing.")
+            self.send(on_thread(m[1], m[2], d))
+        except Wrong as x:
+            self.send({"error": x.args[1]}, code=x.args[0])
+
+
+def warm():
+    """The first question about names needs a second or two: ask it now."""
+    for at in [None, *list(tree.tags())[-1:]]:
+        names.of(at)
+    names.old_names()
+
+
+if __name__ == "__main__":
+    a = argparse.ArgumentParser()
+    a.add_argument("--port", type=int, default=8767)
+    a = a.parse_args()
+    threading.Thread(target=warm, daemon=True).start()
+    print(f"reader: http://127.0.0.1:{a.port}/", flush=True)
+    try:
+        ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
+    except KeyboardInterrupt:
+        pass
