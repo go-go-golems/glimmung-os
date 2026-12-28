@@ -35,3 +35,7 @@ Steps 3 to 5: every exception is reported with its line; the crash record surviv
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/boot/crash.c — The record both programs share
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/nucleus/faults.c — Report and storing
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/tools/make-card — Partitions and refusals
+
+## 2026-12-28
+
+Milestone M1's report is in the vault: Projects/2026/12/28, "How a stopped kernel names its own line after the restart". A model's reading as a newcomer is in sources/. The step on the laptop is still open.
