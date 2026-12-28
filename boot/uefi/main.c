@@ -6,8 +6,12 @@
 #include "efi.h"
 
 static struct efi_system *efi;
+/* 1 after the first attempt to leave: from then on the firmware may only be
+ * asked for its memory map (UEFI 2.10, section 7.4.6) */
+static int leaving;
 
 static void say(const char *format, ...) {
+    if (leaving) return;
     char line[200];
     wide out[2 * sizeof line];
     struct text t = { line, sizeof line, 0 };
@@ -112,7 +116,8 @@ static void build_tables(struct boot_info *boot, struct region *r,
 }
 
 static void use(struct boot_info *boot, u64 start, u64 pages, enum use what) {
-    boot->used[boot->used_count++] = (struct used_range){ start, pages, what, 0 };
+    boot->used[boot->used_count++] =
+        (struct used_range){ .start = start, .pages = pages, .use = what };
 }
 
 static u64 measure_clock(void) {
@@ -186,8 +191,11 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
      * newest map, and the first attempt can itself change the map. */
     efi_status status;
     int tries = 0;
-    do status = efi->boot->exit_boot_services(self, read_map(boot));
-    while (status == EFI_INVALID_PARAMETER && ++tries < 4);
+    do {
+        u64 key = read_map(boot);
+        leaving = 1;
+        status = efi->boot->exit_boot_services(self, key);
+    } while (status == EFI_INVALID_PARAMETER && ++tries < 4);
     if (status) give_up("the firmware does not let go");
 
     /* From here on there is no firmware to print with. Bit 11 of this register

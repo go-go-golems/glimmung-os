@@ -7,6 +7,9 @@
 # (20). The log is shown and stays in out/run/NAME/serial.txt. NAME is $RUN or
 # "main". Runs with different names can go on at the same time. The firmware's
 # variables stay in that folder from one run to the next.
+#
+# With KEEP=1 the machine stays as it is until the seconds are over, and
+# tools/ask-qemu can look into it.
 set -eu
 cd "$(dirname "$0")/.."
 run=out/run/${RUN:-main}
@@ -27,7 +30,8 @@ mcopy -s -i "$run/card.img" "$card"/* "$run/glimmung.cfg" ::
     cp /usr/share/OVMF/OVMF_VARS_4M.fd "$run/variables.fd"
 
 qemu-system-x86_64 -machine q35,smm=on -accel kvm -cpu host \
-    -smp "${PROCESSORS:-4}" -m "${MEMORY:-512}" -display none -monitor none \
+    -smp "${PROCESSORS:-4}" -m "${MEMORY:-512}" -display none \
+    -monitor unix:"$run/monitor",server=on,wait=off \
     -global driver=cfi.pflash01,property=secure,value=on \
     -drive if=pflash,format=raw,unit=0,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.secboot.fd \
     -drive if=pflash,format=raw,unit=1,file="$run/variables.fd" \
@@ -39,7 +43,7 @@ trap 'kill $qemu 2>/dev/null || true' EXIT INT TERM
 
 tenths=$((${WAIT:-20} * 10))
 while [ $tenths -gt 0 ] && kill -0 $qemu 2>/dev/null; do
-    grep -aqE "end of run|Nothing is started" "$log" 2>/dev/null && break
+    [ -z "${KEEP:-}" ] && grep -aqE "end of run|Nothing is started" "$log" 2>/dev/null && break
     sleep 0.1
     tenths=$((tenths - 1))
 done
@@ -48,4 +52,4 @@ wait $qemu 2>/dev/null || true
 # without the firmware's commands for colours and the cursor
 sed -i 's/\x1b\[[0-9;=?]*[A-Za-z]//g; s/\r//g' "$log"
 sed -n '/^loader:/,$p' "$log"
-[ $tenths -gt 0 ] || { echo "qemu.sh: no end after ${WAIT:-20} s"; exit 1; }
+[ -n "${KEEP:-}" ] || [ $tenths -gt 0 ] || { echo "qemu.sh: no end after ${WAIT:-20} s"; exit 1; }

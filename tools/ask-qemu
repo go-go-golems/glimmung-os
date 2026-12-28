@@ -1,0 +1,30 @@
+#!/usr/bin/env python3
+"""ask-qemu — look into a machine that tools/qemu.sh keeps for us.
+
+  KEEP=1 tools/qemu.sh &
+  tools/ask-qemu "info registers" "xp /4xg 0x1000"
+
+Each argument is a command of QEMU's monitor; "help" lists them. RUN names the
+run, as for qemu.sh."""
+import os, socket, sys
+
+here = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+os.chdir(here)  # the name of a socket may have only 107 characters
+s = socket.socket(socket.AF_UNIX)
+s.settimeout(10)
+s.connect(f"out/run/{os.environ.get('RUN', 'main')}/monitor")
+
+
+def answer():
+    """everything up to the next prompt"""
+    text = b""
+    while not text.endswith(b"(qemu) "):
+        text += s.recv(65536)
+    return text.decode(errors="replace").replace("\r", "")
+
+
+answer()
+for command in sys.argv[1:]:
+    s.sendall(command.encode() + b"\n")
+    # the monitor repeats the command, one letter at a time
+    print(answer().split("\n", 1)[1].removesuffix("(qemu) "), end="")

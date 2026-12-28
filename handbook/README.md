@@ -1,0 +1,90 @@
+# The Glimmung lab handbook
+
+This handbook builds an operating system for one laptop, the Framework
+Laptop 12, from an empty folder. Each lab adds one ability that you can see
+working at its end. You write the decisive code yourself, and you break it on
+purpose, because a system that you have only seen working is one that you
+cannot repair.
+
+You need to read C and know what a pointer is. You do not need to know how a
+computer starts, what a page table is or how a kernel is organized. Each lab
+introduces what it uses.
+
+## What we are building
+
+An operating system decides which program may use the processor, which memory
+it may touch and how it reaches the devices. Ours has a small central part,
+the **nucleus**. It holds only what must stay true even if a program stops at
+its very next instruction: who owns which memory, who may send a message to
+whom, which thread runs. Everything else, including the drivers for the
+network and the screen, runs in programs outside it and can be replaced while
+the machine is running.
+
+Three pieces run on the machine, one after the other or side by side:
+
+| Piece | What it does | Where its source is |
+|---|---|---|
+| Loader | The firmware starts it. It puts the others into memory and disappears. | `boot/` |
+| Nucleus | The kernel of the finished system. | `nucleus/` |
+| Monitor | A second, separate kernel for development. It watches the nucleus, stops it and starts a new one. The finished system leaves it out. | `monitor/`, from lab 6 on |
+
+Our earlier attempt at such a system is called *devloop* in these texts. It
+ran on the laptop for some days and taught us most of what these labs warn
+about. You do not need it.
+
+## The labs
+
+| Lab | Afterwards the machine can … |
+|---|---|
+| [1. The first line](01-the-first-line.md) | start our own loader and our own kernel |
+| [2. Which memory is free?](02-which-memory-is-free.md) | hand out memory without giving away a page that is in use |
+| [3. When an instruction fails](03-when-an-instruction-fails.md) | say what went wrong and at which line, instead of restarting silently |
+| [4. A record that survives](04-a-record-that-survives.md) | report a crash after the restart |
+
+## How to work through a lab
+
+Every lab has the same parts:
+
+1. **What you will see.** The output at the end. Come back to it when you are
+   lost.
+2. **What you need to know**, with one example that goes all the way through.
+3. **Building it**, in steps. After each step there is something to run.
+4. **Try it.** Write down what you expect *before* you run the command. A wrong
+   expectation is the most useful thing that a lab can give you.
+5. **Questions**, with answers at the end.
+6. **How we know.** What was measured, what was read, what is a guess.
+
+The finished state of lab 1 has the name `lab-01` in git, and so on. To see
+one file as it was at the end of a lab, or to start a lab from the end of the
+one before:
+
+```sh
+git show lab-01:boot/image.c
+git switch --detach lab-01
+```
+
+Some files are **given**: helpers that teach nothing about operating systems,
+or long lists copied from a specification. A lab names them. Copy them, read
+their first comment and go on.
+
+## Tools
+
+The labs run in a simulated computer, QEMU, on Linux. On Ubuntu:
+
+```sh
+sudo apt install qemu-system-x86 ovmf clang lld llvm mtools
+```
+
+Our runs used QEMU 8.2.2 and clang 18.1.3. Your account needs access to
+`/dev/kvm`, with which QEMU lets your real processor execute the simulated
+machine's instructions.
+
+| Command | What it does |
+|---|---|
+| `tools/build.sh` | builds everything into `out/` |
+| `tools/qemu.sh` | starts it in the simulator and shows the log |
+| `tools/ask-qemu` | looks into a simulated machine that is still there |
+| `tests/run.sh` | runs every check of every lab so far |
+
+`tools/careful.sh` limits memory and processor time on the computer that we
+work on. You can leave it out.

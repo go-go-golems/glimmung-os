@@ -1,0 +1,471 @@
+# Lab 1: The first line
+
+Between the power button and the first line of an operating system lie several
+million instructions that somebody else wrote. In this lab you take over from
+them. You write a program that the laptop's firmware is willing to start, and
+that program starts a kernel. The kernel does almost nothing: it says who it is
+and stops. But from then on every instruction is yours.
+
+## What you will see
+
+```text
+$ tools/build.sh
+build.sh: out/card/EFI/BOOT/BOOTX64.EFI, 9216 bytes
+build.sh: out/card/nucleus.elf, 12728 bytes
+$ tools/qemu.sh
+loader: Glimmung OS
+loader: nucleus.elf, 12728 bytes, goes to 1c1dc000 and starts at ffffffff80000000
+nucleus: build b0f67d64b34b9ed6
+nucleus: boot 0, 1 processors
+nucleus: end of run
+```
+
+Two programs speak here. The line that begins with `loader:` twice is printed
+with the help of the firmware. When the first `nucleus:` line appears, the
+firmware is gone.
+
+Follow one thing through the whole lab: the number `b0f67d64b34b9ed6`. It is
+the **build ID**, a hash that the linker computes over the finished kernel and
+stores inside it. Your number will differ, because your kernel differs. By the
+end you can say where these eight bytes were in the file, where they are in
+memory, and how the processor found them.
+
+## What you need to know
+
+### Who runs first?
+
+When the laptop gets power, its processor starts executing a program from a
+chip on the main board. This program is the **firmware**. It makes the memory
+usable, finds the disks and shows the maker's logo. Then it looks for an
+operating system.
+
+The laptop's firmware follows a specification called UEFI, and so does the
+firmware that QEMU uses. UEFI fixes what the firmware looks for: on a disk with
+a partition in the FAT format, the file
+
+```text
+EFI/BOOT/BOOTX64.EFI
+```
+
+It loads this file into memory and calls it like a function. That is the whole
+trick of starting an operating system: put a file with this name in the right
+place.
+
+### Why two programs?
+
+We could make the kernel itself the file that the firmware starts. We do not,
+because the two have opposite needs:
+
+| | The loader | The kernel |
+|---|---|---|
+| File format | PE, the format of Windows programs, because UEFI demands it | ELF, the format of Linux programs, because our tools handle it well |
+| Address | Wherever the firmware finds room | Always the same one |
+| Help | Can ask the firmware to read files and print text | Has nobody to ask |
+| Lifetime | A second | Until the machine is switched off |
+
+There is a second reason. In lab 6 a different program will put a kernel into
+memory, many times without restarting the machine. If the kernel knew about
+the firmware, that program would have to imitate one.
+
+### An address is not a place
+
+The log says that the kernel *goes to* `1c1dc000` and *starts at*
+`ffffffff80000000`. Both are addresses of the same byte. Why are there two?
+
+`1c1dc000` is a **physical address**: it numbers the bytes in the memory
+chips. The firmware chose it. In another run it was `1c1de000`, and on the
+laptop it is something else again. A program that contains the addresses of its
+own functions and variables cannot be moved around like that.
+
+So the processor has a translation built in. A program uses **virtual
+addresses**, and for every access the processor looks up which physical address
+is meant. The tables for this lookup are called **page tables**, and the kernel
+decides what is in them. Memory is translated in pieces of 4096 bytes, called
+**pages**. Our kernel is linked for `ffffffff80000000`, and the loader writes
+tables that translate this address to wherever the kernel really is.
+
+Here is one translation, read from a running machine. The build ID is stored at
+the virtual address `ffffffff80001218`. The processor cuts this number into
+pieces:
+
+```text
+ ffffffff80001218
+ = 1111111111111111 111111111 111111110 000000000 000000001 001000011000
+   not used         511       510       0         1         0x218
+                    table 1   table 2   table 3   table 4   place in the page
+```
+
+Each table is one page with 512 entries of 8 bytes. The first table's physical
+address is in a register of the processor named CR3. Each of the four numbers
+selects an entry, and the entry says where the next table is:
+
+| Table at | Entry | Contents | Meaning |
+|---|---|---|---|
+| `1bfdd000` (CR3) | 511 | `000000001bfde023` | the next table is at `1bfde000` |
+| `1bfde000` | 510 | `000000001bfdf023` | the next table is at `1bfdf000` |
+| `1bfdf000` | 0 | `000000001bfe0023` | the next table is at `1bfe0000` |
+| `1bfe0000` | 1 | `800000001c1dd021` | the page is at `1c1dd000` |
+
+The last step adds the place in the page: `1c1dd000 + 218 = 1c1dd218`. And
+there they are:
+
+```text
+1c1dd218: 0xb0 0xf6 0x7d 0x64 0xb3 0x4b 0x9e 0xd6
+```
+
+An address of a page always ends in three zeros, so an entry can use its lowest
+12 bits for something else, and its highest bits too. These are the ones that
+we set:
+
+| Bit | Name here | Meaning if it is 1 |
+|---|---|---|
+| 0 | `PRESENT` | The entry is valid. If it is 0, using the address is an error. |
+| 1 | `MAP_WRITE` | The page may be changed. |
+| 7 | `LARGE` | There is no further table: this entry stands for 2 MiB at once. |
+| 63 | `MAP_NO_RUN` | Instructions in this page may not be executed. |
+
+The last entry in our example has bit 63 set (`8…`) and bit 1 clear
+(`…021`): the build ID can be neither changed nor executed. Bit 5 is set in all
+four entries. The processor sets it when it uses an entry.
+
+### What the kernel sees
+
+The boot record's header file `boot/bootinfo.h` fixes what is where for the
+kernel. You can ask QEMU for the result:
+
+```text
+ffff800000000000-ffff800000030000 -rw    all of RAM once more,
+ffff800000050000-ffff80000009e000 -rw      at DIRECT + its physical address
+ffff800000100000-ffff80001eaed000 -rw
+ffff80001eb6d000-ffff80001f000000 -rw
+ffffffff80000000-ffffffff80002000 -r-    the kernel's code and constants
+ffffffff80002000-ffffffff80013000 -rw    its variables
+ffffffffbfff0000-ffffffffc0000000 -rw    its stack
+```
+
+A kernel often knows only a physical address, for example that of the next
+page table. The **direct map** at `DIRECT` gives it a virtual address for each
+of them: add one constant. The page below the stack is not mapped. A function
+that calls itself without end hits that gap and causes an error, instead of
+quietly overwriting something else.
+
+### The instruction after the switch
+
+The loader's last act is to load CR3 with its new tables and jump into the
+kernel. Between those two instructions lies a trap. Look at the order:
+
+```text
+mov  %0, %cr3      now the new tables are in use
+mov  %1, %rsp      where does the processor fetch this instruction from?
+jmp  *%2
+```
+
+The loader itself runs at a low address, where the firmware put it. From the
+moment CR3 changes, that address too is translated with the new tables. If they
+do not contain it, the processor cannot fetch the next instruction.
+
+So the loader builds two sets of tables. Both contain everything the kernel
+sees. The first one, `firmware_tables`, also translates every low address to
+itself, so the jump works. The kernel then changes to the second one,
+`tables`, in which low addresses do not exist. A null pointer in the kernel
+therefore causes an error. In lab 4 the kernel goes back to the first set for a
+moment, because it needs to call the firmware once more.
+
+### Leaving the firmware
+
+While the loader runs, the firmware is still active and uses memory. It gives
+up the machine when the loader calls `ExitBootServices`. From then on the
+loader owns everything, except a few areas that the firmware's **memory map**
+marks as reserved.
+
+The firmware wants to be sure that we know the newest map. Reading the map
+returns a key, and `ExitBootServices` accepts only the current key. The first
+call may shut down a part of the firmware and change the map, which makes our
+key invalid. Then we read the map again and try once more. The UEFI
+specification asks for exactly this in section 7.4.6. It adds a rule that is
+easy to overlook: after the first attempt, successful or not, the loader may
+call only the firmware's memory functions. It must not even print why the
+attempt failed. So `say()` in our loader falls silent from then on.
+
+## Building it
+
+**Given:** `lib/base/` (number types, `memcpy`, text output into a buffer),
+`arch/x86_64/cpu.h` (single processor instructions), `arch/x86_64/serial.c`,
+`boot/uefi/efi.h` (the firmware's functions, copied from the specification),
+`tools/` and `tests/`.
+
+```sh
+mkdir glimmung && cd glimmung && git init
+for f in lib/base/base.h lib/base/base.c arch/x86_64/cpu.h \
+    arch/x86_64/serial.h arch/x86_64/serial.c boot/uefi/efi.h \
+    tools/build.sh tools/qemu.sh tools/ask-qemu tests/run.sh; do
+    mkdir -p "$(dirname $f)"
+    git -C PATH/TO/glimmung-os show lab-01:$f >$f
+done
+chmod +x tools/* tests/run.sh
+```
+
+### Step 1: The kernel
+
+Begin at the end, with the program that is to be started. Three files say how
+it is laid out and where it begins.
+
+`arch/x86_64/kernel.ld` tells the linker the address and the order. Give each
+kind of content its own pages, because the rights in a page table hold for a
+whole page:
+
+```text
+ENTRY(start)
+PHDRS {
+	text PT_LOAD FLAGS(5);          /* readable 4 + executable 1 */
+	rodata PT_LOAD FLAGS(4);        /* readable */
+	data PT_LOAD FLAGS(6);          /* readable 4 + writable 2 */
+	note PT_NOTE FLAGS(4);
+}
+SECTIONS {
+	. = 0xffffffff80000000;
+	image_start = .;
+	.text : { *(.text.start) *(.text .text.*) } :text
+	. = ALIGN(4096);
+	text_end = .;
+	.rodata : { *(.rodata .rodata.*) } :rodata
+	.note.gnu.build-id : {
+		build_id_note = .;
+		*(.note.gnu.build-id)
+	} :rodata :note
+	. = ALIGN(4096);
+	rodata_end = .;
+	.data : { *(.data .data.*) } :data
+	.bss : { *(.bss .bss.*) *(COMMON) } :data
+	. = ALIGN(4096);
+	image_end = .;
+	/DISCARD/ : { *(.comment) *(.eh_frame*) }
+}
+```
+
+`arch/x86_64/entry.S` has the first instructions. The loader leaves the boot
+record's address in the register RDI, which is where C code compiled for our
+kernel expects its first argument. So the assembly has nothing to do but call
+C:
+
+```asm
+	.section .text.start, "ax"
+	.globl start
+start:
+	cld
+	xor	%ebp, %ebp	/* a debugger stops walking the stack here */
+	call	kernel_main
+1:	cli
+	hlt
+	jmp	1b
+```
+
+`nucleus/main.c` is the kernel. Write `kernel_main(u64 record)` so that it
+
+1. calls `serial_start()`,
+2. logs its build ID,
+3. checks `magic`, `version` and `size` of the boot record and stops if one of
+   them is wrong,
+4. logs the boot number and the number of processors, then the words
+   `end of run`, and stops with `stop_here()`.
+
+Why check the record? The loader and the kernel are compiled separately. If you
+change the record and copy only one of the two files to the card, all fields
+after the change are at the wrong place. The three checks turn a baffling crash
+into one line of text.
+
+It needs two helpers. `nucleus/log.c` formats a line with `put_list()` from
+`lib/base` and gives it to `serial_write()`. It also keeps the text in memory,
+which lab 4 and the monitor will use. `nucleus/build_id.c` finds the build ID:
+the linker script defined the symbol `build_id_note` at its start, and 16 bytes
+of header come before the hash.
+
+```c
+extern const u8 build_id_note[];
+const u8 *build_id(void) { return build_id_note + 16; }
+```
+
+Those 16 bytes are visible in the file. Three numbers (4, 20 and 3), then the
+name `GNU`, then the hash that you know:
+
+```text
+ffffffff80001208 04000000 14000000 03000000 474e5500  ............GNU.
+ffffffff80001218 b0f67d64 b34b9ed6 b1aa4a8f a067e6cf
+```
+
+### Step 2: The boot record
+
+`boot/bootinfo.h` is the contract between the loader and the kernel. A
+kernel can find out much by itself, for example how fast its processor is.
+What it cannot find out is what others know: where the loader has put it, which
+memory is taken, what the firmware said before it left. That goes into
+`struct boot_info`. Copy the file from `lab-01` and read it; several fields are
+used only in later labs.
+
+All addresses in it are physical. The reader adds `DIRECT` once its tables are
+in use.
+
+### Step 3: From a file to an image
+
+`boot/image.c` does the work that does not depend on the firmware. It has
+five functions. Their contracts are in `boot/image.h`.
+
+**`image_check`** decides whether a file can be started. An ELF file begins
+with a header, and the header says where a list of *parts* is. Each part has a
+place in the file, a virtual address, and two sizes:
+
+```text
+offset   address           in the file  in memory  rights
+0x1000   ffffffff80000000  0xd04        0xd04      read, run     code
+0x2000   ffffffff80001000  0x22c        0x22c      read          constants
+0x3000   ffffffff80002000  0            0x10030    read, write   variables
+```
+
+The third part takes no room in the file but 64 KiB in memory. These are the
+variables that start as 0; storing the zeros would be a waste. The memory has
+to be cleared before the kernel begins, because C relies on it.
+
+Refuse a file whose parts reach beyond its end. This is the most likely kind of
+damage: somebody pulled the card out while the file was being copied. A size
+check that adds two numbers from the file can overflow, so compare by
+subtracting:
+
+```c
+if (p->offset > bytes || p->in_file > bytes - p->offset)
+    return "the end of the file is missing";
+```
+
+**`take_pages`** hands out pages from a region of memory, one after the other,
+each filled with 0. **`image_copy`** takes as many pages as the image needs and
+copies each part to its place.
+
+**`map`** writes page tables. It is the heart of the lab, so write it yourself
+before you compare:
+
+```c
+/* Makes bytes bytes from virtual address v on show the memory at physical
+ * address p. All three are multiples of 4096. 0: r has no page left. */
+int map(struct region *r, u64 root, u64 v, u64 p, u64 bytes, u64 rights);
+```
+
+For each page, walk from the root as in the example above. If an entry on the
+way is 0, take a page for the missing table and enter it. Then write the last
+entry. If `v` and `p` are both multiples of 2 MiB and at least that much is
+left, stop one table earlier and set the bit `LARGE`. Without large pages, a
+machine with 32 GiB would need 8 million entries for the direct map, which is
+64 MiB of tables.
+
+The rights of a page are the ones in the last entry, limited by every entry on
+the way. So give the entries on the way all rights, and let the last one
+decide.
+
+**`map_image`** calls `map` for each part, with the rights that the file asks
+for.
+
+### Step 4: The loader
+
+`boot/uefi/main.c` puts it together. The firmware calls `efi_main` with a
+table of its functions. The order matters:
+
+```text
+open the partition that we were started from
+read nucleus.elf, image_check it, give up with a reason if it is damaged
+allocate memory: record, stack, image, page tables
+fill in the boot record; read glimmung.cfg into it
+image_copy
+read the memory map, build both sets of page tables
+repeat: read the memory map, exit_boot_services
+allow bit 63 in page tables (register EFER, bit 11)
+load CR3, set the stack pointer, jump
+```
+
+Two lines need an explanation. The map is read twice, because building the
+tables needs it, but allocating the tables changes it. That is harmless: an
+allocation changes how the memory is divided and not where memory exists.
+
+And EFER: a processor treats bit 63 of an entry as an error unless this
+register allows it. The simulator's firmware had already set it. We set it
+anyway. Devloop once relied on a register bit that the simulator's firmware
+sets and the laptop's does not, and that mistake shows only on the laptop.
+
+Build it, run it, then run the checks:
+
+```sh
+tools/build.sh && tools/qemu.sh && tests/run.sh
+```
+
+## Try it
+
+**1. Damage the kernel.** Predict the last line of the log, then try it:
+
+```sh
+head -c 6000 out/card/nucleus.elf >out/half && cp out/half out/card/nucleus.elf
+tools/qemu.sh
+```
+
+**2. Find your own build ID in memory.** Leave the machine standing and repeat
+the walk from above with your own numbers. Start with CR3:
+
+```sh
+tools/build.sh
+KEEP=1 WAIT=300 tools/qemu.sh &
+tools/ask-qemu "info registers" | grep CR3
+tools/ask-qemu "xp /1xg 0x1bfddff8"     # CR3 + 511 * 8, eight bytes
+```
+
+`xp` reads physical memory. `x` reads virtual memory with the machine's
+current tables, so you can check your result: `tools/ask-qemu "x /8xb
+0xffffffff80001218"`. End the machine with `tools/ask-qemu quit`.
+
+**3. Remove the low addresses.** In `build_tables`, delete the line that maps
+the first 4 GiB in `firmware_tables`. What will the log say? Decide before you
+run it.
+
+## Questions
+
+1. The log prints `goes to 1c1dc000`. Why does the kernel never need this
+   number to call one of its own functions?
+2. The kernel's stack is 64 KiB. What happens when it is full, and what would
+   happen if the page below it were mapped?
+3. Two builds have the same build ID. What do you know about them?
+4. In experiment 3 the machine went through an error, and nobody reported it.
+   What would have to exist for that?
+
+## How we know
+
+- The log, the page-table walk and the memory layout are from runs on
+  28 December 2026, in QEMU 8.2.2 with KVM and the firmware OVMF.
+- `tests/run.sh` starts the real kernel and three damaged ones: half a file, a
+  text file and no file.
+- The format of page-table entries is from the *Intel 64 and IA-32
+  Architectures Software Developer's Manual* (325462-093US), volume 3A,
+  section 5.5, and the register EFER from section 2.2.1. The firmware's
+  functions are from the UEFI specification 2.10, sections 7.2 and 7.4.
+- **Not yet known:** nothing in this lab has run on the laptop. The repeated
+  call of `ExitBootServices` has never been needed, so our code for it is
+  untested.
+
+## Answers
+
+**Experiment 1.** `loader: nucleus.elf, 6000 bytes: the end of the file is
+missing`. The list of parts is at the beginning of the file and intact; the
+first part should reach to byte 0x1d04, which is 7428.
+
+**Experiment 3.** The log ends with the loader's last line. The simulator
+closes, because the machine wanted to restart. The processor could not fetch
+the instruction after `mov %0, %cr3`. For such an error it looks up a function
+to call in a table that the firmware had set up, and that table is at a low
+address as well. Failing to report an error is a second error. The third one in
+a row makes the processor give up and reset the machine.
+
+1. Its functions are called by virtual addresses, which the linker fixed.
+   Only the page tables contain the physical ones.
+2. The next push goes to an address without an entry, which is an error that we
+   can report from lab 3 on. If the page were mapped, the stack would overwrite
+   whatever lies there, and the damage would show up much later somewhere else.
+3. The hash covers the whole linked file, so code, constants and symbols are
+   the same. In particular, an address from a crash report of one can be looked
+   up in the symbols of the other. Lab 3 uses this.
+4. A table of our own that says which function to call for each kind of error,
+   at an address that is always mapped. That is lab 3. But first the kernel
+   needs to know which memory it may use.

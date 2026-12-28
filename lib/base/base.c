@@ -70,7 +70,8 @@ void put_list(struct text *t, const char *f, va_list args) {
         f++;
         if (*f == '-') left = 1, f++;
         if (*f == '0') fill = '0', f++;
-        while (*f >= '0' && *f <= '9') width = width * 10 + (size_t)(*f++ - '0');
+        while (*f >= '0' && *f <= '9')
+            width = width * 10 + (size_t)(*f++ - '0');
         while (*f == 'l') wide = 1, f++;
         if (*f == 's') {
             const char *s = va_arg(args, const char *);

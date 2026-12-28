@@ -1,7 +1,7 @@
 /* image.c — see image.h */
 #include "image.h"
 
-/* ---- the kernel's file: ELF, for 64 bits, already linked to its address ---- */
+/* ---- the kernel's file: ELF for 64 bits, linked to a fixed address ---- */
 struct elf {
     u8 magic[4], class, order, version, padding[9];
     u16 type, machine;
@@ -126,7 +126,7 @@ int map_image(struct region *r, u64 root, const struct image *image,
     return 1;
 }
 
-/* ---- the kinds of memory in the firmware's map: UEFI 2.10, table 7.6 ---- */
+/* ---- the kinds of memory in the firmware's map: UEFI 2.10, table 7.10 ---- */
 enum {
     LOADER_CODE = 1,
     LOADER_DATA,
