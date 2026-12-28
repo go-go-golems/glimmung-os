@@ -94,6 +94,8 @@ it, and what we would do again.
    (the history in SQLite; there is no lab for it yet)
 6. [Replacing a program while others wait for its answer](reports/06-replacing-a-program-while-others-wait-for-its-answer.md)
    (milestone 3: programs and messages)
+7. [Changing a service while others use it](reports/07-changing-a-service-while-others-use-it.md)
+   (milestone 4: HTTP and services in JavaScript)
 
 **A local web page** shows labs, reports, diaries and source side by side. Every
 name in the source and in the texts is a link:
