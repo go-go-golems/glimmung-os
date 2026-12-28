@@ -253,18 +253,22 @@ test_history() {
         except select a from events where run = 2 and event = 'give'" |
         sed -n 2p)
     glim differences >"$says"
-    glim sql "select taken, use from frames where address = $kept" >>"$says"
+    # and that is the only page which is out at this moment
+    glim sql "select address, use from frames where use = 'given out'" |
+        sed 1d >>"$says"
     glim again trial=null | grep "start 3 of" && sleep 0.3 &&
         glim history "$db" || return 1
     cat "$says"
     grep "give .*give *$(printf %x "$kept") " "$says" &&
-        grep "1 *given out" "$says" &&
+        [ "$(grep "given out" "$says" | tr -s ' ')" = "$kept given out" ] &&
         sqlite3 "$db" "pragma integrity_check;
             select count(*) from events where run < 3;
             select group_concat(coalesce(why, 'runs')) from runs;
             select substr(name, 1, 10) from places where depth = 0;
-            select sum(lost) from runs" | tr '\n' ' ' | tee "$says" &&
-        grep "^ok 407 replaced,replaced,crashed trial_null 0 " "$says"
+            select sum(lost), group_concat(settings) from runs" |
+        tr '\n' ' ' | tee "$says" &&
+        grep "^ok 407 replaced,replaced,crashed trial_null 0|" "$says" &&
+        grep "|monitor=on trial=tidy,trial=leak monitor=on,trial=null " "$says"
 }
 # What a statement must not do, and what happens if SQLite itself fails
 test_sql() {
@@ -377,13 +381,13 @@ test_card_full() {
     PROCESSORS=2 DISK=$out/$name.img serves trial=memory
     glim state || return 1
     at=http://$(cat "out/run/test-$name/address")
-    for i in $(seq 79); do
+    for i in $(seq 129); do
         curl -sf -m 5 -o "$out/$name-state.txt" -X POST \
             -H "Glimmung-Key: $(cat out/key)" "$at/nucleus" || return 1
         sleep 0.03
     done
-    ask="select (select max(seq) from kept.events where run = 80) =
-          (select max(seq) from main.events where run = 80) as whole,
+    ask="select (select max(seq) from kept.events where run = 130) =
+          (select max(seq) from main.events where run = 130) as whole,
         (select count(*) from kept.events) as n,
         (select count(*) from main.events) as m,
         (select count(*) from kept.runs) as runs"
@@ -392,7 +396,7 @@ test_card_full() {
         sleep 0.1
     done
     # the last run is complete, and the card has less than the memory
-    awk 'NR == 2 { print; exit !($1 && $2 < $3 && $4 == 80) }' \
+    awk 'NR == 2 { print; exit !($1 && $2 < $3 && $4 == 130) }' \
         "$out/$name-says.txt" &&
         glim sql "pragma kept.integrity_check" | grep ok &&
         ! grep "only in memory\\|history: " "out/run/test-$name/serial.txt"

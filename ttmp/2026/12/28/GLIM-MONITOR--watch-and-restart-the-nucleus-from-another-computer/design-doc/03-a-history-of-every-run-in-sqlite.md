@@ -870,8 +870,8 @@ SCSI manuals in the earlier project under `reference/usb-storage/`.
   bytes of a question counted, too. The test for the card found it, because it
   was the first one that asks before it sends a nucleus.
 - **The nucleus can be much faster than the monitor.** A trial that takes and
-  gives back all memory writes about 25 million events a second. The monitor
-  stored 5 to 10 % of them. `runs.lost` has the rest, and the last 4096 are always
+  gives back all memory writes about 20 million events a second. The monitor
+  stored 5 to 12 % of them. `runs.lost` has the rest, and the last 4096 are always
   there. For the events of real work this rate is not realistic.
 - **The card reader begins again with the network adapter**, because both are at
   one controller and our only repair is to start that afresh. The card is opened

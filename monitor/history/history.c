@@ -58,6 +58,8 @@ static struct {
     u64 number, started;
     char build[17], settings[500];
     u64 missed; /* events for which the database had no room */
+    const char *why; /* it has ended, or 0 */
+    char report[1200];
 } run;
 
 u64 history_ns(u64 ticks) {
@@ -162,6 +164,19 @@ static void write_run(void) {
            run.build, run.settings, run.started);
 }
 
+static void end_run(sqlite3 *d) {
+    do_one("update main.runs set lost = ?2, ended = coalesce(ended, ?3),"
+           " why = coalesce(why, ?4), report = coalesce(report, ?5)"
+           " where run = ?1",
+           "iiitt", run.number, nucleus->events.lost + run.missed,
+           history_ns(ticks()), run.why, *run.report ? run.report : 0);
+}
+
+static void write_run_again(void) {
+    write_run();
+    if (run.why) end_run(db);
+}
+
 static void begin_afresh(void) {
     if (!guarded(open_database) || !db) {
         off = "the database does not start";
@@ -170,7 +185,7 @@ static void begin_afresh(void) {
         nucleus->events.next = nucleus->events.lost = 0;
         first_run = run.number;
         save_forget();
-        if (!guarded(write_run)) off = "the database fails again";
+        if (!guarded(write_run_again)) off = "the database fails again";
         else return;
     } else
         return;
@@ -332,45 +347,48 @@ void history_look(void) {
 /* ---- runs ---- */
 static void begin_run(sqlite3 *d) { write_run(); }
 
+/* The first line with a name counts, so what follows with the same name has not
+ * been in force. */
+static int is_first(const char *all, const char *line) {
+    size_t name = 0;
+    while (line[name] > ' ' && line[name] != '=') name++;
+    for (const char *l = all; l < line; l++)
+        if ((l == all || l[-1] == '\n') && !memcmp(l, line, name + 1)) return 0;
+    return 1;
+}
+
 void history_run_begins(const char *settings) {
     struct text t = { run.settings, sizeof run.settings, 0 };
     run.number++;
     run.missed = written_lost = 0;
     run.started = history_ns(ticks());
     nucleus_build(nucleus, run.build);
+    run.why = 0;
+    run.report[0] = run.settings[0] = 0;
     /* the lines, with a space between two of them */
-    run.settings[0] = 0;
-    for (const char *c = settings; *c; c++)
-        if (*c > ' ')
-            put(&t, "%s%c", c > settings && c[-1] <= ' ' && t.length ? " " : "",
-                *c);
+    for (const char *line = settings; *line;) {
+        int wanted = *line > ' ' && is_first(settings, line);
+        if (wanted && t.length) put(&t, " ");
+        for (; *line && *line != '\n'; line++)
+            if (wanted && *line >= ' ') put(&t, "%c", *line);
+        if (*line) line++;
+    }
     history_with(begin_run);
     save_news(1);
 }
 
-static const char *why;
-static char report[1200];
-static void end_run(sqlite3 *d) {
-    do_one("update main.runs set lost = ?2, ended = coalesce(ended, ?3),"
-           " why = coalesce(why, ?4), report = coalesce(report, ?5)"
-           " where run = ?1",
-           "iiitt", run.number, nucleus->events.lost + run.missed,
-           history_ns(ticks()), why, *report ? report : 0);
-}
-
 static void ends(const char *because) {
     if (!run.number || !nucleus->boot) return;
-    why = because;
+    if (!run.why) run.why = because;
     take_events(1);
     history_with(end_run);
     save_news(1);
 }
 void history_run_ends(void) {
-    report[0] = 0;
     ends("replaced");
 }
 void history_run_crashed(void) {
-    struct text t = { report, sizeof report, 0 };
+    struct text t = { run.report, sizeof run.report, 0 };
     crash_text(&t, &nucleus->record, "nucleus");
     ends("crashed");
     history_places();

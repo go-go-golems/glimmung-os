@@ -115,9 +115,19 @@ static const char *known_use(struct place *p) {
     return p->use;
 }
 
+/* What the nucleus has taken for itself before it gave out the first frame */
+static const char *own_use(const struct place *p) {
+    u64 list = ((u64)p->frames.taken - DIRECT) / PAGE,
+        pages = ROUND_UP(ROUND_UP(p->rows, 64) / 8, PAGE) / PAGE;
+    return !p->n                    ? "never given out"
+           : p->n - list < pages    ? "list of frames"
+                                    : 0;
+}
+
 static void frame_column(struct place *p, sqlite3_context *c, int column) {
     int taken = is_taken(p);
     const char *use = known_use(p);
+    if (!use && taken) use = own_use(p);
     if (column == 0)
         sqlite3_result_int64(c, (i64)(p->n * PAGE));
     else if (taken < 0)
