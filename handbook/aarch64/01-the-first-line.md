@@ -10,16 +10,21 @@ the addresses it can use are changing.
 ## What you will see
 
 ```text
-nucleus: build 51d19de6db0691a9
-nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
-virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
-arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
-nucleus: 64893 of 327680 frames are free, 253 MiB
-nucleus: end of run
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 8 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: no program gets a device: there is no IOMMU
+nucleus: the first program does not run: the bundle of programs is damaged
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
 ```
 
-The build ID, elapsed time and layout can change. These are the lines
-from the [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt).
+This machine gets no file with programs, so the nucleus says that it cannot
+start one, and goes to rest. [Programs on Arm](programs.md) gives it one. The
+build ID, elapsed time and layout can change. These are the lines
+from the [recorded run](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt).
 
 ## Before you start
 
@@ -40,17 +45,17 @@ address only after turning on translation.
 
 ## Building it
 
-1. In [entry.S](../../arch/aarch64/entry.S) register `x0` initially holds
+1. In [entry.S](../../boot/virt/entry.S) register `x0` initially holds
    the physical address of a flattened device tree. Install the first
    stack and vectors and clear the uninitialized data. Before the high
    branch, references relative to the current instruction reach the low
    copy. A pointer filled in by the linker may already point high.
-2. [virt.c](../../arch/aarch64/virt.c) reads the RAM description, PL011
+2. [tree.c](../../boot/virt/tree.c) reads the RAM description, PL011
    serial port, CPU identities, interrupt controller, virtual timer and
-   trial name. [prepare](../../arch/aarch64/main.c)
-   writes a version 4 [boot record](../../boot/bootinfo.h) and returns
+   settings. [prepare](../../boot/virt/main.c)
+   writes a [boot record](../../boot/bootinfo.h) and returns
    its physical address in `x0`. The register now has a different meaning.
-3. [map.c](../../arch/aarch64/map.c) builds both views. The processor
+3. [map.c](../../boot/virt/map.c) builds both views. The processor
    enables translation while fetching low instructions from a temporary
    read-only block. It branches high, selects the high stack, moves the
    vector base, disables TTBR0 walks and invalidates old translations.
@@ -61,7 +66,7 @@ address only after turning on translation.
    nothing yet about whether every page is safe to allocate.
 5. Only CPU 0 clears the nucleus's data and calls `kernel_main`.
    In [lab 5](05-two-kernels.md) look at the two ways CPU 1 starts.
-   In `smp` it receives slot 1 and uses the existing tables. In
+   In `smp` it receives its number, 1, and uses the existing tables. In
    `neighbour` it receives the physical address of a separate record
    and clears only the second kernel's data.
 
@@ -69,8 +74,8 @@ address only after turning on translation.
 
 ```sh
 od -An -tx1 -N64 out/arm64/Image
-aarch64-linux-gnu-readelf -n out/arm64/lab.elf out/arm64/monitor.elf
-aarch64-linux-gnu-nm -n out/arm64/lab.elf | grep -E 'kernel_main|frames_agree'
+llvm-readelf -n out/arm64/lab.elf out/arm64/monitor.elf
+llvm-nm -n out/arm64/lab.elf | grep -E 'kernel_main|frames_agree'
 python3 tools/aarch64/run.py --accel tcg --test normal
 ```
 
@@ -98,6 +103,7 @@ records two early faults and the instructions that caused them.
    a different convention. Keep the ELF on the host to explain addresses.
 2. The compiler fetched a high pointer through the global offset table.
    Translation was still off. The small static code model and direct
-   PC-relative access fixed that load. The linker rejects a nonempty GOT.
-   Also avoid early initialized pointer aggregates. The compiler can
-   materialize an absolute address even without a GOT.
+   PC-relative access fixed that load. An initialized structure with a
+   pointer in it has the same problem even without a GOT: it happened again
+   when the settings moved into the boot record. `check_early` in
+   [build.py](../../tools/aarch64/build.py) now refuses both in `boot/virt`.

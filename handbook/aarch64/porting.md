@@ -3,18 +3,20 @@
 How much of an operating system can we build on an RTX Spark laptop or
 DGX Spark while continuing to use Ubuntu? Start with the part that makes
 failures understandable. A guest can have its own exception vectors,
-translation tables, allocator and eventually processes while the host
+translation tables, allocator and processes while the host
 keeps the GPU, disks, charger and keyboard working.
 
 Start with the [Arm lab commands](README.md#how-to-work-through-a-lab).
 Use this guide to choose the next change after the guest tests work.
 The [main handbook](../README.md) and
 [project roadmap](../../ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
-remain the source of the milestones. This track exercises M1 and M2.
-The shared nucleus now runs under QEMU TCG. See [the captured
-boots](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt).
+remain the source of the milestones. This track has M1, a part of M2, and M3
+in the simulator, and the JavaScript of M4 without the network.
+The shared nucleus runs under QEMU TCG. See [the captured
+boots](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt).
 The first Arm monitor survives a nucleus crash and answers over serial.
-Kernel replacement, the UEFI application and hardware tests remain open.
+Kernel replacement, the UEFI application, every driver and hardware tests
+remain open.
 
 ## 1. Two ways to run alongside Linux
 
@@ -51,10 +53,11 @@ workstation. Bring later runtime behavior over with its tests. A port
 of the old integrated kernel would entangle the first boot with devices
 and services.
 
-The loader now calls [kernel_main](../../nucleus/main.c) with a physical
-record. The function's body is identical on both architectures. The
-processor header, exception setup, page-table check and stop primitive
-are architecture-specific. [The memory chapter](02-which-memory-is-free.md)
+The loader calls [kernel_main](../../nucleus/main.c) with a physical
+record. All of `nucleus/` is the same source on both architectures, except
+`nucleus/x86_64` and `nucleus/aarch64`, which hold the check of the page tables
+and the trials. What the processor has to provide is listed in
+[arch/README.md](../../arch/README.md). [The memory chapter](02-which-memory-is-free.md)
 walks through `trial=memory` and a boot that deliberately forgets a stack
 page. [Chapter 9](09-watch-in-the-browser.md) compares `leak` and `tidy`
 with the same event sequence as on the F12.
@@ -62,17 +65,17 @@ with the same event sequence as on the F12.
 | Boundary in the current tree | Carry forward | Arm change |
 |---|---|---|
 | [Build](../../tools/build.sh) and [QEMU](../../tools/qemu.sh) | Separate loader, kernels, symbols and run files | Distinct target directories, Arm toolchain, virt, GICv3, AAVMF for the later firmware path |
-| [ELF](../../boot/image.c#L13-L21) | Segment bounds, symbols and load validation | Check the selected target. x86-64 machine 62 and AArch64 183 are different. Reject cross-loading in both directions |
+| [ELF](../../lib/program/bundle.c) | Segment bounds, symbols and load validation | Done for programs: each nucleus accepts only `ELF_MACHINE`. The loader for kernels still knows x86-64 only |
 | [Boot record](../../boot/bootinfo.h) | Physical ranges, exclusions, settings and run identity | New version, architecture tag, CPU identities, console description and counter frequency |
-| [Startup](../../lib/kernel/start.c) | Validate the record and print build identity | PL011 and high vectors before the shared header check. EL1 integer snapshots and a narrow resume policy |
+| [Startup](../../lib/kernel/start.c) | Validate the record and print build identity | Done: the same function, with PL011 behind `serial_start` |
 | [Frames](../../nucleus/memory/frames.c) and [look](../../monitor/look.c) | Ownership rules and bounded reads | Arm checks the live map and the host can translate a dump. The monitor independently checks each page it reads |
 | [Event ring](../../lib/kernel/events.h) | Record order, seals and dense processor slots | CNTVCT and CNTFRQ. Map MPIDR affinities to slots. Stress concurrency on real Arm |
-| [Crash](../../boot/crash.h) and [layout](../../lib/kernel/layout.c) | Build ID, history and refusal of mismatched structures | Version the saved state and include architecture and concrete offsets in layout verification |
+| [Crash](../../boot/crash.h) and [layout](../../lib/kernel/layout.c) | Build ID, history and refusal of mismatched structures | The report is shared now. For a stored record, version the saved state and include architecture and concrete offsets in layout verification |
 | [Monitor](../../monitor/nucleus.c) | Observe, stop, inspect and replace | Separate a cooperative request from a guaranteed stop. Acknowledge each CPU explicitly |
 
 ### From a single virtual board to a firmware handoff
 
-[Boot record v4](../../boot/bootinfo.h#L105-L143) carries APIC IDs on x86.
+[The boot record](../../boot/bootinfo.h) carries APIC IDs on x86.
 The lab uses dense slots for Arm and keeps affinities in its own board
 record. The console field holds the low virtual-board PL011 physical
 address. For the next version, keep
@@ -105,14 +108,14 @@ Before the call into C at the high address, TTBR0 walks are disabled
 and stale translations invalidated. TTBR1 uses a 48-bit address space
 with 4 KiB pages, 2 MiB blocks and 32-bit physical outputs.
 
-[The mapper](../../arch/aarch64/map.c) gives text read/execute permission,
+[The mapper](../../boot/virt/map.c) gives text read/execute permission,
 constants read-only permission and data write permission without execute.
 The direct alias of the text is read-only and execute-never. One guard
 page is absent below each normal stack. PL011 and selected GIC pages
 have Device mappings.
 The 2 MiB block containing the DTB stays outside the direct map.
 
-[The C walker](../../arch/aarch64/walk.c) starts with the live root and
+[The C walker](../../nucleus/aarch64/walk.c) starts with the live root and
 checks every descriptor against the image boundaries, allowed ranges
 and allocator. It counts covered pages after validating targets, so
 a missing block cannot hide behind a correct-looking subset. Its table
@@ -137,7 +140,7 @@ Do not install this raw VM Image in a physical boot partition.
 
 | Main exercise | Arm demonstration |
 |---|---|
-| Breakpoint | Recover only from a registered BRK site. The lab already does this |
+| Breakpoint | Goes on after `brk #0x47`. Any other number stops the kernel |
 | Null, constant, data and stack | Trigger translation, write-permission, execute-permission and guard faults. Check syndrome and symbolized instruction |
 | Divide | AArch64 integer division by zero produces zero. Use an explicit undefined-instruction test for the synchronous fault path |
 | Hang | Check a stopped PC externally. Damaged vectors remain untested |
@@ -145,15 +148,16 @@ Do not install this raw VM Image in a physical boot partition.
 
 [Lab 3](03-when-an-instruction-fails.md) saves x0 through x30, the old
 SP, ELR, SPSR, ESR and FAR before calling C. It interprets FAR only when
-valid. TPIDR_EL1 and TPIDRRO_EL0 are reserved for entry. No EL0, nested
-recovery or SIMD state yet. Audit the x86 assembly in
+valid. TPIDR_EL1 and TPIDRRO_EL0 are reserved for entry. Programs run at EL0,
+and their SIMD registers are saved when another one gets the processor. A fault
+during a report writes one line and stops. Audit the x86 assembly in
 [the history guard](../../monitor/history/guard.S) before bringing up
 SQLite. Build guarded recovery around the AArch64 calling convention.
 
 ## 3. What two processors can tell us
 
-The [board reader](../../arch/aarch64/virt.c) accepts a narrow contract.
-It expects the boot CPU first, one or two affinities, PSCI via HVC and
+The [board reader](../../boot/virt/tree.c) accepts a narrow contract.
+It expects the boot CPU first, one to four affinities, PSCI via HVC and
 one contiguous range of GICv3 redistributors with a 128 KiB stride.
 The lab checks the running CPU against the affinity in GICR_TYPER.
 Only the first 4 KiB of the distributor, each redistributor and each
@@ -163,7 +167,7 @@ redistributor regions, shared peripheral IRQs and MSI need separate work.
 
 | Trial | Required observation | What this leaves open |
 |---|---|---|
-| [timer](07-the-first-frame.md) | PPI 27 waits behind the mask. Two deadlines yield exactly two IRQs and returns | Preemption and physical latency |
+| [timer](07-the-first-frame.md) | PPI 27 waits behind the mask. Two deadlines yield exactly two IRQs and returns | Physical latency |
 | [smp](05-two-kernels.md) | CPU_ON starts slot 1. Event 4 belongs to CPU 1, event 5 to CPU 0. The reply comes after the first return | Arbitrary concurrent producers |
 | [masked](06-when-a-kernel-hangs.md) | CPU 1 reports SGI 1 pending. After 10 ms both slots are still empty | Guaranteed remote stop and recovery from uncooperative code |
 
@@ -176,7 +180,7 @@ record before using a live ring for recovery.
 ### What protects the second kernel?
 
 The [two-kernel exercise](05-two-kernels.md) leaves the nucleus on
-CPU 0. [partition.c](../../arch/aarch64/partition.c) places the second
+CPU 0. [partition.c](../../boot/virt/partition.c) places the second
 boot record at the top of RAM, starts CPU 1 with its own raw image
 and waits for readiness before the nucleus enters shared startup.
 Only the boot code has access to both regions in the physical view.
@@ -196,8 +200,9 @@ CPU 1 able to service a serial question without claiming a stable
 snapshot. [The host](../../tools/aarch64/peer.py) compares both replies
 with independent physical reads. The virtual UART is shared. These
 trials take turns transmitting. Unexpected concurrent output could mix.
-The boot handshake also assumes QEMU's memory visibility around the
-MMU switch. Validate cache maintenance before taking it to hardware.
+The boot handshake crosses the moment at which each processor switches its caches
+on. The code cleans and invalidates what the manual demands, but QEMU has no
+caches, so nobody has seen it work. Validate it under KVM before anything else.
 
 ### Next experiment for replacement
 
@@ -240,8 +245,8 @@ For the actual three-cell interrupt specifier, read the
 [timer binding](https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/timer/arm,arch_timer.yaml)
 beside the [GICv3 binding](https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/interrupt-controller/arm,gic-v3.yaml).
 Compare [register offsets](https://github.com/torvalds/linux/blob/v6.12/include/linux/irqchip/arm-gic-v3.h)
-with [irq.c](../../arch/aarch64/irq.c), then [PSCI function IDs](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/psci.h)
-with [smp.c](../../arch/aarch64/smp.c). The guest uses its own small
+with [gic.c](../../arch/aarch64/gic.c), then [PSCI function IDs](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/psci.h)
+with [two.c](../../nucleus/aarch64/two.c). The guest uses its own small
 drivers. These are references for checking ordering and encodings.
 
 Linux's internal driver interfaces, scheduler, memory allocator and device

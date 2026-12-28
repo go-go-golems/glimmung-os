@@ -10,17 +10,17 @@ evidence comes after the fault, when the host sends a new question.
 ## What you will see
 
 ```text
-fault: cpu=0 vector=4 pc=0xffffffff80002aa4 sp=0xffffffffbfffff10 esr=0x96000046
-fault address: 0xffff80004fe00000
-fault: stopped
-monitor: build 02993208b2815698
-monitor: affinity=0x1 root=0x4fe1f000 observing=0x400ce000
-monitor: events=4 last=6 log=404 crc=8679321e
-monitor: fault pc=0xffffffff80002aa4 sp=0xffffffffbfffff10 esr=0x96000046 far=0xffff80004fe00000
+nucleus: page fault at ffffffff800037f4: writing to ffff80004fe00000, where nothing is mapped
+...
+nucleus: the record stays in memory, and I stop
+monitor: build f506bd851db5d688
+monitor: affinity=0x1 root=0x4fe5e000 observing=0x40136000
+monitor: events=4 last=6 log=1271 crc=0438f4e2
+monitor: fault pc=0xffffffff800037f4 sp=0xffffffffbffffed0 esr=0x96000046 far=0xffff80004fe00000
 monitor: instruction=0xf900001f
 monitor: ready
-monitor: reply 1 B pc=0xffffffff80002aa4 mark=0x474c494d4d554e47
-monitor: reply 2 K pc=0xffffffff80002aa4 mark=0x474c494d4d554e47
+monitor: reply 1 B pc=0xffffffff800037f4 mark=0x474c494d4d554e47
+monitor: reply 2 I pc=0xffffffff800037f4 mark=0x474c494d4d554e47
 ```
 
 The letters come from the host, one at a time. They change on each run.
@@ -28,18 +28,18 @@ Other builds will have different addresses. Before looking at that
 exchange, here is how an observer finds `kernel_main` in the nucleus.
 
 ```text
-table 0x400ce000 slot 511  0x00000000400d5003
-table 0x400d5000 slot 510  0x00000000400d6003
-table 0x400d6000 slot   0  0x00000000400d7003
-table 0x400d7000 slot   4  0x0040000040084787
-0xffffffff80004a98 -> 0x40084a98
+table 0x40136000 slot 511  0x000000004013d003
+table 0x4013d000 slot 510  0x000000004013e003
+table 0x4013e000 slot   0  0x000000004013f003
+table 0x4013f000 slot   3  0x0040000040083787
+0xffffffff80003390 -> 0x40083390
 ```
 
 As a control, the single-kernel `smp` trial starts CPU 1 and exchanges
 two interrupts.
 
 ```text
-smp: PSCI CPU_ON target=0x1 status=0
+smp: processor 1 at 0x1 has begun
 smp: SGI 1 pending while masked on CPU 1
 smp: CPU 0 -> 1 -> 0, both handlers returned
 ```
@@ -68,12 +68,12 @@ the mappings that actually exist.
 
 Open [walk.py](../../tools/aarch64/walk.py). In the example, bits
 47 through 39 select index 511. Read eight little-endian bytes at
-`0x400ce000 + 511 × 8`. The low two bits are both set. At this level
-that means descend to `0x400d5000`. The next two indices are 510 and 0.
+`0x40136000 + 511 × 8`. The low two bits are both set. At this level
+that means descend to `0x4013d000`. The next two indices are 510 and 0.
 
-At the final level, index 4 names a 4 KiB page. Keep the address bits,
-drop the attributes and add the original offset `0xa98`. The result is
-`0x40084a98`. A level 2 block would finish one step earlier, keeping
+At the final level, index 3 names a 4 KiB page. Keep the address bits,
+drop the attributes and add the original offset `0x390`. The result is
+`0x40083390`. A level 2 block would finish one step earlier, keeping
 21 offset bits. The log and event array can span several pages, so
 `check_span` checks the translation of each one before coalescing a read.
 
@@ -82,14 +82,15 @@ drop the attributes and add the original offset `0xa98`. The result is
 1. The device tree names CPUs with a hardware identity called an
    affinity. We keep the 64-bit identities in `board.mpidr`. The event
    format uses small slot numbers. The two happen to agree in this VM.
-2. [smp.c](../../arch/aarch64/smp.c) calls the Power State Coordination
-   Interface (PSCI) via `hvc #0`. In this run x0 holds `0xc4000003`
+2. `processor_begin` in [launch.c](../../boot/virt/launch.c) calls the Power
+   State Coordination Interface (PSCI) via `hvc #0`. In this run x0 holds `0xc4000003`
    for CPU_ON, x1 the target affinity 1 and x2 the **physical** entry
-   `0x4008009c`. CPU 1 receives the context in x3 as its own x0, here
-   slot 1. Success means the request was accepted. Wait for CPU 1 to
+   `0x400800b0`. CPU 1 receives the context in x3 as its own x0, here
+   its number, 1. Success means the request was accepted. Wait for CPU 1 to
    publish readiness before sending anything.
-3. [secondary_entry](../../arch/aarch64/entry.S) selects a new stack,
-   loads the existing tables, branches high and disables the low view.
+3. [secondary_entry](../../boot/virt/entry.S) loads the existing
+   tables, branches high, disables the low view and takes its stack and its
+   function from `the_order`.
    Its high stack ends at `0xffffffffbffef000`, just below CPU 0's guard.
    Its exception stack is also private. It enters `secondary_main`
    without clearing BSS or restarting the allocator.
@@ -104,15 +105,15 @@ drop the attributes and add the original offset `0xa98`. The result is
 [The build](../../tools/aarch64/build.py) links `lab.elf` and
 `monitor.elf` separately. The loader never maps the final 2 MiB into the
 nucleus. It starts the second image with PSCI at `0x4fe01000` and passes
-the address of [a private record](../../arch/aarch64/partition.c) in x0.
+the address of [a private record](../../boot/virt/partition.c) in x0.
 
 | Physical address in the recorded VM | Purpose |
 |---|---|
 | `0x40080000` | Nucleus Image |
-| `0x400ce000` | Nucleus TTBR1 root |
+| `0x40136000` | Nucleus TTBR1 root |
 | `0x4fe00000` | Private word, readiness tick and answer count |
 | `0x4fe01000` | First instruction of the Monitor binary |
-| `0x4fe1f000` | Monitor TTBR1 root |
+| `0x4fe5e000` | Monitor TTBR1 root |
 | `0x4ffff000` | Monitor's boot record |
 
 CPU 1 clears its own BSS. [Its mapper](../../monitor/aarch64/map.c)
@@ -120,7 +121,10 @@ gives it a guarded stack, private code, data, vectors and log. It
 can also read the first 2 MiB of RAM. That window is read-only and
 execute-never. It contains every object this observer needs. The
 monitor checks the expected build ID and publishes readiness. CPU 0
-now finishes its bootstrap and drops all low translations.
+still runs without caches at this moment, and the monitor has switched its own
+on. So the monitor also sends that word from its cache to memory (`to_memory`).
+Without this a real processor could wait for ever. QEMU has no caches and
+never shows it. CPU 0 now finishes its bootstrap and drops all low translations.
 
 ### Follow the store
 
@@ -153,15 +157,10 @@ cmp out/session/neighbour/{trap.bin,monitor-trap.bin}
 
 Expect `unmapped` in the first walk and `0x4fe00000` in the second.
 Resolve the PC against the nucleus ELF, even when you got the value
-from the monitor. This build reports `arch/aarch64/traps.S:101`.
+from the monitor. This build reports `nucleus/aarch64/trials.S:22`.
 
 ```sh
-python3 - <<'PY'
-import json, subprocess
-r = json.load(open("out/session/neighbour/report.json"))
-subprocess.run(["aarch64-linux-gnu-addr2line", "-e", "out/arm64/lab.elf",
-                hex(r["fault_pc"])], check=True)
-PY
+tools/where out/session/neighbour/serial.log | grep -A1 'page fault'
 ```
 
 Now compare the single-kernel control with the two-kernel trial.
@@ -186,12 +185,13 @@ asks for CPU 0's guard page. Expect `unmapped`. In this run the
 last command printed
 
 ```text
-4 1 0xffffffff80003964 0x10001
-5 0 0xffffffff80003a10 0x10001
+4 1 0xffffffff80004038 0x41
+5 0 0xffffffff80003c48 0x41
 ```
 
 The PCs may move. The first interrupt must reach CPU 1, the second
-CPU 0. The last argument is `0x10000 | 1` each time.
+CPU 0. The last argument is the trap number for a
+message from another processor each time.
 
 ## Questions
 
@@ -200,19 +200,19 @@ CPU 0. The last argument is `0x10000 | 1` each time.
 
 ## How we know
 
-Compare the C [ownership check](../../arch/aarch64/walk.c) with the
+Compare the C [ownership check](../../nucleus/aarch64/walk.c) with the
 Python translation. The [tests](../../tools/aarch64/test.py) damage
 a second page, introduce a cycle and redirect a pointer outside the dump.
 The host also checks each interrupted PC and stack against a different
 slot in `last_trap`. CPU 1 had SP `0xffffffffbffeefe0`. CPU 0 had
-`0xffffffffbffffee0`. The main [look.c](../../monitor/look.c) still walks x86 tables.
+`0xffffffffbffffec0`. The main [look.c](../../monitor/look.c) still walks x86 tables.
 
 For `neighbour`, Linux stops both CPUs after the replies. It compares
 the two logs with the UART bytes and checks the monitor's instruction
 word against the nucleus page, both saved frames, the private word
 and all 512 reservation bits. An offline test redirects an unrelated
 block at the monitor. Checking only the faulting address would miss it.
-See the [transcript](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt).
+See the [transcript](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt).
 
 ## Answers
 

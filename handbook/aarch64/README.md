@@ -12,23 +12,28 @@ names the next pieces of code, Linux sources and hardware checks.
 
 ## What we are building
 
-The F12 and Arm now call the same [kernel_main](../../nucleus/main.c).
-Both call `kernel_start`, build a frame bitmap, check page tables, read
-settings and dispatch a trial. On Arm the [bootstrap](../../arch/aarch64)
-boots a raw Arm64 Image under QEMU. One CPU starts the nucleus.
+The F12 and Arm run the same nucleus. Both call
+[kernel_main](../../nucleus/main.c), build a frame bitmap, check page tables,
+read settings and start a trial or the first program. What a processor has to
+provide for that is written down once, in [arch/](../../arch/README.md). On Arm
+the [bootstrap](../../boot/virt) boots a raw Arm64 Image under QEMU. One CPU
+starts the nucleus, and up to three more run programs with it.
 The `smp` and `masked` trials bring up CPU 1 in the same address space.
 Four more trials use PSCI to start a [second kernel](../../monitor/aarch64)
 on CPU 1. It has its own address space, stack, boot record, log and
 exception vectors.
 
-The [Arm walker](../../arch/aarch64/walk.c) rejects a contradiction
+The [Arm walker](../../nucleus/aarch64/walk.c) rejects a contradiction
 before the first frame is handed out. An independent
 [Linux reader](../../tools/aarch64/walk.py) translates addresses after a
 hang. We can now save integer state, deliver virtual timer interrupts,
 and exchange software interrupts on GICv3. The monitor answers
 questions over PL011. Linux stops both processors afterwards and checks
-the answers. An EFI loader, persistent crash records and live kernel
-replacement remain open.
+the answers. An EFI loader, persistent crash records, live kernel
+replacement and drivers remain open.
+
+**[Programs on Arm](programs.md)** is the newest part: isolated programs that
+send each other messages, are replaced while others wait, and run JavaScript.
 
 ## The labs
 
@@ -36,7 +41,7 @@ replacement remain open.
 |---|---|---|
 | [1. The first line](01-the-first-line.md) | Boot a raw Arm64 Image | Arm UEFI loader |
 | [2. Which memory is free?](02-which-memory-is-free.md) | Walk TTBR1 and test every free frame | Firmware memory map on real hardware |
-| [3. When an instruction fails](03-when-an-instruction-fails.md) | Explain six fatal faults and resume one breakpoint | Nested recovery and user state |
+| [3. When an instruction fails](03-when-an-instruction-fails.md) | Explain six fatal faults and resume one breakpoint | Recovery in the middle of a kernel |
 | [4. A record that survives](04-a-record-that-survives.md) | Check saved bytes after QEMU exits | Guest crash record across reset |
 | [5. Two kernels in one machine](05-two-kernels.md) | Fault on a store to the monitor and compare both roots | Live replacement |
 | [6. When a kernel hangs](06-when-a-kernel-hangs.md) | Ask the monitor about a masked wait | Independent native stop and replacement |
@@ -51,28 +56,33 @@ handbook. Work from the repository root. On Ubuntu the tools are available
 as packages.
 
 ```sh
-sudo apt install python3 qemu-system-arm clang lld binutils-aarch64-linux-gnu
+sudo apt install python3 qemu-system-arm clang lld llvm
 python3 tools/aarch64/build.py
 python3 tools/aarch64/run.py --accel tcg --save out/session
 python3 -B tools/aarch64/test.py out/session -v
 python3 -B tools/aarch64/view.py out/session >out/frames.html
 ```
 
+If you are not root, `tools/aarch64/get-qemu.sh` unpacks the simulator into
+`out/arm-sim`, and the tools find it there.
+
 Open `out/frames.html` locally. Compare `neighbour` with `watch-hang` first. Keep
 `out/session` for the worked examples. Each new capture needs a new path.
 On the project's shared desk machine use `SHORT=1 tools/careful.sh` before
-the simulator command. Tests start one VM at a time with 256 MiB of RAM.
+the simulator command. Tests start two VMs at a time with 256 MiB of RAM each,
+or as many as `--jobs` says. `tests/run.sh arm_labs` does all of this at once.
 Do not run the VM as root.
 
 ## Tools
 
-`build.py` uses Clang, LLD and GNU binutils. With native Arm GNU binutils,
-`CROSS_COMPILE='' python3 tools/aarch64/build.py` uses the unprefixed tools.
+`build.py` uses Clang, LLD and LLVM's tools for object files. With
+`CROSS_COMPILE=aarch64-linux-gnu-` it takes GNU binutils instead.
 If CC or LD are set globally, select `CC=clang LD=ld.lld`. Use Python 3.9+
-on Linux. The [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
-used Clang and LLD 19.1.7, binutils 2.44 and QEMU 10.0.13 on x86-64.
+on Linux. The [recorded run](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt)
+used Clang and LLD 18.1.3 and QEMU 8.2.2 on x86-64. The pull request that began
+this track had used Clang 19.1.7 and QEMU 10.0.13.
 
-`run.py` starts 28 disposable VMs, one at a time. Four ordinary boots
+`run.py` starts 28 disposable VMs. Four ordinary boots
 complete and eight must refuse a specific inconsistent map. The host
 stops sixteen others through QEMU's machine protocol (QMP). Four of
 those run the same nucleus Image with a separate monitor. These are the
@@ -86,7 +96,7 @@ python3 tools/aarch64/run.py --accel tcg --test watch-hang
 | Trial | Nucleus | Monitor |
 |---|---|---|
 | `neighbour` | Store to a page kept back | Reports the instruction and intact private word |
-| `watch-stack` | Fault in a stack guard | Copies the 304-byte trap record |
+| `watch-stack` | Fault in a stack guard | Copies the 320-byte trap record |
 | `watch-hang` | Wait with IRQs masked and no terminal flag | Answers the host and declines to claim a snapshot |
 | `watch-memory` | Write and return every free frame | Checks the final event after ring wrap |
 

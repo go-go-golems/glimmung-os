@@ -1,0 +1,35 @@
+## Certain
+
+**1. `arch/aarch64/main.c:73` — SMP startup is gated on an unrelated kept-back memory block.**
+- State/sequence: `board.cpus == 2` and `board.kept == 0` (normal SMP boot without a kept-back block). `prepare()` builds boot info with `processor_count = 2`, then `board.kept && !start_peer(...)` is false, so `start_peer()`/PSCI `CPU_ON` is never called. CPU1 never enters `secondary_entry`; any SMP trial or CPU1 wait hangs.
+- Conversely, if `board.cpus == 1` and `board.kept != 0`, the condition tries to start slot 1 even though boot info declares one processor.
+- Fix: gate on `board.cpus > 1`, not `board.kept`; validate `start_peer()` result.
+- QEMU TCG: **does not hide** this; TCG emulates PSCI/SMP, and the missing CPU_ON is observable.
+
+**2. `arch/aarch64/main.c:100-103` and `arch/aarch64/main.c:93-95` — terminal/record publication does not clean data cache to Point of Coherency.**
+- State/sequence: high code runs with `SCTLR_EL1.C=1`. Records and `terminal` are written normally. `finish_run()` does `__atomic_store_n(&terminal, 1, __ATOMIC_RELEASE)` (STLR on AArch64), then `wait_here()` does `dsb sy; wfe`. A release store orders, but does not clean dirty cache lines. `dsb sy` orders memory accesses, but does not clean caches to PoC.
+- Consequence: an external non-coherent reader (host/lab memory reader, DMA, debug agent) can see stale `terminal=0` or stale record contents and time out or copy incomplete data. If another CPU wrote records, that CPU's dirty lines also are not cleaned.
+- Fix: clean the output record ranges and `terminal` to PoC with `dc cvac`/`dc civac` (or equivalent) by VA, `dsb sy`, then publish `terminal`, clean the `terminal` line, `dsb sy`, then `wfe`. With SMP, ensure every writer cleans its records before the terminal release.
+- QEMU TCG: **hides** this completely because TCG has no data caches.
+
+## Needs checking
+
+**3. `arch/aarch64/entry.S:57-65` — caches enabled without invalidation.**
+- State/sequence: `enable` sets `SCTLR_EL1.C` and `.I` with no preceding D-cache invalidation or I-cache invalidation. BSS/page-table/image writes were done with `C=0`, bypassing any existing D-cache lines. If firmware/bootloader entered with valid/dirty cache contents, enabling `C` can expose stale D-cache data; enabling `I` can fetch stale instruction lines. The same assumption applies to the PSCI secondary path.
+- Fix: invalidate D-cache and `ic ialluis` before enabling `C/I` (clean/invalidate as appropriate; `dsb ish; isb`), or rely on an explicit boot contract guaranteeing invalid caches. At minimum document and enforce that contract for both primary and secondary entry.
+- QEMU TCG: **hides** this because it has no caches. Whether this is an actual defect depends on the boot entry guarantee, which is not in the supplied files.
+
+**4. `arch/aarch64/map.c:27-33` — first 2 MiB direct map ignores `dt_block`/`kept`.**
+- State/sequence: the first loop maps every page in `[RAM, RAM+BLOCK)` unconditionally; the `p != board.dt_block && p != board.kept` exclusion exists only in the 2 MiB block loop starting at `RAM+BLOCK`. If `board.dt_block` or `board.kept` is in the first 2 MiB block, that block gets a writable EL1 direct alias (`ro == 0` for pages before `LOAD` or at/after `__rw`).
+- Additionally, `arch/aarch64/main.c:55-56` reserves a whole 2 MiB block for `kept`/`dt_block`; if either is the first block containing the image/tables/stacks, used-range reservations overlap.
+- Fix: handle `dt_block`/`kept` in the first-page loop too—leave kept pages unmapped or read-only where they do not overlap required image pages—and ensure `dt_block`/`kept` blocks do not overlap image/table/stack ranges, or split the reservation.
+- QEMU TCG: does **not** hide page-permission changes, but the defect is only observed if code actually accesses or writes the block. Actual `board.dt_block`/`kept` values depend on the DT parser, which was not in the supplied files.
+
+The GICv3, exception-vector, and device-tree parser implementations were not included in the supplied files, so I make no line-specific claims about them.
+
+<summary>
+This turn: Reviewed the supplied AArch64 boot, PSCI, and page-table files and identified two certain defects and two conditional cache/mapping issues.
+Session so far: Initial review completed; no code changes made.
+Issues: SMP startup gated on `board.kept`; terminal/records not cache-cleaned for external readers; cache invalidation before enabling caches is unproven; first-2MiB mapping ignores kept/DT blocks.
+Next steps: Fix SMP condition and cache publication; verify boot cache contract and DT/kept block placement.
+</summary>

@@ -21,7 +21,8 @@ tools/qemu.sh trial=memory      # and let it try out all free memory
    first page tables and writes a **boot record**
    ([`boot/bootinfo.h`](../boot/bootinfo.h)): which memory there is, what is in
    use, which processors it may have. It looks for nothing else.
-2. `start` in [`arch/x86_64/entry.S`](../arch/x86_64/entry.S) is its first
+2. `start` in [`arch/x86_64/entry.S`](../arch/x86_64/entry.S) (on AArch64
+   [`boot/virt/entry.S`](../boot/virt/entry.S)) is its first
    instruction, and calls `kernel_main()` in [`main.c`](main.c).
 3. `kernel_start()` in [`lib/kernel/start.c`](../lib/kernel/start.c) reads the
    boot record and puts the processor into a state of which we know everything.
@@ -68,6 +69,16 @@ Most of the trials break something on purpose:
 | `deaf` | the same, and has erased its table of traps before |
 | `tidy` | takes 100 pages and gives them back |
 | `leak` | the same, but keeps one of them |
+
+All but `memory`, `tidy` and `leak` are in `x86_64/trials.c`. [`aarch64/trials.c`](aarch64/trials.c) has those
+of the other processor, where dividing by zero is no mistake.
+
+## Two processors
+
+Every file here is compiled for x86-64 and for AArch64, except the two folders with those
+names. They hold the trials, and `frames_agree()`, which compares the list of free memory
+with the page tables. Everything else that depends on the processor is behind the headers
+in [`arch/`](../arch/README.md).
 
 ## Rules
 

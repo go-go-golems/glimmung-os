@@ -9,12 +9,21 @@ then find the instruction and both stack pointers from Linux.
 ## What you will see
 
 ```text
-fault: cpu=0 vector=4 pc=0xffffffff80002ad4 sp=0xffffffffbffefff0 esr=0x96000047
-fault address: 0xffffffffbffefff0
-fault: stopped
+nucleus: page fault at ffffffff8000382c: writing to ffffffffbffefff0, where nothing is mapped: the stack is full
+nucleus: called from ffffffff800034e0 ffffffff80000150
+nucleus: x0  ffffffffbffefff0 x1  ffffffff80003824 x2  0000000000000000 x3  0000000000000020
+...
+nucleus: x28 0000000000000000 x29 ffffffffbffffee0 x30 ffffffff8000357c sp  ffffffffbffefff0
+nucleus: pstate 800002c5 esr 96000047
+nucleus: the record stays in memory, and I stop
 ```
 
-In this capture QEMU later found SP at `0xffffffff8000fe90`. Both values
+This is the report of the F12, written by the same
+[faults.c](../../lib/kernel/faults.c). Only the registers differ. `trial_null`
+and the others are single instructions in assembly. They save no caller of
+their own, so `trial_start` is missing in the second line. Its address is in x30.
+
+In this capture QEMU later found SP at `0xffffffff80014cb0`. Both values
 are correct. The first belongs to the failed store, the second to the
 code that reported it.
 
@@ -26,6 +35,8 @@ short sequence of instructions. The processor selects a slot according
 to the origin and kind of exception. This kernel runs at EL1 with its
 own stack pointer, a mode called EL1h. Synchronous faults use slot 4.
 Ordinary interrupts use slot 5. The table has 16 slots of 128 bytes.
+Slots 8 and 9 are for a program that was interrupted. They save its
+registers somewhere else, see [Programs on Arm](programs.md).
 
 For a synchronous fault the saved PC is in `ELR_EL1` and the previous
 processor state is in `SPSR_EL1`. The top six bits of the low 32 bits
@@ -36,28 +47,32 @@ is valid here. Its value equals the interrupted SP.
 
 ## Building it
 
-1. [The high entry](../../arch/aarch64/entry.S) sets `VBAR_EL1` to
+1. [The high entry](../../boot/virt/entry.S) sets `VBAR_EL1` to
    `vectors` and puts the top of a private 16 KiB exception stack in
    `TPIDR_EL1`. Each CPU gets its own stack.
 2. [The vector](../../arch/aarch64/traps.S) saves x0 in `TPIDRRO_EL0`,
    borrows x0 to find that stack and saves the old SP before switching.
    Its first memory writes already use the new stack. It clears the
-   stack-top register so a nested fault parks instead of overwriting
-   the first frame. Early faults before this setup also park.
+   stack-top register, so a second fault during the report cannot overwrite
+   the first frame. That one gets a last small stack, writes one line and stops.
+   A third one stops at once.
 3. [The C handler](../../arch/aarch64/traps.c) keeps one
-   [304-byte snapshot](../../arch/aarch64/traps.h) per CPU. The first
-   31 words hold x0 through x30. The remaining seven hold SP, PC,
-   PSTATE, ESR, FAR, vector and CPU slot. These are 64-bit words.
+   [320-byte snapshot](../../arch/aarch64/traps.h) per CPU. The first
+   31 words hold x0 through x30. The next seven hold SP, PC, PSTATE, ESR, FAR,
+   the slot of the vector table and the processor. Then comes the number of the
+   trap, which `number_of` has made of slot and class. It uses the numbers of
+   x86-64: 14 is a page fault on both. These are 64-bit words.
    Only interpret FAR for an applicable abort with a valid address.
-4. For the deliberate `brk #0x47` at `lab_brk`, advance the saved PC
-   by four. Restore registers and return with `eret`. The caller checks
+4. For a `brk #0x47`, advance the saved PC by four. A `brk` with another
+   number comes from the compiler, where it believes that nobody ever arrives,
+   and counts as an invalid instruction. Restore registers and return with `eret`. The caller checks
    x0, x12 and the condition flags. IRQs return to the saved PC
    unchanged. The other synchronous trials record an event and stop.
 
 | Trial | Observed ESR | What to check |
 |---|---|---|
-| `breakpoint` | `0xf2000047` | Returned from `lab_brk` at `0xffffffff80002a84` |
-| `otherbrk` | `0xf2000047` | Stopped at a different instruction with the same immediate |
+| `breakpoint` | `0xf2000047` | Returned from `lab_brk` at `0xffffffff800037d4` |
+| `otherbrk` | `0xf2000001` | Stopped: the number is that of the compiler |
 | `null` | `0x96000044` | Store to `0x10` with low translations off |
 | `constant` | `0x9600004f` | Write denied on the read-only page |
 | `data` | `0x8600000f` | Instruction fetch denied at the data address |
@@ -72,22 +87,16 @@ The command obtains the PC from your own build.
 ```sh
 python3 tools/aarch64/run.py --accel tcg --test breakpoint
 python3 tools/aarch64/run.py --accel tcg --test otherbrk
-python3 - <<'PY'
-import json, subprocess
-f = json.load(open("out/session/stack/trap.json"))[0]
-print("SP", hex(f["sp"]), "FAR", hex(f["far"]))
-subprocess.run(["aarch64-linux-gnu-addr2line", "-e", "out/arm64/lab.elf",
-                hex(f["pc"])], check=True)
-PY
+tools/where out/session/stack/serial.log | grep -A1 'page fault'
 grep ' SP=' out/session/stack/regs.txt
 ```
 
-For this build the lookup gives `arch/aarch64/traps.S:136`, the store
+For this build the lookup gives `nucleus/aarch64/trials.S:60`, the store
 through SP. The faulting address in the `data` trial belongs to data.
 Look up `fault_data` in the ELF symbol table for that case.
 
 Repeat with `--test watch-stack`. The second kernel reads CPU 0's
-304-byte saved frame. Compare `trap.bin` with `monitor-trap.bin`
+320-byte saved frame. Compare `trap.bin` with `monitor-trap.bin`
 in that capture. The [neighbour trial](05-two-kernels.md) gives a
 different syndrome, `0x96000046`. The low six bits are 6 instead of
 7 because a 2 MiB block is missing one level earlier in the walk.
@@ -98,7 +107,7 @@ cmp out/session/watch-stack/{trap.bin,monitor-trap.bin}
 
 ## Questions
 
-1. Why test a second breakpoint with exactly the same immediate?
+1. Why must a breakpoint with another number stop the kernel?
 2. Would this frame be sufficient after allowing floating-point code?
 
 ## How we know
@@ -108,12 +117,12 @@ stopping the VM. It checks the saved PC, vector, CPU, exception class,
 stack and relevant address and access bits. A separate register read
 places the paused CPU on its exception stack. In the [offline tests](../../tools/aarch64/test.py)
 altering the write bit, address, vector or old SP breaks the check.
-See the [captured trials](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt).
+See the [captured trials](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt).
 
 ## Answers
 
-1. An immediate alone would let an unrelated instruction continue. The
-   handler also requires the expected class, vector and exact PC.
-2. No. These kernels use `-mgeneral-regs-only`. User execution, nested
-   recovery, FP and SIMD state need a larger design. The current trials
-   exercise EL1h synchronous exceptions and ordinary IRQs.
+1. The compiler writes `brk #1` where a function may not end. Going on after it
+   would run whatever lies behind that function.
+2. Not for a kernel that calculates with fractions. Ours is compiled with
+   `-mgeneral-regs-only`, so there is nothing to save. A program may use them.
+   The nucleus saves its registers when another program gets the processor.

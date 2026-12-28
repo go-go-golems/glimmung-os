@@ -63,7 +63,7 @@ PY
 ```
 
 Look up that address in the page. Then search the source of
-[the two trials](../../nucleus/memory/balance.c) for `KEPT`. Your
+[the two trials](../../nucleus/trials.c) for `KEPT`. Your
 calculation should have reached the same conclusion independently.
 
 ## Questions
@@ -74,7 +74,7 @@ calculation should have reached the same conclusion independently.
 
 ## How we know
 
-[The recorded comparison](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
+[The recorded comparison](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt)
 shows the free counts and the recovered address. Neither balance trial
 wraps its ring. The page uses all sixteen stopped boots of the same
 nucleus. The four paired runs also use the second image. In

@@ -231,6 +231,14 @@ number denotes a milestone in the new project.
 | M6 | Use the same service from a local Blink desktop. |
 | M7 | Compile a component and ultimately rebuild and boot the OS itself. |
 
+**A second processor.** Since 28 December 2026 the nucleus is also built for
+AArch64. The laptop stays the target, and x86-64 decides the order of the
+milestones. AArch64 follows in the simulator: it has M1, M3, a monitor that
+only observes, and the JavaScript of M4 without a network. Its purpose is to
+keep what depends on a processor in one place, `arch/`, and to let somebody with
+an Arm computer take part. No milestone waits for it. A change that breaks its
+build is repaired in the same piece of work. Ticket GLIM-TWO-ARCHES.
+
 The order of explanation follows the questions raised by the call.
 Section 2 explains why we are starting again. Sections 3–5 build up the
 machine that can run a service. Sections 6–9 follow the JavaScript,
@@ -2392,7 +2400,8 @@ library. The second contains the programs built on top of it.
    http.c            requests and routes
    usb/  net/        controller, adapter, card reader, TCP
    history/          SQLite, live tables, the debug partition
- arch/x86_64/
+ arch/               the agreement: what every processor provides
+ arch/x86_64/        and arch/aarch64/ with files of the same names
    entry.S           entry and register save / restore
    traps.c           exceptions and syscall entry
    paging.c          hardware page table operations

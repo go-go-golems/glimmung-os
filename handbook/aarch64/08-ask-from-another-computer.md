@@ -28,11 +28,11 @@ In [peer.py](../../tools/aarch64/peer.py), `exchange` uses one end of a
 private socket pair. QEMU connects the other end to PL011. After
 `monitor: ready` the host picks two distinct uppercase letters. It
 sends the first, waits for a complete answer and only then sends the
-second. The recorded `neighbour` run used B and K.
+second. The recorded `neighbour` run used B and I.
 
 ```text
-monitor: reply 1 B pc=0xffffffff80002aa4 mark=0x474c494d4d554e47
-monitor: reply 2 K pc=0xffffffff80002aa4 mark=0x474c494d4d554e47
+monitor: reply 1 B pc=0xffffffff800037f4 mark=0x474c494d4d554e47
+monitor: reply 2 I pc=0xffffffff800037f4 mark=0x474c494d4d554e47
 ```
 
 If we searched the entire transcript for the end of a reply twice,
@@ -59,9 +59,9 @@ requests a stop, waits for confirmation and requests the physical bytes.
 QMP can send events between replies. The reader skips those messages and
 handles partial lines. Only one command is outstanding at a time.
 
-In this build `the_events` is at `0xffffffff80014008`. The observer
+In this build `the_events` is at `0xffffffff80022018`. The observer
 first saves the tables. The [previous walk](05-two-kernels.md) resolves
-the event buffer to `0x40094008`. The hung trial has only three records,
+the event buffer to `0x400a2018`. The hung trial has only three records,
 `start`, `frames` and `trial`. The read covers 128 bytes.
 
 ```python
@@ -77,8 +77,8 @@ This is a powerful local control channel. Keep it private.
 For `smp`, the host also requests `info registers` twice through
 `human-monitor-command`. The `cpu-index` argument selects each CPU.
 It checks the reported CPU number, high stack, PC and interrupt mask.
-Then it reads 608 bytes at `last_trap`. The first 304 belong to CPU 0,
-the next 304 to CPU 1. The [decoder](../../tools/aarch64/frames.py)
+Then it reads 640 bytes at `last_trap`. The first 320 belong to CPU 0,
+the next 320 to CPU 1. The [decoder](../../tools/aarch64/frames.py)
 compares those slots with events 5 and 4 respectively. The JSON file
 presents contexts in interrupt order, CPU 1 followed by CPU 0. The
 current register reports are in `regs.txt` and `regs-1.txt`.

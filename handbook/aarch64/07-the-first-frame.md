@@ -21,7 +21,7 @@ device. A transport can have no device attached.
 
 ## Building it
 
-The [board reader](../../arch/aarch64/virt.c) recognizes PL011, RAM,
+The [board reader](../../boot/virt/tree.c) recognizes PL011, RAM,
 PSCI, CPUs, GICv3, the virtual timer and the chosen boot arguments.
 The console and selected interrupt controller registers have Device
 mappings. We can exercise interrupts before adding a network driver.
@@ -48,7 +48,7 @@ writer at a time.
 
 ## How long is a millisecond?
 
-In the [timer run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
+In the [timer run](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt)
 the counter ran at 62,500,000 ticks per second. A millisecond
 was 62,500 ticks. Read `CNTFRQ_EL0` in each VM and convert durations
 using that frequency. CPU clock speed is a separate quantity. The
@@ -56,7 +56,7 @@ third timer interrupt in this device tree has three cells, `1 11 4`.
 That describes a private peripheral interrupt (PPI) with relative
 number 11 and a high level trigger. Add 16 for interrupt ID 27.
 
-[irq.c](../../arch/aarch64/irq.c) sets up the distributor, brings the
+[gic.c](../../arch/aarch64/gic.c) sets up the distributor, brings the
 local redistributor out of sleep, assigns Group 1 and enables the CPU
 interface. The driver writes the deadline to `CNTV_CVAL_EL0`. With IRQs
 masked the timer asserts but the event count stays zero. On unmask the
@@ -65,15 +65,15 @@ records an event and writes `ICC_EOIR1_EL1`. It returns to the same PC.
 
 ```text
 timer: pending while masked, count=0
-timer: IRQ 1 deadline=656485 fired=675392 returned
-timer: IRQ 2 deadline=934857 fired=939622 returned
+timer: IRQ 1 deadline=1704593 fired=1748430 returned
+timer: IRQ 2 deadline=2047987 fired=2052365 returned
 ```
 
 These are counter ticks. The first interrupt was deliberately held.
 The second test rearmed the timer for another 125,000 ticks, or 2 ms.
 Each delivery must occur at or after its deadline and stay quiet for
-another interval. A duplicate fails the trial. There is no scheduler
-yet. Software emulation cannot predict physical interrupt latency.
+another interval. A duplicate fails the trial. The nucleus uses
+the same timer to end a program's turn ([Programs on Arm](programs.md)). Software emulation cannot predict physical interrupt latency.
 
 ## Try it
 

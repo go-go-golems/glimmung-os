@@ -10,8 +10,8 @@ its fourth event was complete? Start with the bytes Linux kept.
 In the saved leak trial the 40 bytes at offset 128 were
 
 ```text
-5c 2a 08 40 00 00 03 00  24 77 08 00 00 00 00 00
-00 a0 00 40 00 00 00 00  7c fd 00 00 00 00 00 00
+7e bc 22 40 00 00 03 00  6e e1 22 00 00 00 00 00
+00 a0 00 40 00 00 00 00  14 fd 00 00 00 00 00 00
 03 00 00 00 00 00 00 00
 ```
 
@@ -45,19 +45,19 @@ print(seal ^ t ^ a ^ b ^ (k << 48) ^ (cpu << 32), hex(a), b)
 PY
 ```
 
-For the recorded build expect `4 0x4000a000 64892`. The take succeeded.
+For the recorded build expect `4 0x4000a000 64788`. The take succeeded.
 The next event takes another page. The returns begin at event 104.
 
 Try the same offset in `out/session/smp/events.bin`. Event 4 has kind
-6, CPU 1 and a second argument of `0x10001`. That is an interrupt tag
-plus ID 1. Its first argument is the interrupted PC. The seal includes
+6, CPU 1 and a second argument of `0x41`. That is the trap number
+for "another processor has something for this one", the same as on x86-64. Its first argument is the interrupted PC. The seal includes
 the CPU, which matters now that two processors can write events.
 
 ## What happens when a ring wraps?
 
-In `watch-memory` the nucleus recorded 64,381 takes and as many returns.
-Add start, frames, trial and end for 128,766 events begun. The ring has
-4,096 slots. The last event occupies slot `(128766 − 1) % 4096 = 1789`.
+In `watch-memory` the nucleus recorded 64,277 takes and as many returns.
+Add start, frames, trial and end for 128,558 events begun. The ring has
+4,096 slots. The last event occupies slot `(128558 − 1) % 4096 = 1581`.
 CPU 1 looks there and verifies the final seal. Linux checks all 4,096
 surviving entries in order. Earlier entries have been overwritten.
 
@@ -92,6 +92,7 @@ repairs the seal. The reader still rejects the inconsistent route.
 1. Yes. The seal detects many incomplete records and carries the sequence
    number. Field checks and independent ownership accounting still matter.
 2. Keep the build ID, run identity, architecture tag, saved state, fault
-   description and a bounded log. Give [crash.h](../../boot/crash.h)
-   a register format for Arm. Test read, validation, one-time consumption
+   description and a bounded log. [crash.h](../../boot/crash.h) holds all of it,
+   with the registers of either processor. What is missing on Arm is a place that
+   survives: the kernel has no firmware to give it to. Test read, validation, one-time consumption
    and repeat-crash limits with disposable VM firmware storage first.

@@ -12,17 +12,6 @@ kernel on another processor has stopped it, says where it stands, and shows its
 memory. It can send a new one into the running machine, two seconds after you
 have saved a file.
 
-## Try the Arm labs alongside Linux
-
-[The AArch64 handbook](handbook/aarch64/README.md) follows the same nine
-questions on QEMU virt. Boot the [shared nucleus](nucleus/main.c),
-walk its live page tables and check that a missing stack reservation
-stops the boot. Recover a fault even when its stack is unusable.
-Then [start the Arm monitor](handbook/aarch64/05-two-kernels.md).
-Have the nucleus try to overwrite the monitor's memory and ask the
-survivor about the failed instruction. See the [porting guide](handbook/aarch64/porting.md)
-for the remaining work before native boot on a laptop or DGX Spark.
-
 ## Try it
 
 You need Linux on an Intel or AMD processor with KVM. On Ubuntu:
@@ -83,6 +72,29 @@ tools/glim service heater tests/heater.js
 tools/glim js 'const h = await use("heater"); await h.set(63)'
 ```
 
+## The same on an Arm processor
+
+The nucleus also runs on AArch64, in a simulator so far. No Arm computer is needed.
+
+```sh
+sudo apt install qemu-system-arm        # or: tools/aarch64/get-qemu.sh
+python3 tools/aarch64/build.py
+tools/aarch64/qemu.sh demo=trouble      # six programs misbehave, and are ended
+tools/aarch64/qemu.sh demo=js           # JavaScript
+```
+
+| | x86-64 | AArch64 |
+|---|---|---|
+| Where it has run | QEMU with KVM. The Framework Laptop 12 comes next | QEMU without KVM |
+| Nucleus, programs, messages, replacement, several processors | yes | yes, the same source |
+| JavaScript | yes | yes, without a network |
+| Report of a crash | after the restart, too | in the log |
+| Monitor | holds, replaces, history, web page | observes, and answers over a serial port |
+| Drivers, network, settings that are kept | yes | not yet |
+
+[`arch/README.md`](arch/README.md) explains what a processor has to provide, and where
+code for one of them belongs.
+
 ## Read it
 
 **[The lab handbook](handbook/README.md)** builds the system step by step. You
@@ -99,6 +111,9 @@ need to know C and what a pointer is, nothing about kernels.
 | [7. The first frame from outside](handbook/07-the-first-frame.md) | find a USB network adapter and receive |
 | [8. Ask from another computer](handbook/08-ask-from-another-computer.md) | answer questions over the network |
 | [9. Watch in the browser](handbook/09-watch-in-the-browser.md) | show all of this on a page of its own |
+
+**[The Arm handbook](handbook/aarch64/README.md)** asks the same nine questions on the
+other processor, and has a chapter about [programs](handbook/aarch64/programs.md).
 
 **The reports** tell the same work from its end: what we believed, what corrected
 it, and what we would do again.
@@ -153,7 +168,7 @@ flowchart LR
 | Folder | What is in it |
 |---|---|
 | `boot/` | the loader, and what it agrees with the kernels: boot record, crash record, file format |
-| `arch/x86_64/` | what only this processor has: page tables, traps, the start of another processor |
+| [`arch/`](arch/README.md) | what only one processor has: page tables, traps, the start of another processor. One folder for x86-64, one for AArch64, and the agreement between them |
 | [`lib/`](lib/README.md) | what both kernels use |
 | [`nucleus/`](nucleus/README.md) | the kernel |
 | `abi/` | what a program can ask of the nucleus |
@@ -183,6 +198,9 @@ laptop yet**, and there is no screen.
 | M5 Hardware and persistence | drivers outside of the kernel, storage, power | drivers and storage run in the simulator |
 | M6 Graphical runtime | a desktop on the Blink browser engine | |
 | M7 Compiler and self-hosting | the system builds itself | |
+
+These are the milestones on x86-64. On AArch64 the simulator has M1, M3, a monitor
+that only observes, and JavaScript without a network.
 
 [The roadmap](ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
 explains the order. [AGENTS.md](AGENTS.md) says how we work.

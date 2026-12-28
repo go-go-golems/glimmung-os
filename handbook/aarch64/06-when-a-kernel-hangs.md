@@ -10,7 +10,7 @@ instruction after the host stops the VM.
 
 ```text
 trial hang: interrupts masked
-CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+CPU 0 PC=0xffffffff80000818 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
 ```
 
 Now repeat the single-kernel `smp` launch from [lab 5](05-two-kernels.md).
@@ -41,13 +41,15 @@ pages.
 2. The host waits briefly, issues QMP `stop` and checks `query-status`.
    Once paused, it reads the actual registers. It does not trust the
    guest's last message to identify the instruction.
-3. The build saved a source line for every instruction of `wait_here`.
-   The host checks membership in that list and tests
-   `PSTATE & 0x3cf == 0x3c5` for masked DAIF and EL1h.
+3. The build saved a source line for every instruction of `wait_here`, and of
+   `sleep_until_interrupt`, where a processor with nothing to do rests. The
+   host checks membership in that list. It tests `PSTATE & 0x2cf == 0x2c5`:
+   EL1h, with debug exceptions, IRQ and FIQ masked. SError may be on, because
+   a kernel wants to hear of broken memory.
 
 ### What can the sending CPU know?
 
-In [the masked trial](../../arch/aarch64/smp.c) CPU 1 first reads
+In [the masked trial](../../nucleus/aarch64/two.c) CPU 1 first reads
 the pending bit for SGI 1 in its GIC redistributor. It publishes
 `HELD` in shared RAM and enters `wait_here` without clearing the IRQ
 mask. CPU 0 requires that publication and listens for another 10 ms
@@ -62,7 +64,7 @@ alone. Linux can still pause the entire VM independently.
 ### Can the monitor answer without a final record?
 
 `watch-hang` gives CPU 1 its own kernel. CPU 0 masks IRQs and waits
-without calling `finish_run`. It never sets `terminal`. The host sends
+without calling `stop_here`. It never sets `terminal`. The host sends
 a question mark on PL011 after the hang marker. CPU 1 polls the
 receiver and sees the question even without an interrupt. It answers
 from its own memory.
@@ -100,13 +102,13 @@ for mode in ("smp", "masked"):
     print(mode, [e["cpu"] for e in events if e["kind"] == "trap"],
           len(traps), any(traps))
 PY
-aarch64-linux-gnu-objdump -d out/arm64/lab.elf | grep -A3 '<wait_here>:'
+llvm-objdump -d out/arm64/lab.elf | grep -A3 '<wait_here>:'
 ```
 
-Expect `smp [1, 0] 608 True` and `masked [] 608 False`. Both trials
-have space for two 304-byte contexts. In the latter neither was written.
+Expect `smp [1, 0] 640 True` and `masked [] 640 False`. Both trials
+have space for two 320-byte contexts. In the latter neither was written.
 
-Use your PC with `aarch64-linux-gnu-addr2line -fe out/arm64/lab.elf PC`,
+Use your PC with `llvm-addr2line -fe out/arm64/lab.elf PC`,
 replacing `PC` with the hexadecimal value prefixed by `0x`. Use the ELF
 from the same build.
 
@@ -117,7 +119,7 @@ from the same build.
 
 ## How we know
 
-The [trace](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
+The [trace](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt)
 reports the actual PC as well as the trial event's argument. Compare
 [monitor/nucleus.c](../../monitor/nucleus.c) and
 [the Linux observer](../../tools/aarch64/run.py).

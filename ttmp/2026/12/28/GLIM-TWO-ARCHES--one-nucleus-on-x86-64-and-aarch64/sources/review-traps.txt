@@ -1,0 +1,35 @@
+**Certain**
+
+1. **arch/aarch64/traps.S:10-11, 28-30 (with traps.c:19-37)**  
+   Exception entry zeroes `TPIDR_EL1` and leaves it zero for the entire C handler. If a second exception occurs while the first handler is running, `mrs x0, tpidr_el1` returns zero, `cbz x0, nested` branches to `wfe; b nested`, and the CPU never reports the second fault or returns. With DAIF masked, the outer exception is abandoned; if the second exception was an IRQ, its IAR has already been read and is never EOI'd.  
+   **Fix:** after allocating the first frame, put a per-CPU emergency stack top or a nonzero nesting token in `TPIDR_EL1`. Handle a nested exception by saving at least ESR/ELR/FAR into a per-CPU emergency record and reporting/halting, rather than spinning on `wfe`.  
+   **QEMU TCG:** does not hide this; a deliberately triggered second fault hangs deterministically.
+
+2. **arch/aarch64/irq.c:57-72**  
+   The code waits for `GICR_CTLR.RWP` only after writing `GICR_ICENABLER0` at line 57. It then writes `GICR_IGROUPR0` (58), `GICR_ICPENDR0` (59), `GICR_IPRIORITYR` (60-61), and `GICR_ISENABLER0` (62), issues only `dsb sy` (63), and immediately enables the CPU interface at lines 65-72. Each of those redistributor writes sets `GICR_CTLR.RWP` until the redistributor applies it. On hardware, a pending timer or SGI can reach the CPU interface while group/priority/pending/enable state is still being updated, giving a wrong-group, wrong-priority, stale-pending, or dropped interrupt.  
+   **Fix:** poll `GICR_CTLR.RWP` (`clear_by(rd, 8)`) after the configuration writes and again after `GICR_ISENABLER0`, execute `isb`, and only then enable `ICC_IGRPEN1_EL1`.  
+   **QEMU TCG:** hides it because modeled GIC register writes complete immediately.
+
+**Needs checking**
+
+1. **arch/aarch64/irq.c:65-68, with startup code outside these files**  
+   If the kernel reaches EL1 under EL2 (the PSCI `hvc` path implies EL2 exists) and startup has not set `ICC_SRE_EL2.SRE`, the `mrs`/`msr ICC_SRE_EL1` accesses trap to EL2; `gic_start` never proceeds.  
+   **Fix:** ensure EL2 sets `ICC_SRE_EL2.SRE` before dropping to EL1, or verify the platform starts with system-register access enabled.  
+   **QEMU TCG:** may hide it if the model defaults `ICC_SRE_EL2.SRE` to enabled.
+
+2. **arch/aarch64/traps.S:9-13, with startup code outside these files**  
+   No shown code initializes `TPIDR_EL1` to `exception_stacks[cpu] + sizeof(exception_stacks[cpu])` for CPU 0 and CPU 1. If initialization is absent in the boot and secondary-entry code, the first exception reads zero and immediately enters the `nested` hang.  
+   **Fix:** set `TPIDR_EL1` to the per-CPU exception-stack top before any exception can be taken on each CPU.  
+   **QEMU TCG:** will not hide it; the first exception hangs.
+
+3. **arch/aarch64/virt.c:109-114**  
+   The parser always reads the third timer interrupt specifier as the EL1 virtual timer. That is correct for the four-entry layout (`secure-phys, NS-phys, virt, hyp`), but if the supplied QEMU DTB uses the valid three-entry layout (`NS-phys, virt, hyp`), the second entry is the virtual timer. The code then selects PPI 10 (hypervisor timer, INTID 26), while `trial_timer` programs `CNTV` (virtual timer, PPI 11, INTID 27); the expected interrupt never arrives and the trial times out.  
+   **Fix:** inspect the `interrupts` property length: for 36 bytes/three specifiers use the second specifier; for at least 48 bytes/four specifiers use the third. Also guard the parse with the `timer` node flag.  
+   **QEMU TCG:** does not hide the wrong PPI once a three-entry DTB is supplied; whether it triggers depends on the QEMU version/secure configuration emitting three or four entries.
+
+<summary>
+This turn: Reviewed the AArch64 traps, GICv3, timer, and SMP code for concrete defects.
+Session so far: Identified a deterministic nested-exception hang, missing GIC redistributor RWP waits, and three environment/DTB-dependent risks.
+Issues: Nested fault path spins forever; redistributor configuration is not synchronized with RWP; TPIDR_EL1/ICC_SRE_EL2 setup and three-entry timer DTB parsing need verification.
+Next steps: Confirm startup initializes TPIDR_EL1 and ICC_SRE_EL2, and check the target QEMU DTB timer interrupt count.
+</summary>

@@ -33,6 +33,9 @@ its own ticket. Two are open.
   watches, stops and restarts the nucleus during development. The ticket
   also holds the study of saved debug history and the card's partitions.
 
+- **GLIM-TWO-ARCHES** builds the same nucleus for AArch64. It is a second
+  track beside the milestones, and none of them waits for it.
+
 On 28 December 2026 the monitor moved ahead of the nucleus. M2 and M3
 changed places. The diary, the reviews and guide 01 use the old numbers.
 

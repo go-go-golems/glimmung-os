@@ -1,0 +1,427 @@
+QEMU emulator version 8.2.2 (Debian 1:8.2.2+ds-0ubuntu1.20)
+
+[normal] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 8 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: no program gets a device: there is no IOMMU
+nucleus: the first program does not run: the bundle of programs is damaged
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
+
+[memory] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 18 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+trial memory: 64789 of 64789 frames kept what was written, 64789 are free again
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
+
+[breakpoint] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 22 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: breakpoint before ffffffff800037d8
+trial breakpoint: and on it goes, ESR was f2000047
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
+
+[double] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 20 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+trial double: rejected a second return of 0x4000a000
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
+
+[timer] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 9 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+gic: distributor=0x8000000 redistributors=0x80a0000 PPI=27 Hz=62500000
+timer: pending while masked, count=0
+timer: IRQ 1 deadline=1704593 fired=1748430 returned
+timer: IRQ 2 deadline=2047987 fired=2052365 returned
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000694 sleep_until_interrupt at arch/aarch64/cpu.h:30 PSTATE=0x600002c5
+Interrupted CPU 0 PC=0xffffffff80003a08 SP=0xffffffffbffffea0
+PASS host recovered 6 sealed events and matched log
+
+[smp] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 2 processors, 16 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65255 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+smp: processor 1 at 0x1 has begun
+smp: SGI 1 pending while masked on CPU 1
+smp: CPU 0 -> 1 -> 0, both handlers returned
+nucleus: processor 1 does not answer
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000694 sleep_until_interrupt at arch/aarch64/cpu.h:30 PSTATE=0x2c5
+CPU 1 PC=0xffffffff80000810 wait_here at arch/aarch64/processor.c:70 PSTATE=0x200002c5
+Interrupted CPU 1 PC=0xffffffff80004038 SP=0xffffffffbffeefe0
+Interrupted CPU 0 PC=0xffffffff80003c48 SP=0xffffffffbffffec0
+PASS host recovered 6 sealed events and matched log
+
+[masked] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 2 processors, 14 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65255 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+smp: processor 1 at 0x1 has begun
+masked: SGI 1 pending on CPU 1, no reply in 10 ms
+nucleus: processor 1 does not answer
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000694 sleep_until_interrupt at arch/aarch64/cpu.h:30 PSTATE=0x2c5
+CPU 1 PC=0xffffffff80000810 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600002c5
+Both exception slots untouched
+PASS host recovered 4 sealed events and matched log
+
+[hang] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 13 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+trial hang: interrupts masked
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000818 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+  1 start  cpu=0 a=0x1 b=0x0
+  2 frames cpu=0 a=0xfd15 b=0x50000
+  3 trial  cpu=0 a=0xffffffff80003838 b=0x0
+PASS host recovered 3 sealed events and matched log
+
+[leak] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 18 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+trial leak: 64788 frames are free
+nucleus: 1 processors run programs
+nucleus: end of run, 64788 frames are free
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000694 sleep_until_interrupt at arch/aarch64/cpu.h:30 PSTATE=0x600002c5
+Outstanding frames: 0x40033000
+PASS host recovered 203 sealed events and matched log
+
+[tidy] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 12 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+trial tidy: 64789 frames are free
+nucleus: 1 processors run programs
+nucleus: end of run, 64789 frames are free
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000694 sleep_until_interrupt at arch/aarch64/cpu.h:30 PSTATE=0x600002c5
+Outstanding frames: none
+PASS host recovered 204 sealed events and matched log
+
+[null] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 10 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: page fault at ffffffff80003800: writing to 10, where nothing is mapped
+nucleus: called from ffffffff800034e0 ffffffff80000150
+nucleus: x0  0000000000000010 x1  ffffffff800037fc x2  0000000000000000 x3  0000000000000020
+nucleus: x4  0000000000000003 x5  ffffffffbffffdf0 x6  000000000000002d x7  ffffffffbffffdf0
+nucleus: x8  ffffffff80022068 x9  fffaffff80251d63 x10 0000000000252a9c x11 ffffffff800037ff
+nucleus: x12 0000000000252a9c x13 000000000000006c x14 000000000000006c x15 0000000000000042
+nucleus: x16 000000000000000a x17 0000000000000112 x18 0000000000000111 x19 ffff800040134000
+nucleus: x20 ffffffff800037fc x21 ffffffff8000e510 x22 0000000000000000 x23 0000000000000000
+nucleus: x24 0000000000000000 x25 0000000000000000 x26 0000000000000000 x27 0000000000000000
+nucleus: x28 0000000000000000 x29 ffffffffbffffee0 x30 ffffffff8000357c sp  ffffffffbffffee0
+nucleus: pstate 800002c5 esr 96000044
+nucleus: the record stays in memory, and I stop
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000818 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80003800 SP=0xffffffffbffffee0
+PASS host recovered 4 sealed events and matched log
+
+[stack] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 15 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: page fault at ffffffff8000382c: writing to ffffffffbffefff0, where nothing is mapped: the stack is full
+nucleus: called from ffffffff800034e0 ffffffff80000150
+nucleus: x0  ffffffffbffefff0 x1  ffffffff80003824 x2  0000000000000000 x3  0000000000000020
+nucleus: x4  0000000000000003 x5  ffffffffbffffdf0 x6  000000000000002d x7  ffffffffbffffdf0
+nucleus: x8  ffffffff80022068 x9  fffaffff802257a4 x10 0000000000226f83 x11 ffffffff80003827
+nucleus: x12 0000000000226f83 x13 000000000000006c x14 000000000000006c x15 0000000000000042
+nucleus: x16 000000000000000a x17 0000000000000112 x18 0000000000000111 x19 ffff800040134000
+nucleus: x20 ffffffff80003824 x21 ffffffff8000e530 x22 0000000000000000 x23 0000000000000000
+nucleus: x24 0000000000000000 x25 0000000000000000 x26 0000000000000000 x27 0000000000000000
+nucleus: x28 0000000000000000 x29 ffffffffbffffee0 x30 ffffffff8000357c sp  ffffffffbffefff0
+nucleus: pstate 800002c5 esr 96000047
+nucleus: the record stays in memory, and I stop
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000818 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff8000382c SP=0xffffffffbffefff0
+PASS host recovered 4 sealed events and matched log
+
+[constant] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 11 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: page fault at ffffffff8000380c: writing to ffffffff8000e498, which this page does not allow
+nucleus: called from ffffffff800034e0 ffffffff80000150
+nucleus: x0  ffffffff8000e498 x1  ffffffff80003804 x2  0000000000000000 x3  0000000000000020
+nucleus: x4  0000000000000003 x5  ffffffffbffffdf0 x6  000000000000002d x7  ffffffffbffffdf0
+nucleus: x8  ffffffff80022068 x9  fffaffff8018d692 x10 000000000018ee95 x11 ffffffff80003807
+nucleus: x12 000000000018ee95 x13 000000000000006c x14 000000000000006c x15 0000000000000042
+nucleus: x16 000000000000000a x17 0000000000000112 x18 0000000000000111 x19 ffff800040134000
+nucleus: x20 ffffffff80003804 x21 ffffffff8000e520 x22 0000000000000000 x23 0000000000000000
+nucleus: x24 0000000000000000 x25 0000000000000000 x26 0000000000000000 x27 0000000000000000
+nucleus: x28 0000000000000000 x29 ffffffffbffffee0 x30 ffffffff8000357c sp  ffffffffbffffee0
+nucleus: pstate 800002c5 esr 9600004f
+nucleus: the record stays in memory, and I stop
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000818 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff8000380c SP=0xffffffffbffffee0
+PASS host recovered 4 sealed events and matched log
+
+[data] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 13 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: page fault at ffffffff8000f000: running ffffffff8000f000, which this page does not allow
+nucleus: called from ffffffff8000357c ffffffff800034e0 ffffffff80000150
+nucleus: x0  ffffffff8000f000 x1  ffffffff80003810 x2  0000000000000000 x3  0000000000000020
+nucleus: x4  0000000000000003 x5  ffffffffbffffdf0 x6  000000000000002d x7  ffffffffbffffdf0
+nucleus: x8  ffffffff80022068 x9  fffaffff802179bd x10 00000000002141ae x11 ffffffff80003813
+nucleus: x12 00000000002141ae x13 000000000000006c x14 000000000000006c x15 0000000000000042
+nucleus: x16 000000000000000a x17 0000000000000112 x18 0000000000000111 x19 ffff800040134000
+nucleus: x20 ffffffff80003810 x21 ffffffff8000e540 x22 0000000000000000 x23 0000000000000000
+nucleus: x24 0000000000000000 x25 0000000000000000 x26 0000000000000000 x27 0000000000000000
+nucleus: x28 0000000000000000 x29 ffffffffbffffee0 x30 ffffffff8000357c sp  ffffffffbffffee0
+nucleus: pstate 800002c5 esr 8600000f
+nucleus: the record stays in memory, and I stop
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000818 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff8000f000 SP=0xffffffffbffffee0
+PASS host recovered 4 sealed events and matched log
+
+[undefined] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 30 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: invalid instruction at ffffffff8000381c, ESR 2000000
+nucleus: called from ffffffff800034e0 ffffffff80000150
+nucleus: x0  ffff800040134000 x1  ffffffff8000381c x2  0000000000000000 x3  0000000000000020
+nucleus: x4  0000000000000003 x5  ffffffffbffffdf0 x6  000000000000002d x7  ffffffffbffffdf0
+nucleus: x8  ffffffff80022068 x9  fffaffff8038bc21 x10 000000000038843e x11 ffffffff8000381f
+nucleus: x12 000000000038843e x13 000000000000006c x14 000000000000006c x15 0000000000000042
+nucleus: x16 000000000000000a x17 0000000000000112 x18 0000000000000111 x19 ffff800040134000
+nucleus: x20 ffffffff8000381c x21 ffffffff8000e550 x22 0000000000000000 x23 0000000000000000
+nucleus: x24 0000000000000000 x25 0000000000000000 x26 0000000000000000 x27 0000000000000000
+nucleus: x28 0000000000000000 x29 ffffffffbffffee0 x30 ffffffff8000357c sp  ffffffffbffffee0
+nucleus: pstate 800002c5 esr 2000000
+nucleus: the record stays in memory, and I stop
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000818 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff8000381c SP=0xffffffffbffffee0
+PASS host recovered 4 sealed events and matched log
+
+[otherbrk] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 16 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64789 of 327680 frames are free, 253 MiB
+nucleus: invalid instruction at ffffffff80003820, ESR f2000001
+nucleus: called from ffffffff800034e0 ffffffff80000150
+nucleus: x0  ffff800040134000 x1  ffffffff80003820 x2  0000000000000000 x3  0000000000000020
+nucleus: x4  0000000000000003 x5  ffffffffbffffdf0 x6  000000000000002d x7  ffffffffbffffdf0
+nucleus: x8  ffffffff80022068 x9  fffaffff80286221 x10 0000000000285a02 x11 ffffffff80003823
+nucleus: x12 0000000000285a02 x13 000000000000006c x14 000000000000006c x15 0000000000000042
+nucleus: x16 000000000000000a x17 0000000000000112 x18 0000000000000111 x19 ffff800040134000
+nucleus: x20 ffffffff80003820 x21 ffffffff8000e560 x22 0000000000000000 x23 0000000000000000
+nucleus: x24 0000000000000000 x25 0000000000000000 x26 0000000000000000 x27 0000000000000000
+nucleus: x28 0000000000000000 x29 ffffffffbffffee0 x30 ffffffff8000357c sp  ffffffffbffffee0
+nucleus: pstate 800002c5 esr f2000001
+nucleus: the record stays in memory, and I stop
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000818 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80003820 SP=0xffffffffbffffee0
+PASS host recovered 4 sealed events and matched log
+
+[missing] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 30 ms after the loader began
+nucleus: arm walk: live frame marked free at 0x40160000. I stop here.
+nucleus: end of run
+
+[badtable] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 16 ms after the loader began
+nucleus: arm walk: outside table storage at 0x9000000. I stop here.
+nucleus: end of run
+
+[badcycle] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 22 ms after the loader began
+nucleus: arm walk: table visited twice at 0x40136000. I stop here.
+nucleus: end of run
+
+[badblock] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 10 ms after the loader began
+nucleus: arm walk: wrong physical address at 0xffff80004fe00000. I stop here.
+nucleus: end of run
+
+[badalias] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 16 ms after the loader began
+nucleus: arm walk: wrong permissions or attributes at 0xffff800040080000. I stop here.
+nucleus: end of run
+
+[badguard] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 10 ms after the loader began
+nucleus: arm walk: unexpected mapping at 0xffffffffbffef000. I stop here.
+nucleus: end of run
+
+[badhole] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 10 ms after the loader began
+nucleus: arm walk: incomplete map (64741 pages). I stop here.
+nucleus: end of run
+
+[badtype] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 16 ms after the loader began
+nucleus: arm walk: invalid descriptor at 0xffff80004fe00000. I stop here.
+nucleus: end of run
+
+[neighbour] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 31 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=64741 TTBR0=off guard=absent
+nucleus: 64277 of 327680 frames are free, 251 MiB
+nucleus: page fault at ffffffff800037f4: writing to ffff80004fe00000, where nothing is mapped
+nucleus: called from ffffffff8000357c ffffffff800034e0 ffffffff80000150
+nucleus: x0  ffff80004fe00000 x1  ffffffff80003b40 x2  0000000000000000 x3  0000000000000020
+nucleus: x4  0000000000000003 x5  ffffffffbffffdf0 x6  000000000000002d x7  ffffffffbffffdf0
+nucleus: x8  000000004fe00000 x9  ffff800000000000 x10 0000000000371aae x11 ffffffff80003b43
+nucleus: x12 0000000000371aae x13 000000000000006c x14 000000000000006c x15 0000000000000042
+nucleus: x16 000000000000000a x17 0000000000000112 x18 0000000000000111 x19 ffff800040134000
+nucleus: x20 ffffffff80003b40 x21 ffffffff8000e570 x22 0000000000000000 x23 0000000000000000
+nucleus: x24 0000000000000000 x25 0000000000000000 x26 0000000000000000 x27 0000000000000000
+nucleus: x28 0000000000000000 x29 ffffffffbffffed0 x30 ffffffff80003b60 sp  ffffffffbffffed0
+nucleus: pstate 800002c5 esr 96000046
+nucleus: the record stays in memory, and I stop
+monitor: build f506bd851db5d688
+monitor: affinity=0x1 root=0x4fe5e000 observing=0x40136000
+monitor: events=4 last=6 log=1271 crc=0438f4e2
+monitor: fault pc=0xffffffff800037f4 sp=0xffffffffbffffed0 esr=0x96000046 far=0xffff80004fe00000
+monitor: instruction=0xf900001f
+monitor: ready
+monitor: reply 1 B pc=0xffffffff800037f4 mark=0x474c494d4d554e47
+monitor: reply 2 I pc=0xffffffff800037f4 mark=0x474c494d4d554e47
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000810 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+CPU 1 PC=0xffffffffa0000c28 monitor receive loop
+PASS private monitor answered twice, both maps and logs agree
+
+[watch-stack] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 37 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=64741 TTBR0=off guard=absent
+nucleus: 64277 of 327680 frames are free, 251 MiB
+nucleus: page fault at ffffffff8000382c: writing to ffffffffbffefff0, where nothing is mapped: the stack is full
+nucleus: called from ffffffff800034e0 ffffffff80000150
+nucleus: x0  ffffffffbffefff0 x1  ffffffff80003824 x2  0000000000000000 x3  0000000000000020
+nucleus: x4  0000000000000003 x5  ffffffffbffffdf0 x6  000000000000002d x7  ffffffffbffffdf0
+nucleus: x8  ffffffff80022068 x9  fffaffff80399b12 x10 000000000039a335 x11 ffffffff80003827
+nucleus: x12 000000000039a335 x13 000000000000006c x14 000000000000006c x15 0000000000000042
+nucleus: x16 000000000000000a x17 0000000000000112 x18 0000000000000111 x19 ffff800040134000
+nucleus: x20 ffffffff80003824 x21 ffffffff8000e530 x22 0000000000000000 x23 0000000000000000
+nucleus: x24 0000000000000000 x25 0000000000000000 x26 0000000000000000 x27 0000000000000000
+nucleus: x28 0000000000000000 x29 ffffffffbffffee0 x30 ffffffff8000357c sp  ffffffffbffefff0
+nucleus: pstate 800002c5 esr 96000047
+nucleus: the record stays in memory, and I stop
+monitor: build f506bd851db5d688
+monitor: affinity=0x1 root=0x4fe5e000 observing=0x40136000
+monitor: events=4 last=6 log=1273 crc=32122064
+monitor: fault pc=0xffffffff8000382c sp=0xffffffffbffefff0 esr=0x96000047 far=0xffffffffbffefff0
+monitor: instruction=0xf90003ff
+monitor: ready
+monitor: reply 1 F pc=0xffffffff8000382c mark=0x474c494d4d554e47
+monitor: reply 2 C pc=0xffffffff8000382c mark=0x474c494d4d554e47
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000810 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+CPU 1 PC=0xffffffffa0000c2c monitor receive loop
+PASS private monitor answered twice, both maps and logs agree
+
+[watch-memory] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 16 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=64741 TTBR0=off guard=absent
+nucleus: 64277 of 327680 frames are free, 251 MiB
+trial memory: 64277 of 64277 frames kept what was written, 64277 are free again
+nucleus: 1 processors run programs
+nucleus: end of run, 64277 frames are free
+monitor: build f506bd851db5d688
+monitor: affinity=0x1 root=0x4fe5e000 observing=0x40136000
+monitor: events=128558 last=7 log=433 crc=796bcd33
+monitor: observed end of run
+monitor: ready
+monitor: reply 1 S pc=0x0 mark=0x474c494d4d554e47
+monitor: reply 2 Y pc=0x0 mark=0x474c494d4d554e47
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000694 sleep_until_interrupt at arch/aarch64/cpu.h:30 PSTATE=0x600002c5
+CPU 1 PC=0xffffffffa0000c2c monitor receive loop
+PASS private monitor answered twice, both maps and logs agree
+
+[watch-hang] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 37 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=64741 TTBR0=off guard=absent
+nucleus: 64277 of 327680 frames are free, 251 MiB
+trial hang: interrupts masked
+monitor: build f506bd851db5d688
+monitor: affinity=0x1 root=0x4fe5e000 observing=0x40136000
+monitor: no terminal record, snapshot unavailable
+monitor: ready
+monitor: reply 1 I pc=0x0 mark=0x474c494d4d554e47
+monitor: reply 2 E pc=0x0 mark=0x474c494d4d554e47
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000810 wait_here at arch/aarch64/processor.c:70 PSTATE=0x600003c5
+CPU 1 PC=0xffffffffa0000c28 monitor receive loop
+PASS private monitor answered twice, both maps and logs agree
+
+Completed all on tcg

@@ -22,7 +22,7 @@ the other still has its own.
 | `program/` | the bundle of programs | nucleus, programs |
 
 `base/` uses nothing of ours. `kernel/` uses `base/`, the processor's code in
-`arch/x86_64/`, and the boot and crash records in `boot/`.
+`arch/`, and the boot and crash records in `boot/`.
 
 A kernel that uses `kernel/` says who it is. Its lines in the log begin with this
 name:

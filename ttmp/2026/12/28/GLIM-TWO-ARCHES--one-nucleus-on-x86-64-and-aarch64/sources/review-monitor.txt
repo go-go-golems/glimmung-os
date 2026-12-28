@@ -1,0 +1,35 @@
+**Certain**
+
+1. **Shared `probe` page is accessed with incompatible memory attributes; `ready` never becomes visible on cached hardware.**  
+   `arch/aarch64/partition.c:38-44` writes `probe->mark` and polls `probe->ready` through physical `PRIVATE` while CPU0 is still in the MMU-off bootstrap. `monitor/aarch64/map.c:15` maps the same page at `DIRECT + PRIVATE` as `NORMAL` (MAIR index 1, Normal WB, inner-shareable) RW. `monitor/aarch64/main.c:77` reads `probe->mark` through that cacheable alias, then `monitor/aarch64/main.c:87` stores `probe->ready` with `__ATOMIC_RELEASE`. Release ordering does not clean a dirty WB cache line to the point of coherency. CPU0 polls the physical address with translation off, so it does not see CPU1's cached store; `start_peer` waits until timeout and returns failure. The initial `probe->mark` store also has no `dsb`/clean before `cpu_on`, so CPU1 can observe stale data if CPU0 has caches enabled.  
+   **Fix:** map the shared probe page with matching non-cacheable/normal-or-Device attributes on both sides, or use `dc cvac`/`dc civac` plus `dsb ish`/`dsb sy` after initialization and after publishing `ready`/`replies`; add a `dsb` before `cpu_on`.  
+   **QEMU TCG:** hides this; it does not model data caches or require cache maintenance.
+
+2. **`inspect_page` does not validate the foreign PTE attributes or descriptor level.**  
+   `monitor/aarch64/look.c:19-25` accepts any entry with `(e & 3) == 3` and checks only that the leaf output address matches the expected linear physical address. It accepts leaf mappings with `AttrIndx=0` (Device), non-inner-shareable `SH`, `AF=0`, or unexpected permissions; it also treats a malformed page descriptor at L0/L1/L2 as a table pointer because the level-specific descriptor type is never checked. A buggy or forged nucleus page table for `N_the_log` can therefore pass validation while its actual mapping is Device/non-shareable, and monitor then reads the page through its Normal-WB direct alias. That produces mismatched-attribute accesses and potentially stale/torn capture data.  
+   **Fix:** validate table descriptors at shifts 39/30/21 and page descriptors at shift 12 separately; require `AF`, Normal-WB `AttrIndx`, inner-shareable `SH`, and expected permissions for the linear image mapping.  
+   **QEMU TCG:** hides the attribute mismatch; it may also not expose the malformed-descriptor acceptance unless the nucleus itself uses that bad mapping.
+
+**Needs checking**
+
+3. **Terminal publication ordering and attribute compatibility between nucleus writes and monitor reads are not shown.**  
+   `monitor/aarch64/main.c:81-94` obtains `done` via `inspect_page(r->root, N_terminal)` and polls it with `__ATOMIC_ACQUIRE`. This only works if the nucleus publishes `N_terminal` with a matching release/store barrier after finishing all event-ring and log writes, and if the nucleus maps those data pages with the same Normal-WB inner-shareable attributes as `monitor/aarch64/map.c:14`. If the nucleus uses ordinary stores without release, or a different `SH`/`AttrIndx`, monitor can observe `complete == 1` before the event/log data is coherent and capture an incomplete snapshot.  
+   **Fix:** verify the nucleus publisher uses release semantics after the log/event writes and both kernels use identical MAIR/SH attributes for this memory.  
+   **QEMU TCG:** hides the cache-attribute part; barrier modelling may catch some missing ordering, but not missing cache maintenance.
+
+4. **`written` is bounded by the monitor transcript, not by the nucleus log buffer capacity.**  
+   `monitor/aarch64/main.c:49-55` checks only `written <= sizeof transcript` (4096) before copying from `N_the_log + 8`. If the nucleus's actual log buffer is smaller than 4096 bytes, a forged/corrupt `written` causes monitor to read past the log into adjacent nucleus image pages and include that data in the CRC.  
+   **Fix:** check `written` against the real capacity of `N_the_log` (or a symbol-defined maximum) in addition to `sizeof transcript`.  
+   **QEMU TCG:** does not hide this; it is a functional trust/bounds issue.
+
+5. **The boot record's `serial_port` is trusted before being mapped as a device.**  
+   `monitor/aarch64/main.c:72-78` reads `r->boot.serial_port` from the record, and `monitor/aarch64/map.c:17-18` maps that value at `DIRECT + uart` as `DEVICE` without checking alignment or that it is the expected PL011 page. A forged/corrupt record can make monitor map an arbitrary physical page as device memory; writes at `main.c:84,23-25` then become arbitrary device/physical stores, and an unaligned value produces an invalid page descriptor.  
+   **Fix:** validate `serial_port` against the known/expected UART physical base (and page alignment) before creating the mapping; reject otherwise.  
+   **QEMU TCG:** does not hide arbitrary mapping/writes; only cache effects would be hidden.
+
+<summary>
+This turn: Reviewed shared-memory, attribute, and foreign-memory trust issues in the two-kernel AArch64 code.
+Session so far: Identified a boot-handshake cache/attribute defect, a foreign-PTE validation gap, and several ordering/bounds/record-trust items.
+Issues: Probe page WB vs MMU-off access can prevent `ready` visibility; `inspect_page` omits attribute/level checks; terminal ordering and log bounds need verification.
+Next steps: Fix shared-probe cache attributes/barriers and harden `inspect_page`, then verify nucleus publication and record validation.
+</summary>

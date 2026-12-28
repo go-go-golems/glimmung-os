@@ -17,6 +17,11 @@ WhenToUse: When working on the Arm port or comparing it with the x86 labs.
 
 # Run Glimmung on AArch64
 
+**This was pull request 1. It is merged.** The work goes on in
+[GLIM-TWO-ARCHES](../GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/index.md). The
+designs, diary and logs here describe the branch as it was: its files have moved since,
+and its numbers are those of an older kernel.
+
 Can a Linux workstation explain a stopped Glimmung guest on Arm? Begin
 with one simulated CPU and the event records we already know how to read.
 Now follow a failed store to its source line and ask an independent
