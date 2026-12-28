@@ -5,7 +5,7 @@
 
 enum { PRIVATE = RAM_END - BLOCK, PEER_LOAD = PRIVATE + PAGE,
        PEER_RECORD = RAM_END - PAGE };
-#define MARK 0x474c494d4d494e47ull
+#define MARK 0x474c494d4d554e47ull
 
 struct probe {
     u64 mark, ready, replies;

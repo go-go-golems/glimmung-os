@@ -5,11 +5,16 @@ from html import escape
 import json
 from pathlib import Path
 
-from frames import FAULTS
+from frames import FAULTS, unpack_frame
+from peer import PAIRED
 from run import TWO_CPUS, check, check_stopped, decode, outstanding
-from run import read_traps, verify_serial
+from run import read_traps, verify_pair, verify_serial
 
 STORIES = {
+    "neighbour": "The nucleus tried to write the monitor’s private word.",
+    "watch-stack": "The nucleus stack failed. CPU 1 read its saved context.",
+    "watch-memory": "The allocator returned every available frame.",
+    "watch-hang": "No terminal record. CPU 1 can still answer questions.",
     "smp": "SGI 1 reached CPU 1. After returning, it sent SGI 1 to CPU 0.",
     "masked": "CPU 1 saw SGI 1 pending. Both exception slots stayed empty.",
     "timer": "Two timer interrupts. The second replaced the first snapshot.",
@@ -73,13 +78,40 @@ def show(folder, symbols, mode):
     print("</table></details></section>")
 
 
+def pair(folder, meta, mode):
+    root = folder / mode
+    r = verify_pair(root, meta, mode)
+    print(f'<section id="{mode}"><h2>{mode}</h2>')
+    print("<p>", STORIES[mode], "</p>")
+    print("<div class=scroll><table><tr><th>CPU<th>Kernel<th>TTBR1<th>State")
+    print("<tr><td>0<td>Nucleus<td>{nucleus_root:#x}<td>Waiting"
+          "<tr><td>1<td>Monitor<td>{monitor_root:#x}<td>Listening"
+          "</table></div>".format(**r))
+    if r["fault_pc"]:
+        saved = unpack_frame((root / "monitor-trap.bin").read_bytes(), 0)
+        print("<p>Interrupted CPU 0 · monitor copy<br><code>"
+              "PC {pc:#x} · SP {sp:#x}<br>ESR {esr:#x} · FAR {far:#x}"
+              "</code></p>".format(**saved))
+    print("<p>Paused CPU 0<br><code>", escape(r["stopped"]), "</code></p>")
+    print(f"<p>Paused CPU 1<br><code>PC {r['monitor_pc']:#x} "
+          "in question</code></p>")
+    letters = (root / "questions.bin").read_text()
+    print(f"<p>Host sent {escape(letters[0])}, then {escape(letters[1])}. "
+          f"CPU 1 replied twice. Private word <code>{r['probe']:#x}</code> "
+          "is intact.</p>")
+    print(f"<details><summary>Serial output · {r['events']:,} events begun"
+          "</summary><pre>", escape((root / "serial.log").read_text()),
+          "</pre></details></section>")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("folder", type=Path)
     folder = parser.parse_args().folder
     meta = json.loads((folder / "manifest.json").read_text())
     info = json.loads((folder / "run.json").read_text())
-    check(meta["Image"] == info["image"], "wrong manifest")
+    check(meta["Image"] == info["image"] and
+          meta["Monitor"] == info["monitor"], "wrong manifest")
     print("""<!doctype html><html lang="en"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Glimmung · Arm runs</title>
@@ -93,7 +125,7 @@ section {border-top:1px solid #99acab;margin-top:2em}
 @media(max-width:650px){.grid {grid-template-columns:repeat(10,1fr)}}
 span {text-align:center;background:#cce6dc;padding:4px 0}
 .kept {color:white;background:#9c3425;outline:2px solid #60180e}
-details {overflow:auto;margin:.5em 0}
+details,.scroll {overflow:auto;margin:.5em 0}
 summary {cursor:pointer;text-decoration:underline}
 table {text-align:left;width:100%} td,th {padding:3px 9px}
 tr:nth-child(even) {background:#e3ebe7}
@@ -102,13 +134,20 @@ nav {margin-top:1em} h2 {font:600 22px monospace;margin-bottom:.5em}
 </style><h1>Inside a stopped Arm guest</h1>""")
     print("<p>Glimmung · AArch64 ·", escape(info["accel"]),
           "· saved run</p><code>", escape(info["image"]), "</code>")
-    modes = ("smp", "masked", "timer", *FAULTS, "hang", "leak", "tidy")
+    print("<p>Start with <a href=\"#neighbour\">neighbour</a> to see what "
+          "survived a fault. Compare watch-hang for the case where CPU 0 "
+          "never published a snapshot.</p>")
+    modes = (*PAIRED, "smp", "masked", "timer", *FAULTS,
+             "hang", "leak", "tidy")
     print('<nav aria-label="Saved trials">')
     for mode in modes:
         print(f'<a href="#{mode}">{mode}</a>')
     print("</nav>")
     for mode in modes:
-        show(folder, meta["symbols"], mode)
+        if mode in PAIRED:
+            pair(folder, meta, mode)
+        else:
+            show(folder, meta["symbols"], mode)
     print("</html>")
 
 

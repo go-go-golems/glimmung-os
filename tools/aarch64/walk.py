@@ -73,10 +73,15 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("capture", type=Path, help="e.g. out/session/hang")
     parser.add_argument("address", help="symbol or upper address in hex")
+    parser.add_argument("--monitor", action="store_true",
+                        help="use the separate monitor ELF and TTBR1")
     args = parser.parse_args()
     meta = json.loads((args.capture.parent / "manifest.json").read_text())
-    s = meta["symbols"]
-    data = (args.capture / "tables.bin").read_bytes()
+    s = meta["monitor" if args.monitor else "symbols"]
+    name = "monitor-tables.bin" if args.monitor else "tables.bin"
+    if not (args.capture / name).is_file():
+        parser.error(f"capture needs {name}")
+    data = (args.capture / name).read_bytes()
     va = s.get(args.address)
     if va is None:
         va = int(args.address, 0)

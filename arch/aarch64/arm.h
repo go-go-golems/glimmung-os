@@ -9,6 +9,7 @@ static inline u64 ticks(void) {
 
 void serial_write(const char *s, size_t n);
 _Noreturn void wait_here(void);
+_Noreturn void finish_run(void);
 _Noreturn void stop_here(void);
 _Noreturn void trial_hang(void);
 void trial_breakpoint(void);

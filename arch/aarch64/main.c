@@ -81,7 +81,7 @@ void serial_write(const char *s, size_t n) {
     if (!enabled) {
         uart[0x30 / 4] = 0;
         uart[0x2c / 4] = 3 << 5;
-        uart[0x30 / 4] = (1 << 8) | 1;
+        uart[0x30 / 4] = (1 << 9) | (1 << 8) | 1;
         enabled = 1;
     }
     while (n--) {
@@ -90,12 +90,16 @@ void serial_write(const char *s, size_t n) {
     }
 }
 
-/* Readers may now copy the completed records. No promise of CPU_OFF. */
+__attribute__((noinline)) _Noreturn void wait_here(void) {
+    for (;;) __asm__ volatile("dsb sy; wfe" ::: "memory");
+}
+
+/* Readers may now copy the completed records. A hang never comes here. */
 u64 terminal;
 
-__attribute__((noinline)) _Noreturn void wait_here(void) {
+_Noreturn void finish_run(void) {
     __atomic_store_n(&terminal, 1, __ATOMIC_RELEASE);
-    for (;;) __asm__ volatile("dsb sy; wfe" ::: "memory");
+    wait_here();
 }
 
 _Noreturn void stop_here(void) {
@@ -103,7 +107,7 @@ _Noreturn void stop_here(void) {
         same_text(board.trial, "tidy") ||
         same_text(board.trial, "timer") || same_text(board.trial, "smp") ||
         same_text(board.trial, "masked"))
-        wait_here();
+        finish_run();
     __asm__ volatile("dsb sy; movz x0,#0x8400,lsl #16; movk x0,#8; hvc #0"
                      ::: "x0", "x1", "x2", "x3", "memory");
     park();

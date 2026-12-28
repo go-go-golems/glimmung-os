@@ -1,7 +1,7 @@
 """Read the interrupted context. The current PC can be in wait_here."""
 import struct
 
-from walk import TOP, PAGE
+from walk import TOP, PAGE, DIRECT, END, BLOCK
 
 FRAME = struct.Struct("<38Q")
 FAULTS = {"null": 0x25, "stack": 0x25, "constant": 0x25,
@@ -22,7 +22,7 @@ def unpack_frame(blob, cpu):
 def check_fault(blob, mode, symbols):
     f = unpack_frame(blob, 0)
     pc = symbols["fault_" + mode]
-    ec = FAULTS[mode]
+    ec = 0x25 if mode == "neighbour" else FAULTS[mode]
     if (f["vector"] != 4 or f["pc"] != pc or
             (f["esr"] >> 26) & 63 != ec):
         raise ValueError("wrong fault site, vector or class")
@@ -32,13 +32,15 @@ def check_fault(blob, mode, symbols):
     elif not TOP - 16 * PAGE <= f["sp"] < TOP:
         raise ValueError("outside interrupted stack")
     targets = {"constant": symbols["readonly"], "stack": f["sp"],
-               "null": 0x10, "data": pc}
+               "null": 0x10, "data": pc, "neighbour": DIRECT + END - BLOCK}
     if mode in targets:
         if (f["far"] != targets[mode] or f["x"][0] != targets[mode] or
                 f["esr"] & (1 << 10)):
             raise ValueError("wrong fault address or x0")
         if ec == 0x25 and not f["esr"] & (1 << 6):
             raise ValueError("expected a write")
+        if mode == "neighbour" and f["esr"] & 63 != 6:
+            raise ValueError("expected an L2 translation fault")
         code = 12 if mode in ("constant", "data") else 4
         if f["esr"] & 60 != code:
             raise ValueError("wrong fault status")

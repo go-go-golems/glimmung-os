@@ -2,6 +2,8 @@
 """Offline checks. Pass a complete saved run. ACPI tables are synthetic."""
 import json
 import subprocess
+import shutil
+import tempfile
 from pathlib import Path
 import struct
 import sys
@@ -9,9 +11,10 @@ import unittest
 
 from frames import FAULTS, FRAME, check_fault, check_irq
 from hostcheck import parse
-from run import MODES, check_stopped, decode, outstanding, read_meta
-from run import read_traps, verify_serial
-from walk import DIRECT, PAGE, TOP, check_span, physical, translate
+from run import IMAGES, MODES, check_stopped, decode, outstanding, read_meta
+from run import read_traps, verify_pair, verify_serial
+from peer import PAIRED, PRIVATE, check_build, check_views
+from walk import BLOCK, DIRECT, PAGE, TOP, check_span, physical, translate
 
 SAVED = Path("out/session")
 
@@ -164,11 +167,11 @@ class Evidence(unittest.TestCase):
         html = subprocess.check_output([sys.executable, "-B", tool, SAVED],
                                        text=True)
         trials = ("smp", "masked", "timer", *FAULTS, "hang", "leak", "tidy")
-        for mode in trials:
+        for mode in (*PAIRED, *trials):
             self.assertIn(f'<section id="{mode}">', html)
             self.assertIn(f'<a href="#{mode}">', html)
-        self.assertEqual(html.count("Interrupted CPU"), 9)
-        self.assertEqual(html.count("Paused CPU"), 14)
+        self.assertEqual(html.count("Interrupted CPU"), 11)
+        self.assertEqual(html.count("Paused CPU"), 22)
         self.assertEqual(html.count('<td>trap'), 10)
         self.assertEqual(html.count('class="kept"'), 1)
         self.assertEqual(html.count('class="returned"'), 199)
@@ -188,6 +191,95 @@ class Evidence(unittest.TestCase):
         bad[104] ^= 1
         with self.assertRaisesRegex(ValueError, "payload"):
             decode(bad, self.symbols)
+
+
+class TwoKernels(unittest.TestCase):
+    def setUp(self):
+        self.meta = json.loads((SAVED / "manifest.json").read_text())
+        self.folder = SAVED / "neighbour"
+        self.s = self.meta["symbols"]
+        self.m = self.meta["monitor"]
+        self.nucleus = bytearray((self.folder / "tables.bin").read_bytes())
+        self.monitor = bytearray((self.folder / "monitor-tables.bin")
+                                 .read_bytes())
+
+    def test_wrong_build(self):
+        live = read_meta()
+        image = bytearray((IMAGES / "Image").read_bytes())
+        s = live["symbols"]
+        image[s["build_id_note"] - s["_start"] + 16] ^= 1
+        with self.assertRaisesRegex(ValueError, "different nucleus"):
+            check_build(live, image, (IMAGES / "Monitor").read_bytes())
+
+    def test_responses(self):
+        for mode in PAIRED:
+            with self.subTest(mode=mode):
+                root = SAVED / mode
+                r = verify_pair(root, self.meta, mode)
+                self.assertEqual(r, json.loads((root / "report.json")
+                                               .read_text()))
+                self.assertNotEqual(r["nucleus_root"], r["monitor_root"])
+                self.assertEqual(r["committed"], int(mode != "watch-hang"))
+                self.assertEqual(r["replies"], 2)
+
+    def test_translation(self):
+        addr = DIRECT + PRIVATE
+        nr, mr = physical(self.s, "tables"), physical(self.m, "tables")
+        for va in (addr, addr + BLOCK - 1):
+            self.assertIsNone(translate(self.nucleus, nr, va))
+        self.assertEqual(translate(self.monitor, mr, addr)[0], PRIVATE)
+        self.assertEqual(translate(self.monitor, mr, DIRECT + nr)[0], nr)
+        self.assertIsNone(translate(self.monitor, mr, DIRECT + 0x40200000))
+
+    @staticmethod
+    def block(data, symbols, va):
+        root = table = physical(symbols, "tables")
+        for shift in (39, 30):
+            pos = table - root + ((va >> shift) & 511) * 8
+            table = struct.unpack_from("<Q", data, pos)[0] & ~3
+        return table - root + ((va >> 21) & 511) * 8
+
+    def test_hidden_alias(self):
+        # Put a monitor frame at an unrelated VA, leaving the guard absent.
+        pos = self.block(self.nucleus, self.s, DIRECT + 0x40200000)
+        struct.pack_into("<Q", self.nucleus, pos, PRIVATE | 1)
+        with self.assertRaisesRegex(ValueError, "private memory alias"):
+            check_views(self.nucleus, self.monitor, self.s, self.m)
+
+    def test_read_only_window(self):
+        pos = self.block(self.monitor, self.m, DIRECT + 0x40000000)
+        for flag in (7, 53):
+            with self.subTest(flag=flag):
+                bad = self.monitor.copy()
+                bad[pos + flag // 8] ^= 1 << (flag % 8)
+                with self.assertRaisesRegex(ValueError, "observer may"):
+                    check_views(self.nucleus, bad, self.s, self.m)
+
+    def test_corrupt_capture(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "neighbour"
+            shutil.copytree(self.folder, root)
+            for name in ("monitor-trap.bin", "probe.bin", "questions.bin",
+                         "instruction.bin", "monitor-log.bin", "reserved.bin",
+                         "terminal.bin", "events.bin"):
+                with self.subTest(file=name):
+                    path = root / name
+                    original = path.read_bytes()
+                    path.write_bytes(bytes([original[0] ^ 1]) + original[1:])
+                    with self.assertRaises(ValueError):
+                        verify_pair(root, self.meta, "neighbour")
+                    path.write_bytes(original)
+
+    def test_wrapped_ring(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp) / "watch-memory"
+            shutil.copytree(SAVED / "watch-memory", root)
+            path = root / "events.bin"
+            data = bytearray(path.read_bytes())
+            data[8 + 4000 * 40] ^= 1
+            path.write_bytes(data)
+            with self.assertRaisesRegex(ValueError, "wrong nucleus event"):
+                verify_pair(root, self.meta, "watch-memory")
 
 
 class PageTables(unittest.TestCase):

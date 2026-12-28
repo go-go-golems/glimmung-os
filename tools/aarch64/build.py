@@ -18,11 +18,16 @@ def digest(path):
 def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
     """Resolve the observed image at build time, keeping two separate ELFs."""
     names = ("tables", "__stack_bottom", "terminal", "the_events",
-             "the_log", "last_trap", "trial_hang")
+             "the_log", "last_trap", "build_id_note")
     with (tmp / "symbols.h").open("w") as f:
         for key in names:
             name = key.lstrip("_")
             print(f"#define N_{name} {nucleus[key]:#x}ull", file=f)
+        off = nucleus["build_id_note"] - nucleus["_start"] + 16
+        identity = (tmp / "Image").read_bytes()[off:off + 20]
+        if len(identity) != 20:
+            raise ValueError("missing nucleus build identity")
+        print("#define N_ID {" + ",".join(map(str, identity)) + "}", file=f)
     objects = []
     for name in ("entry.S", "map.c", "look.c", "main.c"):
         src = Path("monitor/aarch64") / name
@@ -40,7 +45,8 @@ def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
                if len(x := line.split()) == 3}
     names = ("_start", "__load", "__image_size", "__ro", "__rw",
              "__stack_bottom", "tables", "the_log", "saved", "question",
-             "vectors", "emergency", "monitor_main")
+             "vectors", "emergency", "monitor_main", "expected",
+             "build_id_note")
     result = {name: symbols[name] for name in names}
     sized = sp.check_output([prefix + "nm", "-S", elf], text=True)
     result["question_size"] = next(
@@ -99,7 +105,7 @@ def main():
         keep += ["last_trap", "trial_timer", "readonly", "vectors",
                  "exception_stacks", "__stack1_top", "secondary_entry",
                  "secondary_main", "trial_smp", "trial_masked"]
-        keep += ["terminal", "handoff", "trial_memory"]
+        keep += ["terminal", "handoff", "trial_memory", "build_id_note"]
         for name in ("neighbour", "null", "constant", "stack", "undefined",
                      "data", "otherbrk"):
             keep += ["fault_" + name, "trial_" + name]

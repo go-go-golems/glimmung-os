@@ -34,7 +34,7 @@ void exception(struct trap *f) {
         !(f->esr & (1 << 10)))
         log("fault address: 0x%llx\n", f->far);
     log("fault: stopped\n");
-    wait_here();
+    finish_run();
 }
 
 void trial_breakpoint(void) {

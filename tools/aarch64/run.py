@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Boot the Glimmung nucleus on QEMU virt and inspect a stalled guest."""
 import argparse
+import contextlib
 import hashlib
 import json
 import os
@@ -9,12 +10,14 @@ import platform
 import re
 import shutil
 import select
+import socket
 import struct
 import subprocess as sp
 import sys
 import tempfile
 import time
 
+import peer
 from frames import FRAME, FAULTS, check_fault, check_irq
 from walk import PAGE, BLOCK, RAM, END, TOP, check_span, physical, translate
 
@@ -30,11 +33,12 @@ def check(condition, why):
         raise ValueError(why)
 
 
-def read_meta():
+def read_meta(paired=True):
     check((IMAGES / "manifest.json").is_file(),
           "build first with python3 tools/aarch64/build.py")
     meta = json.loads((IMAGES / "manifest.json").read_text())
-    for name in ["lab.elf", "Image"]:
+    extra = ["monitor.elf", "Monitor"] if paired else []
+    for name in extra + ["lab.elf", "Image"]:
         data = (IMAGES / name).read_bytes()
         check(hashlib.sha256(data).hexdigest() == meta[name],
               f"{name} does not match manifest.json. Rebuild the kit.")
@@ -47,6 +51,9 @@ def read_meta():
           - s["_start"] + 32 * PAGE, "Image header does not match ELF")
     for name in ("kernel_main", "kernel_start", "frames_agree"):
         physical(s, name)
+    if paired:
+        peer.check_meta(meta)
+        peer.check_build(meta, data, (IMAGES / "Monitor").read_bytes())
     return meta
 
 
@@ -61,7 +68,8 @@ REFUSALS = {
     "badguard": "unexpected mapping",
     "badhole": "incomplete map", "badtype": "invalid descriptor",
 }
-MODES = ["normal", "memory", "breakpoint", "double", *COUNT, *REFUSALS]
+MODES = ["normal", "memory", "breakpoint", "double", *COUNT, *REFUSALS,
+         *peer.PAIRED]
 HIGH = END // PAGE
 BITMAP = (HIGH + 32767) // 32768
 
@@ -87,6 +95,10 @@ def verify_serial(text, mode, s):
     free = expected_free(s)
     root = physical(s, "tables")
     pages = (END - RAM - BLOCK + s["__image_size"]) // PAGE + 4
+    if mode in peer.PAIRED:
+        free -= BLOCK // PAGE
+        pages -= BLOCK // PAGE
+        mode = peer.PAIRED[mode]
     if mode in TWO_CPUS:
         check("nucleus: end of run\n" in text.splitlines(keepends=True),
               "incomplete trial")
@@ -99,7 +111,7 @@ def verify_serial(text, mode, s):
     check(f"root={root:#x} pages={pages} TTBR0=off guard=absent" in text
           and f"{free} of {HIGH} frames are free" in text
           and "I stop here." not in text, "bad walker or allocator result")
-    if mode in FAULTS:
+    if mode in FAULTS or mode == "neighbour":
         pc = s["fault_" + mode]
         check(f"fault: cpu=0 vector=4 pc={pc:#x}" in text
               and "fault: stopped" in text and "end of run" not in text,
@@ -270,7 +282,18 @@ def check_stopped(regs, symbols, cpu=0, fault=False):
     return f"PC={pc} wait_here at {symbols['wait_sites'][pc]} PSTATE={state:#x}"
 
 
-def inspect(work, s, serial, timeout, proc, mode):
+def verify_pair(work, meta, mode):
+    s = meta["symbols"]
+    verify_serial((work / "serial.log").read_text(), mode, s)
+    peer.check_meta(meta)
+    fault = peer.PAIRED[mode] in ("stack", "neighbour")
+    stopped = check_stopped((work / "regs.txt").read_text(), s, 0, fault)
+    report = peer.verify(work, meta, mode, expected_free(s) - BLOCK // PAGE)
+    return dict(report, stopped=stopped)
+
+
+def inspect(work, meta, serial, timeout, proc, mode):
+    s = meta["symbols"]
     # pmemsave resolves relative filenames in QEMU's private working directory.
     stream = Monitor(proc, timeout)
     check("QMP" in stream.receive(), "missing QMP greeting")
@@ -281,6 +304,18 @@ def inspect(work, s, serial, timeout, proc, mode):
     check(not state["running"] and state["status"] == "paused",
           f"could not pause VM: {state}")
     print("QMP stopped guest; reading log and events by physical address")
+    if mode in peer.PAIRED:
+        def ask(op, **args):
+            return request(stream, op, **args)
+
+        peer.capture(ask, work, meta, mode, len(serial))
+        result = verify_pair(work, meta, mode)
+        print("CPU 0", result["stopped"])
+        print(f"CPU 1 PC={result['monitor_pc']:#x} monitor receive loop")
+        (work / "report.json").write_text(json.dumps(result, indent=2) + "\n")
+        request(stream, "quit")
+        print("PASS private monitor answered twice, both maps and logs agree")
+        return
     cpus = 2 if mode in TWO_CPUS else 1
     for cpu in range(cpus):
         args = {"command-line": "info registers", "cpu-index": cpu}
@@ -331,51 +366,76 @@ def inspect(work, s, serial, timeout, proc, mode):
     print(f"PASS host recovered {len(records)} sealed events and matched log")
 
 
+def wait_serial(mode, proc, uart, until):
+    goal = (b"trial hang: interrupts masked\n" if mode == "hang"
+            else b"nucleus: end of run\n")
+    if mode in FAULTS:
+        goal = b"fault: stopped\n"
+    while True:
+        serial = uart.read_bytes() if uart.exists() else b""
+        if goal in serial:
+            return serial
+        if b"FAIL " in serial or proc.poll() is not None:
+            # The guest could exit between the last read and poll.
+            serial = uart.read_bytes() if uart.exists() else b""
+            check(goal in serial, "guest failed before expected marker")
+            return serial
+        if time.monotonic() > until:
+            raise TimeoutError("waiting for guest marker")
+        time.sleep(.02)
+
+
 def trial(mode, accel, meta, timeout, dest):
-    with tempfile.TemporaryDirectory(prefix="glim-") as tmp:
+    with contextlib.ExitStack() as stack:
+        tmp = stack.enter_context(tempfile.TemporaryDirectory(prefix="glim-"))
         work = Path(tmp)
         uart = work / "serial.log"
         err = work / "qemu.log"
-        observe = mode in COUNT
-        cpus = 2 if mode in TWO_CPUS else 1
+        paired = mode in peer.PAIRED
+        observe = mode in COUNT or paired
+        cpus = 2 if paired or mode in TWO_CPUS else 1
         args = [QEMU, "-machine", "virt,gic-version=3", "-accel", accel,
                 "-cpu", "host" if accel == "kvm" else "cortex-a72",
                 "-m", "256M", "-smp", str(cpus), "-display", "none",
                 "-nodefaults",
                 "-nic", "none", "-monitor", "none",
-                "-serial", "file:serial.log",
                 "-no-reboot", "-kernel", str(IMAGES / "Image"),
                 "-append", "trial=" + mode]
+        fds = ()
+        if paired:
+            host, guest = socket.socketpair()
+            stack.enter_context(host)
+            stack.enter_context(guest)
+            fds = (guest.fileno(),)
+            load = meta["monitor"]["__load"]
+            # Use a local file name. Commas in host paths delimit options.
+            shutil.copyfile(IMAGES / "Monitor", work / "Monitor")
+            args += ["-chardev", f"socket,id=port,fd={fds[0]}",
+                     "-serial", "chardev:port", "-device",
+                     f"loader,file=Monitor,addr={load:#x},force-raw=on"]
+        else:
+            args += ["-serial", "file:serial.log"]
         if observe:
             args += ["-qmp", "stdio"]
         print(f"\n[{mode}] QEMU virt / {accel} / {cpus} vCPU / 256 MiB",
               flush=True)
         until = time.monotonic() + timeout
         with err.open("wb") as fp:
-            proc = sp.Popen(args, cwd=work, stdin=sp.PIPE,
+            proc = sp.Popen(args, cwd=work, stdin=sp.PIPE, pass_fds=fds,
                             stdout=sp.PIPE, stderr=fp)
         try:
-            goal = (b"trial hang: interrupts masked\n" if mode == "hang"
-                    else b"nucleus: end of run\n")
-            if mode in FAULTS:
-                goal = b"fault: stopped\n"
-            while True:
-                serial = uart.read_bytes() if uart.exists() else b""
-                if goal in serial:
-                    break
-                if b"FAIL " in serial or proc.poll() is not None:
-                    # The guest could exit between the last read and poll.
-                    serial = uart.read_bytes() if uart.exists() else b""
-                    check(goal in serial, "guest failed before expected marker")
-                    break
-                if time.monotonic() > until:
-                    raise TimeoutError("waiting for guest marker")
-                time.sleep(.02)
+            if paired:
+                guest.close()
+                serial = peer.exchange(host, work, until, mode)
+                (work / "Monitor").unlink()
+            else:
+                serial = wait_serial(mode, proc, uart, until)
             print(serial.decode("ascii"), end="")
-            verify_serial(serial.decode("ascii"), mode, meta["symbols"])
+            if not paired:
+                verify_serial(serial.decode("ascii"), mode, meta["symbols"])
             if observe:
                 time.sleep(.08)
-                inspect(work, meta["symbols"], serial, timeout, proc, mode)
+                inspect(work, meta, serial, timeout, proc, mode)
             check(proc.wait(timeout=timeout) == 0, "QEMU exited with error")
             if dest:
                 target = dest / mode
@@ -410,7 +470,7 @@ def main():
                      metavar="SECONDS")
     opts = arg.parse_args()
     check(shutil.which(QEMU), "install qemu-system-arm first")
-    meta = read_meta()
+    meta = read_meta(opts.test == "all" or opts.test in peer.PAIRED)
     arm = platform.machine().lower() in ("aarch64", "arm64")
     available = arm and os.access("/dev/kvm", os.R_OK | os.W_OK)
     accel = opts.accel
@@ -423,7 +483,7 @@ def main():
     if opts.save:
         opts.save.mkdir(mode=0o700, parents=True, exist_ok=False)
         info = dict(qemu=version, accel=accel, host_arch=platform.machine(),
-                    image=meta["Image"])
+                    image=meta["Image"], monitor=meta["Monitor"])
         (opts.save / "run.json").write_text(json.dumps(info, indent=2) + "\n")
         shutil.copyfile(IMAGES / "manifest.json", opts.save / "manifest.json")
     for mode in MODES if opts.test == "all" else [opts.test]:
