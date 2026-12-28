@@ -15,7 +15,7 @@ static const struct boot_info *boot;
 static struct nucleus *nucleus;
 static u8 *upload[2]; /* one has the present nucleus, the other the next */
 static int in_use;
-static u64 upload_began, reset_at;
+static u64 upload_news, reset_at;
 static char *settings;
 
 int routes_start(const struct boot_info *b, struct nucleus *n,
@@ -228,7 +228,7 @@ static void replace(const struct request *q, struct answer *a) {
     write_settings(lines);
     const void *file = q->bytes ? q->body : nucleus->image.file;
     u64 bytes = q->bytes ? q->bytes : nucleus->image.bytes;
-    upload_began = 0;
+    upload_news = 0;
     const char *wrong = nucleus_start(nucleus, boot, file, bytes, settings);
     if (wrong) {
         log("monitor: the nucleus does not run: %s\n", wrong);
@@ -284,15 +284,16 @@ int route_is_open(const struct request *q) {
 }
 
 u8 *route_room(const struct request *q, u32 bytes) {
-    /* One upload at a time. One that never ends is forgotten after a while: its
-     * connection is closed by then (tcp.c, PATIENCE). */
-    enum { LONGEST = 20000 };
+    /* One upload at a time. One that has stopped is forgotten when nothing has
+     * come for so long that its connection is closed (tcp.c, PATIENCE). */
+    enum { SILENCE = 40000 };
     if (!same_text(q->path, "/nucleus") || bytes > UPLOAD ||
-        (upload_began && milliseconds() - upload_began < LONGEST))
+        (upload_news && milliseconds() - upload_news < SILENCE))
         return 0;
-    upload_began = milliseconds();
+    route_room_used();
     return upload[!in_use];
 }
+void route_room_used(void) { upload_news = milliseconds(); }
 
 void route(const struct request *q, struct answer *a) {
     int known = 0;

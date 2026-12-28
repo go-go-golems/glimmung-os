@@ -165,6 +165,7 @@ void http_take(u32 connection, const u8 *bytes, u32 n) {
     n = MIN(n, v->request.bytes - v->got);
     memcpy(v->room + v->got, bytes, n);
     v->got += n;
+    if (n) route_room_used();
     if (v->got < v->request.bytes) return;
     begin_answer(v, 200);
     route(&v->request, &v->answer);

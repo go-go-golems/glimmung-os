@@ -31,30 +31,37 @@ def address():
 
 
 def ask(method, path, body=None, **query):
-    """the answer's body and its headers"""
+    """The answer's body and its headers. If the machine is just starting, the
+    first message is lost, and the network repeats it only after many seconds.
+    So first we ask every second whether somebody is there. The real question
+    is sent only once, because it may be an order."""
+    if path != "/" and not ask.answered:
+        ask("GET", "/")
+        ask.answered = True
     query = {k: v for k, v in query.items() if v is not None}
     if query:
         path += "?" + urllib.parse.urlencode(query)
     with open("out/key") as f:
         headers = {"Glimmung-Key": f.read().strip()}
     deadline = time.time() + PATIENCE
+    patience = 1 if path == "/" else PATIENCE
     while True:
         try:
-            c = http.client.HTTPConnection(address(), timeout=PATIENCE)
+            c = http.client.HTTPConnection(address(), timeout=patience)
             c.request(method, path, body, headers)
             r = c.getresponse()
             data = r.read()
             break
         except (OSError, http.client.HTTPException) as e:
-            # what changes something is not sent twice
-            sent = method == "POST" and not isinstance(
-                e, (ConnectionRefusedError, FileNotFoundError))
-            if sent or time.time() > deadline:
+            if path != "/" or time.time() > deadline:
                 sys.exit(f"glim: the monitor does not answer: {e!r}")
             time.sleep(0.1)
     if r.status != 200:
         sys.exit(f"glim: {data.decode(errors='replace').strip()}")
     return data, r.headers
+
+
+ask.answered = False
 
 
 def source_line(build, address, called=False):

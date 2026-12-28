@@ -169,6 +169,12 @@ line_of() {
 test_hang() {
     PROCESSORS=3 serves trial=hang
     says=out/run/test-$name/says.txt
+    # our first question can come before it has got there
+    for try in $(seq 20); do
+        glim freeze | grep "stands at .*trial_hang" && break
+        glim continue
+    done
+    glim continue
     glim freeze >"$says" && glim continue >>"$says" && glim freeze >>"$says" &&
         [ "$(grep -c "stands at .*$(line_of hang)\$" "$says")" = 2 ] &&
         grep "processor 2 of the nucleus: not started" "$says"
@@ -249,6 +255,24 @@ test_plug() {
     glim state | grep "start 1 of .*running"
 }
 # it says so, and does not wait for a second one
+# Two uploads at the same time: the second one is refused, and the first one is
+# not damaged.
+test_busy() {
+    PROCESSORS=2 serves
+    glim state || return 1
+    key="Glimmung-Key: $(cat out/key)"
+    at=http://$(cat "out/run/test-$name/address")/nucleus
+    { cat out/nucleus.elf; head -c 3000000 /dev/urandom; } >"$out/$name.elf"
+    curl -s -m 20 --limit-rate 1500k -H "$key" -o "$out/$name-first.txt" \
+        --data-binary @"$out/$name.elf" "$at" &
+    first=$!
+    sleep 0.7
+    [ "$(curl -s -m 5 -o /dev/null -w "%{http_code}" -H "$key" \
+        --data-binary @out/nucleus.elf "$at")" = 413 ] || return 1
+    wait $first && grep '"start": 2' "$out/$name-first.txt" &&
+        glim file "$out/$name-back.elf" &&
+        cmp "$out/$name.elf" "$out/$name-back.elf"
+}
 test_alone() { boots "there is only one processor" monitor=on; }
 
 # this script calls itself for each of them
