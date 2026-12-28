@@ -470,11 +470,14 @@ class Names:
         }
 
     def meaning(self, text):
-        """The names that a document can mean by its words: {word: name}"""
+        """The names that a document can mean by its words: {word: name}.
+        The reader's own names count only in a text about the reader."""
+        about = "reader/" in text
         order = {k: i for i, k in enumerate(GLOBAL)}
         out = {}
         for w in set(re.findall(r"[A-Za-z_]\w+", text)):
-            ids = self.by.get(w)
+            ids = [i for i in self.by.get(w, ())
+                   if about or not i.startswith("reader/")]
             if ids:
                 i = min(ids, key=lambda i: order[self.names[i]["kind"]])
                 out[w] = self.brief(i)

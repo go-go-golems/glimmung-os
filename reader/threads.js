@@ -3,7 +3,7 @@
 import { $, $$, button, make, post, store, toast } from './dom.js';
 import { esc, rich, srcURL, when } from './text.js';
 
-// app.js puts these in: open(url), refresh(), ctx(path) for links, counts()
+// app.js puts these in: open(url), refresh(), counts()
 export const app = {};
 
 // ---- answers that have been read, kept in the browser
@@ -70,13 +70,13 @@ function fill(e, t, where) {
   const said = $('.said', e),
     lastAnswer = t.messages.findLastIndex(claude);
   said.innerHTML =
-    top(t, where, place({ path: t.path || '' , line: t.line })) +
+    top(t, where, t.path ? place(t) : '') +
     t.messages
       .map((m, i) => {
         const id = t.id + ':' + m.id,
           fresh = claude(m) && isNew(id),
           back = t.waiting && i > lastAnswer;
-        return `<div class="msg ${m.author}"${fresh ? ` data-u="${id}"` : ''}><span class="who"><b>${claude(m) ? 'Claude' : 'You'}</b> ${esc(when(m.ts))}${fresh ? ' <b class="wait">New</b>' : ''}${back ? ` <button type="button" class="back" data-m="${m.id}">Take back</button>` : ''}</span>${rich(m.text, app.ctx(t.path))}</div>`;
+        return `<div class="msg ${m.author}"${fresh ? ` data-u="${id}"` : ''}><span class="who"><b>${claude(m) ? 'Claude' : 'You'}</b> ${esc(when(m.ts))}${fresh ? ' <b class="wait">New</b>' : ''}${back ? ` <button type="button" class="back" data-m="${m.id}">Take back</button>` : ''}</span>${rich(m.text, { path: t.path || '', meaning: t.meaning })}</div>`;
       })
       .join('') +
     `<div class="act"><span class="stat">${t.waiting ? '<span class="wait">Waiting for an answer</span>' : ''}</span></div>`;
@@ -105,7 +105,7 @@ function fillNote(e, t, where) {
   e.className = 'thread mine';
   said.innerHTML =
     top(t, where, t.path ? place(t) : t.title || t.url || '') +
-    `<div class="msg"><span class="who"><b>${m.text ? 'Note to myself' : 'Bookmark'}</b> ${esc(when(m.ts))}</span>${m.text ? rich(m.text, app.ctx(t.path)) : ''}</div><div class="act"><span class="stat"></span></div>`;
+    `<div class="msg"><span class="who"><b>${m.text ? 'Note to myself' : 'Bookmark'}</b> ${esc(when(m.ts))}</span>${m.text ? rich(m.text, { path: t.path || '', meaning: t.meaning }) : ''}</div><div class="act"><span class="stat"></span></div>`;
   $('.act', said).append(
     button(m.text ? 'Edit' : 'Add a note', 'btn', () => {
       if ($('.write', e)) return $('textarea', e).focus();

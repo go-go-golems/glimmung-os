@@ -45,6 +45,13 @@ class Wrong(Exception):
 
 
 # ---- what the page asks for
+def meant(ts):
+    """Threads with the meaning of the names that their messages mention."""
+    now = names.of()
+    return [{**t, "meaning": now.meaning(
+        "\n".join(m["text"] for m in t["messages"]))} for t in ts]
+
+
 def located(path, lines, ts):
     """The threads about a file, with the place of their lines now."""
     out = []
@@ -61,7 +68,7 @@ def file(path, at, base):
     old = path.startswith(tree.OLD)
     lines = tree.lines(path, at)
     text = "\n".join(lines)
-    ts = located(path, lines, store.threads())
+    ts = meant(located(path, lines, store.threads()))
     out = {
         "path": path,
         "at": at or "",
@@ -76,9 +83,8 @@ def file(path, at, base):
         lab = project.LAB.fullmatch(path)
         tag = f"lab-{lab[2]}" if lab else ""
         out["tag"] = tag if tag in tree.tags() else ""
-        words = text + "\n".join(m["text"] for t in ts for m in t["messages"])
-        out["meaning"] = names.of(out["tag"] or None).meaning(words)
-        out["old"] = old_meaning(words, out["meaning"])
+        out["meaning"] = names.of(out["tag"] or None).meaning(text)
+        out["old"] = old_meaning(text, out["meaning"])
         if lab:
             out["files"], out["beside"] = project.lab_files(out["tag"])
         return out
@@ -237,7 +243,10 @@ class Handler(BaseHTTPRequestHandler):
                          " style-src 'self' 'unsafe-inline'")
         self.end_headers()
         if self.command != "HEAD":
-            self.wfile.write(body)
+            try:
+                self.wfile.write(body)
+            except OSError:
+                pass  # the page went away before it was answered
 
     def local(self):
         """Another site's page, or a name that resolves here, may not ask."""
@@ -295,7 +304,7 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/files":
             return tree.files(at)
         if p == "/api/threads":
-            return store.threads()[::-1]
+            return meant(store.threads()[::-1])
         if p == "/api/commit" and (c := tree.commit(one.get("id", ""))):
             return c
         raise Wrong(404, "There is no such thing.")

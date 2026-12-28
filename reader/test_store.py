@@ -1,0 +1,94 @@
+"""test_store.py — checks store.py and comments.py with a new, empty database:
+python3 reader/test_store.py."""
+
+import os, subprocess, sys, tempfile, threading
+
+os.environ["READER_PRIVATE"] = tempfile.mkdtemp()
+import store
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+
+
+def write(i):
+    for k in range(20):
+        store.new_thread(
+            f"{i}.{k}",
+            kind="note" if k % 2 else "comment",
+            path="a",
+            line=2,
+            end=3,
+            lines=list("abcdef"),
+        )
+
+
+# threads that are written at the same time, from the first moment on
+ts = [threading.Thread(target=write, args=[i]) for i in range(8)]
+[t.start() for t in ts]
+[t.join() for t in ts]
+a = store.threads()
+assert len(a) == 160 and len(store.threads("note")) == 80
+assert a[0]["quote"] == ["b", "c"] and a[0]["before"] == ["a"]
+
+
+def g(i):
+    return next((t for t in store.threads() if t["id"] == i), None)
+
+
+# waiting, answered, resolved; only a note can be changed or deleted
+c = store.threads("comment")[0]["id"]
+n = store.threads("note")[0]["id"]
+assert g(c)["waiting"] and not g(n)["waiting"]
+store.message(c, "answer", "claude")
+store.resolve(c)
+assert g(c)["resolved"] and not g(c)["waiting"]
+store.message(c, "again", "reader")
+assert g(c)["waiting"]
+store.edit_note(n, "new")
+store.edit_note(c, "no")
+store.delete_note(c)
+assert g(n)["messages"][0]["text"] == "new"
+assert len(g(c)["messages"]) == 3 and g(c)["messages"][0]["text"] != "no"
+store.delete_note(n)
+assert g(n) is None
+
+# a question can be taken back until it is answered, and brought back
+i = store.new_thread("one", path=None)
+store.message(i, "answer", "claude")
+store.message(i, "a mistake", "reader")
+first, answer, wrong = (m["id"] for m in g(i)["messages"])
+assert store.withdraw(i, wrong) and not g(i)["waiting"]
+assert [m["text"] for m in g(i)["messages"]] == ["one", "answer"]
+assert store.withdraw(i, wrong, False) and g(i)["waiting"]
+for m in (first, answer):  # answered already, and not the reader's
+    assert not store.withdraw(i, m)
+j = store.new_thread("alone")
+only = g(j)["messages"][0]["id"]
+assert not store.withdraw(i, only)  # of another thread
+assert store.withdraw(j, only) and g(j) is None
+assert store.withdraw(j, only, False) and g(j)["waiting"]
+
+# a comment follows its lines when others are added above them, and says so
+# when they are gone
+was = ["int a;", "int start(void) {", "    return 7;", "}", "int b;"]
+t = g(store.new_thread("?", path="x.c", line=2, end=3, lines=was))
+assert store.locate(t, was) == (2, 3, True)
+assert store.locate(t, ["/* new */", "", *was]) == (4, 5, True)
+gone = [*was[:2], "    return 8;", *was[3:]]
+assert store.locate(t, gone)[2] is False
+
+
+# the side that answers: it sees comments, and never a note
+def run(*a, **k):
+    return subprocess.run(
+        [sys.executable, os.path.join(HERE, "comments.py"), *a],
+        capture_output=True,
+        text=True,
+        **k,
+    )
+
+
+assert "waiting" in run("pending").stdout
+assert run("show", store.threads("note")[0]["id"]).returncode == 1
+i = run("ask", "reader/store.py", "1", input="Do you know this?").stdout.strip()
+assert g(i)["path"] == "reader/store.py" and not g(i)["waiting"]
+print("store ok")

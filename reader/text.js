@@ -370,7 +370,7 @@ function inline(s, ctx, old, inLink) {
   let h = s
     .replace(/[\u0001\u0002]/g, '')
     .replace(
-      /(`[^`]+`)|!?\[((?:`[^`]*`|[^\]`])+)\]\(([^()\s]+)\)|(https?:\/\/[^\s<)`]+)/g,
+      /(`[^`]+`)|!?\[((?:`[^`]*`|[^\]`])+)\]\(([^()\s]+)\)|(https?:\/\/[^\s<)`]*[^\s<)`.,:;!?])/g,
       (m, code, text, url, bare) => {
         if (code) return keep(`<code>${refs(code.slice(1, -1), true)}</code>`);
         if (bare) return keep(anchor(target(bare, ctx), esc(bare)));
@@ -442,13 +442,14 @@ export function blocks(text, comment) {
       add('quote', a, { text: t.join('\n') });
       continue;
     }
+    // inside a paragraph only "1." begins a list: a line can start with "571."
     const kind = /^[-*] /.test(l) ? 'ul' : /^\d+\. /.test(l) ? 'ol' : 'p';
     while (
       i < ls.length &&
       ls[i].trim() &&
       !/^(```|#{1,6} )/.test(ls[i]) &&
-      (kind !== 'p' || i === a || !/^([-*] |\d+\. |\||>)/.test(ls[i])) &&
-      (kind !== 'ul' || i === a || !/^\d+\. /.test(ls[i])) &&
+      (kind !== 'p' || i === a || !/^([-*] |1\. |\||>)/.test(ls[i])) &&
+      (kind !== 'ul' || i === a || !/^1\. /.test(ls[i])) &&
       (kind !== 'ol' || i === a || !/^[-*] /.test(ls[i]))
     )
       i++;

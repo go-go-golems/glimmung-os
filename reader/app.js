@@ -137,7 +137,7 @@ function mount(key) {
   v.el.setAttribute('role', 'tabpanel');
   v.el.setAttribute('aria-label', label(key).label);
   views.set(key, v);
-  load(v);
+  v.loaded = load(v);
   return v.el;
 }
 let work = null; // the labs, tickets and commits, until something changes
@@ -555,7 +555,7 @@ document.addEventListener('click', e => {
   if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;
   e.preventDefault();
   // in source, a name shows its card; in the card, a name leads to its source
-  if (a.matches('.nm') && a.closest('.code')) {
+  if (a.matches('.nm') && a.closest('.lines')) {
     if (!String(getSelection()).length) showCard(a);
     return;
   }
@@ -568,16 +568,17 @@ document.addEventListener('click', e => {
 });
 // the first source file that a lab talks about, beside the lab
 async function beside(key) {
-  for (let i = 0; i < 40 && !views.get(key)?.ready; i++)
-    await new Promise(r => setTimeout(r, 50));
-  const v = views.get(key),
-    some = $$('.prose :not(pre) > code a[data-in]', v?.el || card).filter(
+  await views.get(key)?.loaded;
+  const v = views.get(key);
+  if (!v) return;
+  const some = $$('.prose :not(pre) > code a[data-in]', v.el).filter(
       a => parse(a.getAttribute('href'))?.kind === 'file' && !a.dataset.id,
     ),
     a = some.find(a => /\.[chS]\b/.test(a.textContent)) || some[0];
   if (!a || dock.all().some(k => group(k) === 'src')) return;
-  const p = parse(a.getAttribute('href'));
-  dock.open(p.key, { beside: key });
+  const p = parse(a.getAttribute('href')),
+    all = dock.all();
+  dock.arrange(split('row', [keep(all), tile([p.key], p.key)], HALVES));
   reach(p);
   dock.use(key);
 }
@@ -620,6 +621,7 @@ document.addEventListener('keydown', e => {
 addEventListener('popstate', () => open(location.href, { push: false }));
 
 // ---- the dock
+const HALVES = [0.45, 0.55]; // so that 80 columns of source fit
 const keep = keys => tile(keys, keys.includes(dock.focus) ? dock.focus : keys[0]);
 function sideBySide(dir) {
   const all = dock.all(),
@@ -632,7 +634,7 @@ function sideBySide(dir) {
         keep(read.length ? read : ['/']),
         keep(src.length ? src : [rawURL(lastFile || 'nucleus/main.c')]),
       ],
-      dir === 'row' ? [0.46, 0.54] : [0.5, 0.5],
+      dir === 'row' ? HALVES : [0.5, 0.5],
     ),
   );
 }
@@ -700,7 +702,6 @@ Object.assign(talk, {
   open,
   refresh,
   counts: () => state && bar(),
-  ctx: path => ({ path: path || '', at: '', meaning: {} }),
 });
 Object.assign(reading, { open, viewOf, state: () => state });
 

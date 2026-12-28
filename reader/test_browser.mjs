@@ -1,0 +1,222 @@
+// test_browser.mjs — the way of a reader through the page, in a browser without
+// a window: node reader/test_browser.mjs [FOLDER FOR PICTURES]. It starts a
+// reader with an empty database of its own, never the one in use. PLAYWRIGHT
+// names the folder of the playwright package; without it, one from npm's cache
+// is taken.
+import { execFileSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, readdirSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import { homedir, tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const need = createRequire(import.meta.url),
+  here = dirname(fileURLToPath(import.meta.url)),
+  shots = process.argv[2],
+  cache = join(homedir(), '.npm/_npx'),
+  packages = process.env.PLAYWRIGHT
+    ? [process.env.PLAYWRIGHT]
+    : (existsSync(cache) ? readdirSync(cache) : [])
+        .map(d => join(cache, d, 'node_modules/playwright'))
+        .filter(existsSync);
+let browser;
+for (const p of packages)
+  browser ??= await need(p)
+    .chromium.launch()
+    .catch(() => null);
+if (!browser) {
+  console.error('no browser: set PLAYWRIGHT to the folder of the package');
+  process.exit(2);
+}
+const port = 20000 + (process.pid % 20000),
+  AT = 'http://127.0.0.1:' + port,
+  env = {
+    ...process.env,
+    READER_PRIVATE: mkdtempSync(join(tmpdir(), 'reader-')),
+  },
+  server = spawn('python3', [join(here, 'server.py'), '--port', port], {
+    env,
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
+await new Promise(go => server.stdout.once('data', go));
+
+const bad = [];
+let good = 0;
+const check = (ok, what) => (ok ? good++ : bad.push(what));
+const watch = p => {
+  p.setDefaultTimeout(8000);
+  p.on('console', m => m.type() === 'error' && bad.push('console: ' + m.text()));
+  p.on('pageerror', e => bad.push(String(e.stack).slice(0, 300)));
+  p.on('request', r => {
+    if (!r.url().startsWith(AT) && !r.url().startsWith('data:'))
+      bad.push('a request to another site: ' + r.url());
+  });
+  return p;
+};
+const SHOWN = '.dview:not(.off)'; // a view that another tab does not cover
+const picture = async (p, name) =>
+  shots && (await p.screenshot({ path: join(shots, name + '.png') }));
+const post = (u, data) =>
+  fetch(AT + u, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  }).then(r => r.json());
+
+// ---- the main way: the labs, a lab, its source, a name, a comment
+async function reading() {
+  const p = watch(
+    await browser.newPage({ viewport: { width: 1440, height: 900 } }),
+  );
+  await p.goto(AT);
+  await p.locator('.labs a').first().click();
+  // the lab is on the left, and source from it on the right
+  await p.locator('.view.file .ln').first().waitFor();
+  const [l, r] = await Promise.all(
+    ['.view.doc', '.view.file'].map(s => p.locator(s).first().boundingBox()),
+  );
+  check(l.x + l.width <= r.x + 1, 'the lab is left of its source');
+  check(/\/lab\/01/.test(p.url()), 'the address is the lab');
+  const empty = await p.locator('.prose .blk.code').evaluateAll(
+    bs => bs.filter(b => b.offsetHeight > b.lastChild.offsetHeight + 60).length,
+  );
+  check(!empty, empty + ' code blocks have empty space below them');
+  await picture(p, 'lab');
+  // a file and line in the text leads to that place, beside the lab
+  const a = p.locator('.prose :not(pre) > code > a[href*="image.c"]').first();
+  await a.click();
+  await p.locator('.view.file:not(.off) h1', { hasText: 'image.c' }).waitFor();
+  check(await p.locator('.view.doc:not(.off)').count(), 'the lab stays');
+  // a name in the source shows its card
+  const def = p.locator('.view.file:not(.off) .nm.def[data-id$="/map"]');
+  await def.first().click();
+  await p.locator('#card').waitFor();
+  const card = await p.locator('#card').innerText();
+  check(/map_image/.test(card), 'the card says who calls map()');
+  check(/Lab 1/.test(card), 'the card says which lab explains map()');
+  await picture(p, 'card');
+  await p.locator('#card a', { hasText: 'map_image' }).click();
+  check(await p.locator('#card').isHidden(), 'the card goes away');
+  // the page of a name
+  await p.goto(AT + '/name/boot/image.c/map');
+  await p.locator('.name .uses tr').first().waitFor();
+  await picture(p, 'name');
+  // find a name, by the keyboard
+  await p.keyboard.press('/');
+  await p.keyboard.type('kernel_main');
+  await p.locator('#tree a.fn', { hasText: 'kernel_main' }).first().click();
+  await p.locator('.view.file:not(.off) h1', { hasText: 'main.c' }).waitFor();
+  check((await p.locator('.ln.flash').count()) === 1, 'its line is shown');
+  // the source of an earlier lab
+  await p.goto(AT + '/src/nucleus/main.c?at=lab-01');
+  await p.locator(SHOWN + ' .ln').first().waitFor();
+  check(
+    (await p.locator(SHOWN + ' .head select').last().inputValue()) === 'lab-01',
+    'the source is as of lab 1',
+  );
+  await p.close();
+}
+
+// ---- comments: on lines, on a paragraph; an answer; notes; a draft
+async function talking() {
+  const c = await browser.newContext({ viewport: { width: 1300, height: 850 } }),
+    p = watch(await c.newPage());
+  await p.goto(AT + '/src/boot/image.h');
+  const no = n => p.locator(`.ln[data-n="${n}"] .no`);
+  await no(3).hover();
+  await p.mouse.down();
+  await no(5).hover();
+  await p.mouse.up();
+  await p.keyboard.type('Why is `map()` here?');
+  await p.reload(); // what is written survives
+  const box = p.locator('.write textarea');
+  await box.waitFor();
+  check((await box.inputValue()).startsWith('Why is'), 'the draft is kept');
+  await p.locator('.write .primary').click();
+  await p.locator('.thread.waiting').waitFor();
+  check((await p.locator('.ln.has').count()) === 3, 'it is on three lines');
+  const list = await (await fetch(AT + '/api/threads')).json(),
+    id = list[0].id;
+  check(list[0].line === 3 && list[0].end === 5, 'from line 3 to 5');
+  // an answer appears without loading the page again
+  execFileSync('python3', [join(here, 'comments.py'), 'reply', id], {
+    input: 'So that the loader can use it.',
+    env,
+  });
+  await p.getByText('So that the loader can use it.').waitFor();
+  check(!(await p.locator('.thread.waiting').count()), 'it is answered');
+  check(await p.locator('.msg a.nm, .msg a[data-id]').count(), 'map() is a link');
+  await p.locator('.thread .btn', { hasText: 'Resolve' }).click();
+  await p.locator('details.thread').waitFor();
+  check((await p.locator('.ln.has').count()) === 0, 'a resolved one is quiet');
+  // elsewhere somebody writes to it: the page shows that
+  await post(`/api/threads/${id}/message`, { text: 'And one thing more.' });
+  await p.getByText('And one thing more.').first().waitFor();
+  // a paragraph of a document, by the right button; a note is for oneself
+  await p.goto(AT + '/doc/handbook/README.md');
+  await p.locator('.blk.p').nth(1).click({ button: 'right' });
+  await p.locator('.menu button', { hasText: 'Note to myself' }).click();
+  await p.keyboard.type('Read this again');
+  await p.keyboard.press('Control+Enter');
+  await p.locator('.thread.mine').waitFor();
+  await p.goto(AT + '/notes');
+  await p.locator('.view.notes').getByText('Read this again').waitFor();
+  await p.goto(AT + '/comments');
+  const all = p.locator('.view.comments .thread');
+  await all.first().waitFor();
+  check((await all.count()) === 1, 'the note is not a comment');
+  await picture(p, 'comments');
+  await c.close();
+}
+
+// ---- every page opens, in dark, on a narrow window, without an error
+async function pages() {
+  const c = await browser.newContext({
+      viewport: { width: 420, height: 800 },
+      colorScheme: 'dark',
+    }),
+    p = watch(await c.newPage()),
+    work = await (await fetch(AT + '/api/work')).json(),
+    old = await (await fetch(AT + '/api/old')).json(),
+    urls = [
+      '/',
+      '/tickets',
+      '/diary',
+      '/commits',
+      '/comments',
+      '/notes',
+      '/commit/' + work.log[0].id,
+      '/src/AGENTS.md',
+      '/src/arch/x86_64/entry.S',
+      ...work.tickets.map(t => '/ticket/' + t.id),
+      ...work.labs.map(l => '/lab/' + l.slug),
+      ...work.tickets.flatMap(t => t.docs.map(d => '/doc/' + d.path)),
+      ...old.filter(f => /\/(loader|loop)\.c$/.test(f)).map(f => '/src/' + f),
+    ];
+  for (const u of urls) {
+    await p.goto(AT + u);
+    await p
+      .locator(SHOWN)
+      .locator('.page > *, .prose > *, .ln')
+      .first()
+      .waitFor()
+      .catch(() => bad.push(u + ' stays empty'));
+    const wide = await p.evaluate(() => {
+      const s = document.querySelector('.dview:not(.off) .vscroll');
+      return s.scrollWidth - s.clientWidth;
+    });
+    check(wide <= 0, `${u}: ${wide} pixels stick out`);
+    check((await p.title()) !== 'Glimmung OS', u + ' has a title');
+  }
+  await picture(p, 'narrow');
+  await c.close();
+}
+
+const safely = f =>
+  f().catch(e => bad.push(`${f.name}: ${e.message.slice(0, 500)}`));
+await Promise.all([reading, talking, pages].map(safely));
+await browser.close();
+server.kill();
+if (bad.length) console.log(bad.join('\n'));
+console.log(`browser: ${good} checks passed, ${bad.length} failed`);
+process.exit(bad.length ? 1 : 0);

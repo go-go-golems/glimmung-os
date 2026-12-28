@@ -16,7 +16,7 @@ const link = (url, inner, cls = '') =>
 export const plural = (n, one, many = one + 's') =>
   `${n.toLocaleString('en')} ${n === 1 ? one : many}`;
 export const added = ([a, r]) =>
-  a === '-' ? 'binary' : [a && '+' + a, r && '−' + r].filter(Boolean).join(' ');
+  a === '-' ? 'binary' : [+a && '+' + a, +r && '−' + r].filter(Boolean).join(' ');
 const last = p => p.split('/').pop();
 const row = (url, title, about = '', side = '') =>
   link(
@@ -244,7 +244,7 @@ export function fileSideHTML(f) {
     (f.mentions.length
       ? '<h3>Explained in</h3>' + f.mentions.map(doc).join('')
       : '') +
-    (f.outline.length
+    (f.outline?.length
       ? '<h3>Defined here</h3>' +
         f.outline
           .map(n => link(rawURL(f.path, n.line, 0, f.at), esc(n.name), 'fn ' + n.kind))

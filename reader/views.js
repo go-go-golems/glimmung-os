@@ -108,14 +108,14 @@ export function drawFile(v, f) {
     tags = app.state().tags,
     changed = f.hunks.length > 0,
     { head, body, sc } = frame(v);
-  head.innerHTML = `<h1 title="${esc(f.path)}"><small>${esc(f.path.slice(0, -name.length))}</small>${esc(name)}</h1><span class="sp"></span>`;
+  head.innerHTML = `<h1 title="${esc(f.path)}"><small>${esc(f.path.slice(0, -name.length))}</small><span>${esc(name)}</span></h1><span class="sp"></span>`;
   if (ours && tags.length) {
     const s = make('select', 'btn');
     s.setAttribute('aria-label', 'Which version of the file');
     s.innerHTML =
       '<option value="">as it is now</option>' +
       tags
-        .map(t => `<option value="${t}">at the end of lab ${+t.slice(4)}</option>`)
+        .map(t => `<option value="${t}">as of lab ${+t.slice(4)}</option>`)
         .join('');
     s.value = f.at;
     s.classList.toggle('then', !!f.at);
@@ -125,7 +125,7 @@ export function drawFile(v, f) {
   const top = make('div'),
     code = make('div');
   if (changed) {
-    toggle(head, 'Removed lines', v.showOld, on => {
+    toggle(head, 'Removed', v.showOld, on => {
       v.showOld = on;
       store.set('removed', on ? '1' : '');
       lines();
@@ -151,7 +151,7 @@ export function drawFile(v, f) {
   v.put = t => (t.at ? under(line(v, t.to), t) : top.append(threadEl(t)));
 
   function lines() {
-    code.className = `code${v.wrap ? '' : ' nowrap'}${v.showOld ? ' showold' : ''}`;
+    code.className = `lines${v.wrap ? '' : ' nowrap'}${v.showOld ? ' showold' : ''}`;
     const added = new Set(),
       gone = new Map();
     for (const h of f.hunks) {
@@ -223,7 +223,7 @@ function askLines(v, a, b, sel, note) {
   const f = v.F,
     all = f.text.split('\n'),
     s = fresh(sel);
-  $('.code .thread.fresh', v.el)?.remove();
+  $('.lines .thread.fresh', v.el)?.remove();
   b = Math.min(b, all.length);
   a = Math.min(a, b);
   mark(v, a, b);
@@ -304,7 +304,7 @@ export function drawDoc(v, f, labs) {
   const folder = f.path
     .slice(0, -name.length)
     .replace(/^ttmp\/[\d/]+([^/]+?)--[^/]*/, '$1');
-  head.innerHTML = `<h1 title="${esc(f.path)}"><small>${esc(folder)}</small>${esc(name)}</h1><span class="sp"></span>`;
+  head.innerHTML = `<h1 title="${esc(f.path)}"><small>${esc(folder)}</small><span>${esc(name)}</span></h1><span class="sp"></span>`;
   head.append(button('Source', 'btn', () => app.open(rawURL(f.path))));
   if (meta.Ticket)
     box.append(
