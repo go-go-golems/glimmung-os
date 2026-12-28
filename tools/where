@@ -1,0 +1,55 @@
+#!/usr/bin/env python3
+"""where — say which line of the source an address of the nucleus belongs to.
+
+  tools/where [LOG]        the whole log, with a place behind each address
+  tools/where BUILD ADDRESS ...
+
+Without a LOG it takes out/run/main/serial.txt. The symbols are those of the
+build that wrote the log: tools/build.sh keeps them in out/symbols/."""
+import os, re, subprocess, sys
+
+ADDRESS = r"\bffffffff[89a-f][0-9a-f]{7}\b"
+os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+
+
+def places(build, addresses):
+    """{address: "function, file:line"}"""
+    symbols = f"out/symbols/{build}.elf"
+    if not os.path.exists(symbols):
+        sys.exit(f"where: {symbols} is missing: this build was not made here")
+    out = subprocess.run(
+        ["llvm-symbolizer", "--obj=" + symbols, "--output-style=GNU",
+         "--no-inlines", "-f", *("0x" + a for a in addresses)],
+        capture_output=True, text=True, check=True).stdout.splitlines()
+    here = os.getcwd() + "/"
+    return {a: f"{f}, {l.replace(here, '')}"
+            for a, f, l in zip(addresses, out[::2], out[1::2])
+            if not l.startswith("??")}
+
+
+def explain(line, build):
+    """The line, with the places of its addresses below it. A caller's address
+    is the one *after* its call, which may belong to the next line already."""
+    if not build or not re.match(r"\w+: .*(\bat |called from)", line):
+        return line
+    callers = "called from" in line
+    found = re.findall(ADDRESS, line)
+    if not callers:
+        found = found[:1]
+    back = {a: f"{int(a, 16) - callers:x}" for a in found}
+    known = places(build, list(back.values())) if found else {}
+    return line + "".join(
+        f"\n    {a}  {known[b]}" for a, b in back.items() if b in known)
+
+
+if len(sys.argv) > 2:
+    for a, place in places(sys.argv[1], sys.argv[2:]).items():
+        print(a, place)
+    sys.exit()
+build = None
+with open(sys.argv[1] if sys.argv[1:] else "out/run/main/serial.txt",
+          errors="replace") as log:
+    for line in log:
+        if m := re.search(r"\bbuild ([0-9a-f]{16})\b", line):
+            build = m[1]
+        print(explain(line.rstrip("\n"), build))

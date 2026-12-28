@@ -1,6 +1,6 @@
 #!/bin/sh
-# run.sh — all tests, side by side. Each one is a function below that ends with
-# 0 if the machine did what it should. Start it with
+# run.sh — all tests, a few at a time. Each one is a function below that ends
+# with 0 if the machine did what it should. Start it with
 #
 #   SHORT=1 tools/careful.sh tests/run.sh [NAME ...]
 set -u
@@ -57,19 +57,33 @@ test_frames() {
         "out/run/test-$name/serial.txt"
 }
 
-[ $# -gt 0 ] || set -- $(sed -n 's/^test_\([a-z_]*\)().*/\1/p' "$0")
-for name; do
-    { "test_$name" >"$out/$name.txt" 2>&1
-      echo $? >"$out/$name.status"; } &
-done
-wait
-bad=0
-for name; do
-    if [ "$(cat "$out/$name.status")" = 0 ]; then
+# fails TRIAL TEXT: the report says TEXT, and tools/where finds the line of
+# nucleus/trials.c with the comment "planted: TRIAL"
+fails() {
+    boots "$2" "trial=$1" || return 1
+    line=$(grep -n "planted: $1 " nucleus/trials.c | cut -d: -f1)
+    tools/where "out/run/test-$name/serial.txt" | tee "$out/$name.where" |
+        grep "nucleus/trials.c:$line\$"
+}
+test_null() { fails null "writing to 10, where nothing is mapped"; }
+test_constant() { fails constant "which this page does not allow"; }
+test_data() { fails data "running ffffffff8"; }
+test_divide() { fails divide "division error"; }
+test_address() { fails address "general protection fault"; }
+test_stack() { fails stack "double fault"; }
+# this trap is not a mistake: the program goes on
+test_breakpoint() { boots "and on it goes" trial=breakpoint; }
+
+# this script calls itself for each of them
+if [ "${1:-}" = --one ]; then
+    name=$2
+    if "test_$name" >"$out/$name.txt" 2>&1; then
         echo "ok      $name"
     else
         echo "FAILED  $name: $out/$name.txt"
-        bad=1
+        exit 1
     fi
-done
-exit $bad
+    exit
+fi
+[ $# -gt 0 ] || set -- $(sed -n 's/^test_\([a-z_]*\)().*/\1/p' "$0")
+printf '%s\n' "$@" | xargs -P "${AT_ONCE:-3}" -n 1 "tests/run.sh" --one
