@@ -1,0 +1,52 @@
+# demo=replace, one processor
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 4 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48200000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64548 of 327680 frames are free, 252 MiB
+nucleus: no program gets a device: there is no IOMMU
+nucleus: 1 processors run programs
+client: 100000 answers, the count is 100000, 342944 ns each, the slowest 64899 us, the version changed 100 times
+init: the counter was replaced 100 times, version 1 serves now
+init: replace: good
+nucleus: end of run, 64548 frames are free
+
+# demo=replace, four processors
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 4 processors, 9 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48200000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65259 TTBR0=off guard=absent
+nucleus: 64775 of 327680 frames are free, 253 MiB
+nucleus: no program gets a device: there is no IOMMU
+nucleus: 4 processors run programs
+client: 100000 answers, the count is 100000, 1151012 ns each, the slowest 91388 us, the version changed 98 times
+init: the counter was replaced 100 times, version 1 serves now
+init: replace: good
+nucleus: end of run, 64775 frames are free
+
+# demo=js
+nucleus: build dc2dadcaf34d9974
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48200000 image=225 bitmap=10
+arm walk: root=0x40136000 pages=65253 TTBR0=off guard=absent
+nucleus: 64548 of 327680 frames are free, 252 MiB
+nucleus: no program gets a device: there is no IOMMU
+nucleus: 1 processors run programs
+init: js is ready after 40065 us and has 558 pages
+init: 1 + 1 -> {"value":2} (11, 36854 us)
+init: 0.1 + 0.2 -> {"value":0.30000000000000004} (29, 1911 us)
+init: 2n ** 100n -> {"value":"1267650600228229401496703205376"} (43, 1570 us)
+init: 'aXbX'.replace(/X/g, '-') -> {"value":"a-b-"} (16, 3803 us)
+init: JSON.parse(JSON.stringify({ a: [1, null, 'x'] })) -> {"value":{"a":[1,null,"x"]}} (28, 1668 us)
+init: Math.sin(1) -> {"value":0.8414709848078965} (28, 870 us)
+init: (async () => (await 6) * 7)() -> {"value":42} (12, 656 us)
+init: const six = await 6; six * 9 -> {"value":54} (12, 914 us)
+init: throw new Error('no') -> {"error":"Error: no"} (21, 1878 us)
+init: 1 + -> {"error":"SyntaxError: unexpected token in expression: ''"} (59, 1178 us)
+init: (function f() { f() })() -> {"error":"InternalError: stack overflow"} (41, 1216 us)
+init: for (;;); -> {"error":"InternalError: interrupted"} (38, 2000794 us)
+init: (async () => { await 1; for (;;); })() -> {"error":"InternalError: interrupted"} (38, 2000559 us)
+init: 3 * 3 -> {"value":9} (11, 610 us)
+init: all memory -> {"error":"InternalError: out of memory"} (40), and js goes on with 3636 pages
+init: js: good
+nucleus: end of run, 64548 frames are free

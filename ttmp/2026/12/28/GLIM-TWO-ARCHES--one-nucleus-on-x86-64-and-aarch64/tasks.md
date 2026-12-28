@@ -1,11 +1,11 @@
 # Tasks
 
 ## TODO
-- [ ] Review pull request 1 with DeepSeek and repair what is confirmed <!-- t:su9a -->
-- [ ] Merge it, with one agreement for the processor in arch/ <!-- t:0h3o -->
-- [ ] Run the programs of milestone 3 on AArch64, with several processors <!-- t:9adl -->
-- [ ] Run JavaScript on AArch64 <!-- t:99b0 -->
-- [ ] Write both tracks into the README, the handbooks, the roadmap and AGENTS.md <!-- t:r92j -->
+- [x] Review pull request 1 with DeepSeek and repair what is confirmed <!-- t:su9a -->
+- [x] Merge it, with one agreement for the processor in arch/ <!-- t:0h3o -->
+- [x] Run the programs of milestone 3 on AArch64, with several processors <!-- t:9adl -->
+- [x] Run JavaScript on AArch64 <!-- t:99b0 -->
+- [x] Write both tracks into the README, the handbooks, the roadmap and AGENTS.md <!-- t:r92j -->
 - [ ] Guide for a newcomer, read by DeepSeek, on the reMarkable <!-- t:mb9w -->
 - [ ] Project report for the vault, read by DeepSeek <!-- t:m2ml -->
 - [ ] Run the Arm track under KVM on an Arm computer: caches and the order of memory <!-- t:iomy -->
