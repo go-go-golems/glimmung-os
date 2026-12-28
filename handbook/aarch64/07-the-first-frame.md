@@ -40,9 +40,15 @@ To reach the first packet, the following work remains.
    destination, source and type of the Ethernet frame. Compare the bytes
    with a packet captured from an isolated QEMU test link.
 
+The [monitor](../../monitor/aarch64/main.c) already receives single
+bytes by polling PL011. It needs neither interrupts nor a network
+driver to answer [lab 8](08-ask-from-another-computer.md). The
+nucleus uses the UART first. These trials arrange for only one
+writer at a time.
+
 ## How long is a millisecond?
 
-In the [timer run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt)
+In the [timer run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
 the counter ran at 62,500,000 ticks per second. A millisecond
 was 62,500 ticks. Read `CNTFRQ_EL0` in each VM and convert durations
 using that frequency. CPU clock speed is a separate quantity. The
@@ -59,8 +65,8 @@ records an event and writes `ICC_EOIR1_EL1`. It returns to the same PC.
 
 ```text
 timer: pending while masked, count=0
-timer: IRQ 1 deadline=633356 fired=661542 returned
-timer: IRQ 2 deadline=924893 fired=928788 returned
+timer: IRQ 1 deadline=656485 fired=675392 returned
+timer: IRQ 2 deadline=934857 fired=939622 returned
 ```
 
 These are counter ticks. The first interrupt was deliberately held.

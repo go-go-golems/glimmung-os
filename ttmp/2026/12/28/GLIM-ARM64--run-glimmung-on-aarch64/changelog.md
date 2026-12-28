@@ -26,3 +26,13 @@ started CPU 1 with PSCI and checked SGI 1 in both directions. Added a
 second boot keeping the interrupt masked. The Linux reader checks
 both CPUs and shows interrupted and paused state separately. Updated
 the nine companion labs, porting guide and [evidence](sources/irq-tcg.txt).
+
+## 2026-12-28 · Two independently linked Arm kernels
+
+Reserve CPU 1 and the last 2 MiB on paired boots. CPU 0 runs the
+same nucleus. The observer reads the failed store, last event, log
+and integer context through a bounded read-only window. A fresh serial
+poll works even if the writer never publishes a terminal record. Added
+two-root inspection to the shell and offline viewer and refreshed
+the nine Arm labs. See the [28 boots](sources/monitor-tcg.txt) and
+[stale build check](sources/monitor-mismatch.txt).

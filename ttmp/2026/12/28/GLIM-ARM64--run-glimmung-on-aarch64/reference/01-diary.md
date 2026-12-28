@@ -10,7 +10,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: Arm guest experiments, observed errors, decisions and retests.
-LastUpdated: 2026-12-28T16:39:00-05:00
+LastUpdated: 2026-12-28T17:19:00-05:00
 WhatFor: Follow the AArch64 lab from the first instruction to a stopped guest.
 WhenToUse: When working on the Arm port or comparing it with the x86 labs.
 ---
@@ -179,3 +179,66 @@ tests/run.sh with ASAN_OPTIONS=detect_leaks=0 under tracing. The event
 stress reader can fall behind and lose overwritten history. The [run](../sources/irq-x86.txt)
 reported zero torn and zero out of order. No full x86 KVM run, Arm KVM,
 physical hardware, user-mode exception state or isolated monitor here.
+
+## A question after the crash
+
+The earlier SGI experiment told us CPU 1 could run. It shared its
+translation root with CPU 0. The F12 monitor owns the boot CPU. In
+this virt lab I kept CPU 0 as the nucleus to use exactly the same raw
+Image in both boot modes. The loader can start a separately linked
+monitor on CPU 1 before handing over to the nucleus. PSCI now receives
+0x4fe01000 as the physical entry and 0x4ffff000 as the context.
+
+### What the other CPU saw
+
+The first direct QEMU trace showed a data abort with ESR 0x96000046
+and FAR 0xffff80004fe00000. The monitor printed the same failed store
+and answered two serial letters. The manual guest keeps polling for
+the next question. The automated host uses QMP to pause it after both
+answers and then quits the VM.
+
+The first automated exchange failed with `FAILED: stale serial reply`.
+The second receive recognized the suffix of the first response,
+before reading the new bytes. Waiting only in the newly appended part
+of the transcript fixed it. The host now sends distinct letters one
+at a time and checks the answers against the saved private word.
+
+### When the other CPU hears nothing
+
+The initial hang trial also published the terminal flag on its way
+to `wait_here`. It tested cooperative publication twice. I moved the
+release store into `finish_run`. The hang bypasses it. After seeing
+the hang line Linux sends `?`. The observer answers that no terminal
+record is available. The physical word was zero in that run and one
+after the fault. Only QEMU supplied a current PC for the hung CPU.
+
+A separate direct boot changed bit zero of the first ID byte at file
+offset 0x6010 in a disposable copy of Image. The observer read all
+20 bytes and [refused the mismatch](../sources/monitor-mismatch.txt)
+before making the bootstrap ready. That control bypasses the host
+runner's earlier file checks. No original file was changed.
+
+### What passed
+
+The final [run](../sources/monitor-tcg.txt) used QEMU 10.0.13 TCG on
+x86-64 Linux with Clang and LLD 19.1.7 and binutils 2.44. The SHA-256
+of Image was 431bf151b507d13d77af2382de849b0a580b696399d1e6471b19e9b749b47daa.
+Monitor was 9782ba111bfd89516b6dc7bb8bc3ddec647a54bde25845faf91560919aec2f28.
+CPU 0 reported the same build in both cases. CPU 1 found the store at
+0xffffffff80002aa4, recovered 0xf900001f and answered B and K. The
+monitor root was 0x4fe1f000 and the nucleus root was 0x400ce000.
+
+The 28 boots include four paired experiments. [31 offline checks](../sources/monitor-tests.txt)
+include a hidden alias, permissions on the observer window and the
+surviving suffix of the wrapped event ring. In a clean directory both
+ELFs, both raw images and the manifest matched byte for byte. The
+shell examples in all nine chapters passed. I linked x86 and ran
+the [hosted tests](../sources/monitor-x86.txt) with ASan and UBSan
+on memory and ASAN_OPTIONS=detect_leaks=0 under tracing. No full x86
+KVM suite, Arm KVM, N16 or DGX Spark run took place.
+
+These experiments assume a trusted loader, two cooperative EL1 address
+spaces and one virtual UART whose writers take turns. They show fault
+containment under the installed tables. They do not establish control
+over deliberate remapping, DMA, physical cache visibility or arbitrary
+kernel replacement.

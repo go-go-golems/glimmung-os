@@ -10,7 +10,7 @@ the addresses it can use are changing.
 ## What you will see
 
 ```text
-nucleus: build ec088e2ceeef5177
+nucleus: build 51d19de6db0691a9
 nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
 virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
 arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
@@ -19,7 +19,7 @@ nucleus: end of run
 ```
 
 The build ID, elapsed time and layout can change. These are the lines
-from the [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt).
+from the [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt).
 
 ## Before you start
 
@@ -59,22 +59,26 @@ address only after turning on translation.
    to the record address, validates the header and prints the linked
    build ID. The first line proves we reached shared startup. It says
    nothing yet about whether every page is safe to allocate.
-5. Only the boot CPU clears memory and calls `kernel_main`. In
-   [lab 5](05-two-kernels.md) firmware enters a different routine on CPU 1.
-   There `x0` starts with a slot number. Clearing memory again would
-   erase the live page tables of CPU 0.
+5. Only CPU 0 clears the nucleus's data and calls `kernel_main`.
+   In [lab 5](05-two-kernels.md) look at the two ways CPU 1 starts.
+   In `smp` it receives slot 1 and uses the existing tables. In
+   `neighbour` it receives the physical address of a separate record
+   and clears only the second kernel's data.
 
 ## Try it
 
 ```sh
 od -An -tx1 -N64 out/arm64/Image
-aarch64-linux-gnu-readelf -n out/arm64/lab.elf
+aarch64-linux-gnu-readelf -n out/arm64/lab.elf out/arm64/monitor.elf
 aarch64-linux-gnu-nm -n out/arm64/lab.elf | grep -E 'kernel_main|frames_agree'
 python3 tools/aarch64/run.py --accel tcg --test normal
 ```
 
 Find `41 52 4d 64` at byte 56. Compare the first 16 hexadecimal digits
-of the ELF build ID with the serial line. Match the ELF to this run.
+of the nucleus build ID with the serial line. The second ELF has its
+own build ID. The monitor also carries the full 20-byte ID of the
+nucleus it expects. [Changing one byte](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-mismatch.txt)
+prevented the bootstrap from proceeding.
 
 ## Questions
 

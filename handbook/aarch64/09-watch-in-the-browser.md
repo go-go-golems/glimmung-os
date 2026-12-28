@@ -8,7 +8,13 @@ the individual events.
 
 ## What you will see
 
-Open `out/frames.html` and follow `smp` and `masked`. In one boot
+Open `out/frames.html` at `neighbour`. The two rows show each
+processor's kernel and translation root. CPU 0 is waiting while
+CPU 1 is listening for another question. Open the serial transcript
+and find the two replies. Compare `watch-stack` and `watch-hang`.
+Only the first of that pair has a completed exception snapshot.
+
+Now follow `smp` and `masked`. In one boot
 both processors took an interrupt. The other shows no interrupted
 registers. Both show where each processor paused. Expand the event
 lists and compare the CPU column. In `stack` the failed instruction
@@ -68,9 +74,12 @@ calculation should have reached the same conclusion independently.
 
 ## How we know
 
-[The recorded comparison](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt)
-shows the free counts and the recovered address. The saved ring has not
-wrapped. The page uses the twelve stopped boots of the same image.
+[The recorded comparison](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
+shows the free counts and the recovered address. Neither balance trial
+wraps its ring. The page uses all sixteen stopped boots of the same
+nucleus. The four paired runs also use the second image. In
+`watch-memory` only the most recent 4,096 records survive. The
+reader checks that suffix against the total event count.
 It verifies the binary trap records and QEMU register output each time
 it renders. Changing the JSON display files cannot change the page.
 

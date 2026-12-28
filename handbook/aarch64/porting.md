@@ -12,8 +12,9 @@ The [main handbook](../README.md) and
 [project roadmap](../../ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
 remain the source of the milestones. This track exercises M1 and M2.
 The shared nucleus now runs under QEMU TCG. See [the captured
-boots](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt).
-The Arm monitor, UEFI application and hardware tests remain open.
+boots](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt).
+The first Arm monitor survives a nucleus crash and answers over serial.
+Kernel replacement, the UEFI application and hardware tests remain open.
 
 ## 1. Two ways to run alongside Linux
 
@@ -64,7 +65,7 @@ with the same event sequence as on the F12.
 | [ELF](../../boot/image.c#L13-L21) | Segment bounds, symbols and load validation | Check the selected target. x86-64 machine 62 and AArch64 183 are different. Reject cross-loading in both directions |
 | [Boot record](../../boot/bootinfo.h) | Physical ranges, exclusions, settings and run identity | New version, architecture tag, CPU identities, console description and counter frequency |
 | [Startup](../../lib/kernel/start.c) | Validate the record and print build identity | PL011 and high vectors before the shared header check. EL1 integer snapshots and a narrow resume policy |
-| [Frames](../../nucleus/memory/frames.c) and [look](../../monitor/look.c) | Ownership rules and bounded reads | Arm checks the live map and the host can translate a dump. A monitor-side C reader is still needed |
+| [Frames](../../nucleus/memory/frames.c) and [look](../../monitor/look.c) | Ownership rules and bounded reads | Arm checks the live map and the host can translate a dump. The monitor independently checks each page it reads |
 | [Event ring](../../lib/kernel/events.h) | Record order, seals and dense processor slots | CNTVCT and CNTFRQ. Map MPIDR affinities to slots. Stress concurrency on real Arm |
 | [Crash](../../boot/crash.h) and [layout](../../lib/kernel/layout.c) | Build ID, history and refusal of mismatched structures | Version the saved state and include architecture and concrete offsets in layout verification |
 | [Monitor](../../monitor/nucleus.c) | Observe, stop, inspect and replace | Separate a cooperative request from a guaranteed stop. Acknowledge each CPU explicitly |
@@ -140,7 +141,7 @@ Do not install this raw VM Image in a physical boot partition.
 | Null, constant, data and stack | Trigger translation, write-permission, execute-permission and guard faults. Check syndrome and symbolized instruction |
 | Divide | AArch64 integer division by zero produces zero. Use an explicit undefined-instruction test for the synchronous fault path |
 | Hang | Check a stopped PC externally. Damaged vectors remain untested |
-| Neighbour | Pending. Requires the second image and a distinct map |
+| Neighbour | Stops at the absent 2 MiB block. CPU 1 reports the failed store and answers twice |
 
 [Lab 3](03-when-an-instruction-fails.md) saves x0 through x30, the old
 SP, ELR, SPSR, ESR and FAR before calling C. It interprets FAR only when
@@ -163,7 +164,7 @@ redistributor regions, shared peripheral IRQs and MSI need separate work.
 | Trial | Required observation | What this leaves open |
 |---|---|---|
 | [timer](07-the-first-frame.md) | PPI 27 waits behind the mask. Two deadlines yield exactly two IRQs and returns | Preemption and physical latency |
-| [smp](05-two-kernels.md) | CPU_ON starts slot 1. Event 4 belongs to CPU 1, event 5 to CPU 0. The reply comes after the first return | Isolation of the monitor, arbitrary concurrent producers |
+| [smp](05-two-kernels.md) | CPU_ON starts slot 1. Event 4 belongs to CPU 1, event 5 to CPU 0. The reply comes after the first return | Arbitrary concurrent producers |
 | [masked](06-when-a-kernel-hangs.md) | CPU 1 reports SGI 1 pending. After 10 ms both slots are still empty | Guaranteed remote stop and recovery from uncooperative code |
 
 The host compares stopped registers with separate interrupted snapshots.
@@ -172,21 +173,46 @@ timer entries. The two producers in the SGI experiment are deliberately
 ordered. Test concurrent writes, wrap and suspension midway through a
 record before using a live ring for recovery.
 
-### Next experiment for an independent monitor
+### What protects the second kernel?
 
-1. Reserve the monitor image, stacks, tables and log before starting
-   the nucleus. Give each image a root and a physical boot record.
-   Remove monitor pages from every nucleus mapping. A neighbour trial
-   must fault while the monitor can still report the failure.
-2. Start the monitor through PSCI. Give it a read-only view of nucleus
-   state. Compare its bounded C page walk against the Linux reader.
-   Have a cooperating CPU publish its saved registers and acknowledge
-   a numbered request with release/acquire ordering.
+The [two-kernel exercise](05-two-kernels.md) leaves the nucleus on
+CPU 0. [partition.c](../../arch/aarch64/partition.c) places the second
+boot record at the top of RAM, starts CPU 1 with its own raw image
+and waits for readiness before the nucleus enters shared startup.
+Only the boot code has access to both regions in the physical view.
+The same nucleus binary runs with or without that second kernel.
+
+[The monitor](../../monitor/aarch64/main.c) has a separate TTBR1,
+a private writable page and a read-only, execute-never window on the
+first 2 MiB of RAM. Its [reader](../../monitor/aarch64/look.c) accepts
+only the linked nucleus range. The [build](../../tools/aarch64/build.py)
+provides the expected symbol addresses and full build ID. A mismatched
+ID fails before startup. This check detects a stale observer layout.
+It makes no authenticity claim about either image.
+
+A normal end or a fatal exception publishes a terminal word after the
+last log and event stores. A paused writer that never publishes leaves
+CPU 1 able to service a serial question without claiming a stable
+snapshot. [The host](../../tools/aarch64/peer.py) compares both replies
+with independent physical reads. The virtual UART is shared. These
+trials take turns transmitting. Unexpected concurrent output could mix.
+The boot handshake also assumes QEMU's memory visibility around the
+MMU switch. Validate cache maintenance before taking it to hardware.
+
+### Next experiment for replacement
+
+1. Give each request an identity and distinguish a live poll, a held
+   context and a fully quiescent processor. The terminal word only
+   publishes completed records. It does not surrender the CPU.
+2. For a cooperative stop, save a resumable context and acknowledge the
+   request after leaving all code and stacks that would be replaced.
+   Hold a known image, inspect its PC, resume it and verify progress.
 3. Repeat with IRQs masked. Keep the previous image and RAM intact if
    an acknowledgement is missing. A timeout cannot prove quiescence.
-   Use the VM's external stop to inspect failure. A permanent stop on a
-   physical machine needs a separate recovery design with whatever
-   privilege firmware actually grants. CPU_OFF is a self-request.
+   Only after a successful handoff should the observer need a restricted
+   write path, cache maintenance and a new start number. Both kernels
+   run at EL1. A malicious remap or a DMA write requires a stronger
+   boundary than either installed tree provides.
 
 ## 4. What to learn from Linux
 

@@ -16,9 +16,10 @@ The [AArch64 companion](aarch64/README.md) has the same chapter numbers.
 Each chapter links back here for the shared ideas. Both targets now run
 `kernel_main` and check the live page tables against the allocator. Arm
 uses a raw Image loader. Try the [faulting store](aarch64/03-when-an-instruction-fails.md),
-[second CPU](aarch64/05-two-kernels.md) and [masked interrupt](aarch64/06-when-a-kernel-hangs.md).
-Linux runs the independent observer for the later exercises.
-The EFI and two-kernel paths still belong to the F12.
+[second kernel](aarch64/05-two-kernels.md) and [masked wait](aarch64/06-when-a-kernel-hangs.md).
+The Arm monitor answers over a virtual serial port. Linux checks both
+processors from outside the VM. EFI recovery, replacement and networking
+in these chapters still use the F12 path.
 
 ## What we are building
 

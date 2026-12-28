@@ -15,6 +15,14 @@ tools/glim open                 # the page
 tools/glim freeze               # the same in the terminal
 ```
 
+## The Arm experiment
+
+[Arm lab 5](../handbook/aarch64/05-two-kernels.md) gives CPU 1 to a small
+[second kernel](aarch64/main.c) with its own image and translation root.
+It answers over PL011 when the nucleus faults or stops answering.
+Linux checks its replies. The rest of this page describes the x86
+implementation, including replacement, USB, the network and history.
+
 ## How it works
 
 With `monitor=on` in the settings, the loader starts the monitor instead of the

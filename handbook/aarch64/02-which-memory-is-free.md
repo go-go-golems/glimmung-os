@@ -58,10 +58,19 @@ The first free frame is `0x4000a000`.
    adds two such controls, bringing the total to **65,151**. Both stacks
    were already reserved. The free frame count stays the same.
 
+### What does the second kernel cost?
+
+In a two-kernel boot the loader gives CPU 1 and the final 2 MiB to the
+monitor. The nucleus sees one CPU, four device pages and 512 fewer
+direct RAM pages. Its walker checks every excluded bitmap bit. It must
+count `65,149 − 512 = 64,637` mapped pages and `64,893 − 512 = 64,381`
+free frames. The same `trial_memory` runs in both cases.
+
 ## Try it
 
 ```sh
 python3 tools/aarch64/run.py --accel tcg --test memory
+python3 tools/aarch64/run.py --accel tcg --test watch-memory
 python3 tools/aarch64/run.py --accel tcg --test missing
 python3 tools/aarch64/run.py --accel tcg --test badalias
 python3 tools/aarch64/run.py --accel tcg --test double
@@ -87,7 +96,7 @@ relevant refusal and the absence of trial output. A timeout fails.
 
 The successful boot runs [trial_memory](../../nucleus/trials.c), which
 writes a linked chain through the free pages and reads it back in reverse.
-The [transcript](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt)
+The [transcript](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
 also covers a wrong block target, missing block, bad type, table cycle,
 out-of-pool child pointer and a mapped stack guard.
 

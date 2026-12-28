@@ -9,12 +9,12 @@ then find the instruction and both stack pointers from Linux.
 ## What you will see
 
 ```text
-fault: cpu=0 vector=4 pc=0xffffffff8000297c sp=0xffffffffbffefff0 esr=0x96000047
+fault: cpu=0 vector=4 pc=0xffffffff80002ad4 sp=0xffffffffbffefff0 esr=0x96000047
 fault address: 0xffffffffbffefff0
 fault: stopped
 ```
 
-In this capture QEMU later found SP at `0xffffffff8000fea0`. Both values
+In this capture QEMU later found SP at `0xffffffff8000fe90`. Both values
 are correct. The first belongs to the failed store, the second to the
 code that reported it.
 
@@ -56,7 +56,7 @@ is valid here. Its value equals the interrupted SP.
 
 | Trial | Observed ESR | What to check |
 |---|---|---|
-| `breakpoint` | `0xf2000047` | Returned from `lab_brk` at `0xffffffff80002934` |
+| `breakpoint` | `0xf2000047` | Returned from `lab_brk` at `0xffffffff80002a84` |
 | `otherbrk` | `0xf2000047` | Stopped at a different instruction with the same immediate |
 | `null` | `0x96000044` | Store to `0x10` with low translations off |
 | `constant` | `0x9600004f` | Write denied on the read-only page |
@@ -82,9 +82,19 @@ PY
 grep ' SP=' out/session/stack/regs.txt
 ```
 
-For this build the lookup gives `arch/aarch64/traps.S:130`, the store
+For this build the lookup gives `arch/aarch64/traps.S:136`, the store
 through SP. The faulting address in the `data` trial belongs to data.
 Look up `fault_data` in the ELF symbol table for that case.
+
+Repeat with `--test watch-stack`. The second kernel reads CPU 0's
+304-byte saved frame. Compare `trap.bin` with `monitor-trap.bin`
+in that capture. The [neighbour trial](05-two-kernels.md) gives a
+different syndrome, `0x96000046`. The low six bits are 6 instead of
+7 because a 2 MiB block is missing one level earlier in the walk.
+
+```sh
+cmp out/session/watch-stack/{trap.bin,monitor-trap.bin}
+```
 
 ## Questions
 
@@ -98,7 +108,7 @@ stopping the VM. It checks the saved PC, vector, CPU, exception class,
 stack and relevant address and access bits. A separate register read
 places the paused CPU on its exception stack. In the [offline tests](../../tools/aarch64/test.py)
 altering the write bit, address, vector or old SP breaks the check.
-See the [captured trials](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt).
+See the [captured trials](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt).
 
 ## Answers
 

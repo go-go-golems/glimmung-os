@@ -10,7 +10,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: A second architecture for the bootstrap and debugging labs.
-LastUpdated: 2026-12-28T16:39:00-05:00
+LastUpdated: 2026-12-28T17:19:00-05:00
 WhatFor: Follow the AArch64 lab from the first instruction to a stopped guest.
 WhenToUse: When working on the Arm port or comparing it with the x86 labs.
 ---
@@ -19,8 +19,8 @@ WhenToUse: When working on the Arm port or comparing it with the x86 labs.
 
 Can a Linux workstation explain a stopped Glimmung guest on Arm? Begin
 with one simulated CPU and the event records we already know how to read.
-Now follow a failed store to its source line and an interrupt from one
-processor to the other. The [design](design-doc/01-first-guest.md) defines the first check. Keep
+Now follow a failed store to its source line and ask an independent
+Arm monitor for the evidence after a nucleus crash. The [design](design-doc/01-first-guest.md) defines the first check. Keep
 the [roadmap](../../27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
 and the order of its milestones. This is a second way to study M1 and M2.
 
@@ -36,3 +36,8 @@ and the order of its milestones. This is a second way to study M1 and M2.
 - [24 boots including timer, smp and masked](sources/irq-tcg.txt)
 - [24 offline checks](sources/irq-tests.txt)
 - [x86 link, hosted memory and event tests](sources/irq-x86.txt)
+- [Two-kernel design](design-doc/04-an-independent-arm-monitor.md)
+- [28 boots including the four paired trials](sources/monitor-tcg.txt)
+- [31 offline checks](sources/monitor-tests.txt)
+- [Mismatched build control](sources/monitor-mismatch.txt)
+- [x86 checks with the shared neighbour trial](sources/monitor-x86.txt)

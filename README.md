@@ -18,8 +18,9 @@ have saved a file.
 questions on QEMU virt. Boot the [shared nucleus](nucleus/main.c),
 walk its live page tables and check that a missing stack reservation
 stops the boot. Recover a fault even when its stack is unusable.
-[Start a second CPU](handbook/aarch64/05-two-kernels.md) and compare
-a successful interrupt with one left pending. See the [porting guide](handbook/aarch64/porting.md)
+Then [start the Arm monitor](handbook/aarch64/05-two-kernels.md).
+Have the nucleus try to overwrite the monitor's memory and ask the
+survivor about the failed instruction. See the [porting guide](handbook/aarch64/porting.md)
 for the remaining work before native boot on a laptop or DGX Spark.
 
 ## Try it

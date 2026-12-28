@@ -10,10 +10,10 @@ instruction after the host stops the VM.
 
 ```text
 trial hang: interrupts masked
-CPU 0 PC=0xffffffff800004c4 wait_here at arch/aarch64/main.c:90 PSTATE=0x600003c5
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
 ```
 
-Now run the same two-CPU launch as in [lab 5](05-two-kernels.md).
+Now repeat the single-kernel `smp` launch from [lab 5](05-two-kernels.md).
 Change only what the recipient does once the interrupt is pending.
 
 ```text
@@ -59,7 +59,34 @@ We can measure this because the receiver cooperates enough to publish
 wake from `wfe` and go around its loop again. CPU 0 leaves its memory
 alone. Linux can still pause the entire VM independently.
 
+### Can the monitor answer without a final record?
+
+`watch-hang` gives CPU 1 its own kernel. CPU 0 masks IRQs and waits
+without calling `finish_run`. It never sets `terminal`. The host sends
+a question mark on PL011 after the hang marker. CPU 1 polls the
+receiver and sees the question even without an interrupt. It answers
+from its own memory.
+
+```text
+monitor: no terminal record, snapshot unavailable
+monitor: ready
+```
+
+CPU 1 then answers the two letter requests as usual. A zero PC in
+these replies means there is no saved fault PC. Only the external
+QMP stop supplies the current PC of CPU 0 in this case. The monitor
+never uses an incomplete record to decide it can reuse memory.
+
 ## Try it
+
+```sh
+python3 tools/aarch64/run.py --accel tcg --test watch-hang
+od -An -tu8 out/session/watch-hang/terminal.bin
+od -An -tu8 out/session/neighbour/terminal.bin
+```
+
+Expect zero for the hang and one for the fault. Now compare two forms
+of the earlier single-kernel interrupt experiment.
 
 ```sh
 python3 tools/aarch64/run.py --accel tcg --test masked
@@ -90,7 +117,7 @@ from the same build.
 
 ## How we know
 
-The [trace](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt)
+The [trace](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
 reports the actual PC as well as the trial event's argument. Compare
 [monitor/nucleus.c](../../monitor/nucleus.c) and
 [the Linux observer](../../tools/aarch64/run.py).

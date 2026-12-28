@@ -15,12 +15,42 @@ PASS host recovered 3 sealed events and matched log
 ## What you need to know
 
 [Main lab 8](../08-ask-from-another-computer.md) carries a request through
-Ethernet, IP, TCP and HTTP to the monitor. On Arm today a local Python
-program sends JSON to the QEMU process over two private pipes. This is
-QEMU's machine protocol, QMP. The VM has no network interface. The
-request terminates in QEMU even after the vCPU stops.
+Ethernet, IP, TCP and HTTP to the monitor. On Arm we now use two local
+channels. PL011 reaches the monitor running inside the VM. QEMU's
+machine protocol (QMP) reaches the process hosting it. It can still
+answer after both CPUs stop. The VM has no network interface.
 
 ## Building it
+
+### Request one byte from the survivor
+
+In [peer.py](../../tools/aarch64/peer.py), `exchange` uses one end of a
+private socket pair. QEMU connects the other end to PL011. After
+`monitor: ready` the host picks two distinct uppercase letters. It
+sends the first, waits for a complete answer and only then sends the
+second. The recorded `neighbour` run used B and K.
+
+```text
+monitor: reply 1 B pc=0xffffffff80002aa4 mark=0x474c494d4d554e47
+monitor: reply 2 K pc=0xffffffff80002aa4 mark=0x474c494d4d554e47
+```
+
+If we searched the entire transcript for the end of a reply twice,
+the first answer would satisfy both waits. The second search begins
+at the previous end. The reader checks each sequence number, letter,
+fault PC and private word. This demonstrates liveness on a private
+channel. The letters provide no authentication.
+
+```sh
+od -An -tc out/session/neighbour/questions.bin
+grep '^monitor: reply' out/session/neighbour/serial.log
+od -An -tx8 out/session/neighbour/probe.bin
+```
+
+The three words are the marker, the readiness tick and the reply
+count. A new run will normally have different letters and ticks.
+
+### Stop the VM from outside
 
 Read `Monitor.receive`, `request` and `inspect` in
 [run.py](../../tools/aarch64/run.py) in that order. The host reads a

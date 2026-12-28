@@ -1,0 +1,338 @@
+QEMU emulator version 10.0.13 (Debian 1:10.0.13+ds-0+deb13u1)
+
+[normal] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+nucleus: end of run
+
+[memory] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+trial memory: 64893 of 64893 frames kept what was written, 64893 are free again
+nucleus: end of run
+
+[breakpoint] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+trial breakpoint: pc=0xffffffff80002a84 esr=0xf2000047 ERET=ok
+nucleus: end of run
+
+[double] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+trial double: rejected a second return of 0x4000a000
+nucleus: end of run
+
+[timer] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+gic: distributor=0x8000000 redistributors=0x80a0000 PPI=27 Hz=62500000
+timer: pending while masked, count=0
+timer: IRQ 1 deadline=656485 fired=675392 returned
+timer: IRQ 2 deadline=934857 fired=939622 returned
+nucleus: end of run
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80002858 SP=0xffffffffbffffed0
+PASS host recovered 6 sealed events and matched log
+
+[smp] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 2 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65151 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+smp: PSCI CPU_ON target=0x1 status=0
+smp: SGI 1 pending while masked on CPU 1
+smp: CPU 0 -> 1 -> 0, both handlers returned
+nucleus: end of run
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000544 wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+CPU 1 PC=0xffffffff80000544 wait_here at arch/aarch64/main.c:94 PSTATE=0x200003c5
+Interrupted CPU 1 PC=0xffffffff80003964 SP=0xffffffffbffeefe0
+Interrupted CPU 0 PC=0xffffffff80003a10 SP=0xffffffffbffffee0
+PASS host recovered 6 sealed events and matched log
+
+[masked] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 2 processors, 16 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65151 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+smp: PSCI CPU_ON target=0x1 status=0
+masked: SGI 1 pending on CPU 1, no reply in 10 ms
+nucleus: end of run
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000544 wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+CPU 1 PC=0xffffffff80000544 wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Both exception slots untouched
+PASS host recovered 4 sealed events and matched log
+
+[hang] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+trial hang: interrupts masked
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+  1 start  cpu=0 a=0x1 b=0x0
+  2 frames cpu=0 a=0xfd7d b=0x50000
+  3 trial  cpu=0 a=0xffffffff80000614 b=0x0
+PASS host recovered 3 sealed events and matched log
+
+[leak] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+trial leak: 64892 frames are free
+nucleus: end of run
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Outstanding frames: 0x40033000
+PASS host recovered 203 sealed events and matched log
+
+[tidy] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+trial tidy: 64893 frames are free
+nucleus: end of run
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Outstanding frames: none
+PASS host recovered 204 sealed events and matched log
+
+[null] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+fault: cpu=0 vector=4 pc=0xffffffff80002ab0 sp=0xffffffffbfffff10 esr=0x96000044
+fault address: 0x10
+fault: stopped
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80002ab0 SP=0xffffffffbfffff10
+PASS host recovered 4 sealed events and matched log
+
+[stack] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+fault: cpu=0 vector=4 pc=0xffffffff80002ad4 sp=0xffffffffbffefff0 esr=0x96000047
+fault address: 0xffffffffbffefff0
+fault: stopped
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80002ad4 SP=0xffffffffbffefff0
+PASS host recovered 4 sealed events and matched log
+
+[constant] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+fault: cpu=0 vector=4 pc=0xffffffff80002ab8 sp=0xffffffffbfffff10 esr=0x9600004f
+fault address: 0xffffffff800069a8
+fault: stopped
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80002ab8 SP=0xffffffffbfffff10
+PASS host recovered 4 sealed events and matched log
+
+[data] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+fault: cpu=0 vector=4 pc=0xffffffff80007004 sp=0xffffffffbfffff10 esr=0x8600000f
+fault address: 0xffffffff80007004
+fault: stopped
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80007004 SP=0xffffffffbfffff10
+PASS host recovered 4 sealed events and matched log
+
+[undefined] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+fault: cpu=0 vector=4 pc=0xffffffff80002ac4 sp=0xffffffffbfffff10 esr=0x2000000
+fault: stopped
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80002ac4 SP=0xffffffffbfffff10
+PASS host recovered 4 sealed events and matched log
+
+[otherbrk] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
+fault: cpu=0 vector=4 pc=0xffffffff80002ac8 sp=0xffffffffbfffff10 esr=0xf2000047
+fault: stopped
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff8000054c wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+Interrupted CPU 0 PC=0xffffffff80002ac8 SP=0xffffffffbfffff10
+PASS host recovered 4 sealed events and matched log
+
+[missing] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+nucleus: arm walk: live frame marked free at 0x400f8000. I stop here.
+nucleus: end of run
+
+[badtable] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+nucleus: arm walk: outside table storage at 0x9000000. I stop here.
+nucleus: end of run
+
+[badcycle] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: table visited twice at 0x400ce000. I stop here.
+nucleus: end of run
+
+[badblock] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+nucleus: arm walk: wrong physical address at 0xffff80004fe00000. I stop here.
+nucleus: end of run
+
+[badalias] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+nucleus: arm walk: wrong permissions or attributes at 0xffff800040080000. I stop here.
+nucleus: end of run
+
+[badguard] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 3 ms after the loader began
+nucleus: arm walk: unexpected mapping at 0xffffffffbffef000. I stop here.
+nucleus: end of run
+
+[badhole] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: incomplete map (64637 pages). I stop here.
+nucleus: end of run
+
+[badtype] QEMU virt / tcg / 1 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
+nucleus: arm walk: invalid descriptor at 0xffff80004fe00000. I stop here.
+nucleus: end of run
+
+[neighbour] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 4 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=64637 TTBR0=off guard=absent
+nucleus: 64381 of 327680 frames are free, 251 MiB
+fault: cpu=0 vector=4 pc=0xffffffff80002aa4 sp=0xffffffffbfffff10 esr=0x96000046
+fault address: 0xffff80004fe00000
+fault: stopped
+monitor: build 02993208b2815698
+monitor: affinity=0x1 root=0x4fe1f000 observing=0x400ce000
+monitor: events=4 last=6 log=404 crc=8679321e
+monitor: fault pc=0xffffffff80002aa4 sp=0xffffffffbfffff10 esr=0x96000046 far=0xffff80004fe00000
+monitor: instruction=0xf900001f
+monitor: ready
+monitor: reply 1 B pc=0xffffffff80002aa4 mark=0x474c494d4d554e47
+monitor: reply 2 K pc=0xffffffff80002aa4 mark=0x474c494d4d554e47
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000544 wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+CPU 1 PC=0xffffffffa0000ca4 monitor receive loop
+PASS private monitor answered twice, both maps and logs agree
+
+[watch-stack] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 7 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=64637 TTBR0=off guard=absent
+nucleus: 64381 of 327680 frames are free, 251 MiB
+fault: cpu=0 vector=4 pc=0xffffffff80002ad4 sp=0xffffffffbffefff0 esr=0x96000047
+fault address: 0xffffffffbffefff0
+fault: stopped
+monitor: build 02993208b2815698
+monitor: affinity=0x1 root=0x4fe1f000 observing=0x400ce000
+monitor: events=4 last=6 log=404 crc=144ccc64
+monitor: fault pc=0xffffffff80002ad4 sp=0xffffffffbffefff0 esr=0x96000047 far=0xffffffffbffefff0
+monitor: instruction=0xf90003ff
+monitor: ready
+monitor: reply 1 J pc=0xffffffff80002ad4 mark=0x474c494d4d554e47
+monitor: reply 2 S pc=0xffffffff80002ad4 mark=0x474c494d4d554e47
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000544 wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+CPU 1 PC=0xffffffffa0000ca4 monitor receive loop
+PASS private monitor answered twice, both maps and logs agree
+
+[watch-memory] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 21 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=64637 TTBR0=off guard=absent
+nucleus: 64381 of 327680 frames are free, 251 MiB
+trial memory: 64381 of 64381 frames kept what was written, 64381 are free again
+nucleus: end of run
+monitor: build 02993208b2815698
+monitor: affinity=0x1 root=0x4fe1f000 observing=0x400ce000
+monitor: events=128766 last=7 log=375 crc=a7f27372
+monitor: observed end of run
+monitor: ready
+monitor: reply 1 L pc=0x0 mark=0x474c494d4d554e47
+monitor: reply 2 Q pc=0x0 mark=0x474c494d4d554e47
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000544 wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+CPU 1 PC=0xffffffffa0000ca4 monitor receive loop
+PASS private monitor answered twice, both maps and logs agree
+
+[watch-hang] QEMU virt / tcg / 2 vCPU / 256 MiB
+nucleus: build 51d19de6db0691a9
+nucleus: boot 1, start 1, 1 processors, 4 ms after the loader began
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=64637 TTBR0=off guard=absent
+nucleus: 64381 of 327680 frames are free, 251 MiB
+trial hang: interrupts masked
+monitor: build 02993208b2815698
+monitor: affinity=0x1 root=0x4fe1f000 observing=0x400ce000
+monitor: no terminal record, snapshot unavailable
+monitor: ready
+monitor: reply 1 S pc=0x0 mark=0x474c494d4d554e47
+monitor: reply 2 W pc=0x0 mark=0x474c494d4d554e47
+QMP stopped guest; reading log and events by physical address
+CPU 0 PC=0xffffffff80000544 wait_here at arch/aarch64/main.c:94 PSTATE=0x600003c5
+CPU 1 PC=0xffffffffa0000ca4 monitor receive loop
+PASS private monitor answered twice, both maps and logs agree
+
+Completed all on tcg

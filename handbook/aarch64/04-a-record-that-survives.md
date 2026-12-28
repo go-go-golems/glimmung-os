@@ -10,7 +10,7 @@ its fourth event was complete? Start with the bytes Linux kept.
 In the saved leak trial the 40 bytes at offset 128 were
 
 ```text
-ee 6b 09 40 00 00 03 00  96 36 09 00 00 00 00 00
+5c 2a 08 40 00 00 03 00  24 77 08 00 00 00 00 00
 00 a0 00 40 00 00 00 00  7c fd 00 00 00 00 00 00
 03 00 00 00 00 00 00 00
 ```
@@ -52,6 +52,27 @@ Try the same offset in `out/session/smp/events.bin`. Event 4 has kind
 6, CPU 1 and a second argument of `0x10001`. That is an interrupt tag
 plus ID 1. Its first argument is the interrupted PC. The seal includes
 the CPU, which matters now that two processors can write events.
+
+## What happens when a ring wraps?
+
+In `watch-memory` the nucleus recorded 64,381 takes and as many returns.
+Add start, frames, trial and end for 128,766 events begun. The ring has
+4,096 slots. The last event occupies slot `(128766 − 1) % 4096 = 1789`.
+CPU 1 looks there and verifies the final seal. Linux checks all 4,096
+surviving entries in order. Earlier entries have been overwritten.
+
+```sh
+python3 - <<'PY'
+import struct
+data = open("out/session/watch-memory/events.bin", "rb").read()
+n, = struct.unpack_from("<Q", data)
+i = (n - 1) % 4096
+print(n, i, struct.unpack_from("<H", data, 8 + 40*i + 32)[0])
+PY
+```
+
+The last number should be 7, the end event. A ring position alone
+does not identify a particular run or event.
 
 ## Questions
 

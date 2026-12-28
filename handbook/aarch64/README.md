@@ -16,16 +16,19 @@ The F12 and Arm now call the same [kernel_main](../../nucleus/main.c).
 Both call `kernel_start`, build a frame bitmap, check page tables, read
 settings and dispatch a trial. On Arm the [bootstrap](../../arch/aarch64)
 boots a raw Arm64 Image under QEMU. One CPU starts the nucleus.
-The two-CPU trials bring up the other via PSCI, sharing one address
-space and using private normal and exception stacks.
+The `smp` and `masked` trials bring up CPU 1 in the same address space.
+Four more trials use PSCI to start a [second kernel](../../monitor/aarch64)
+on CPU 1. It has its own address space, stack, boot record, log and
+exception vectors.
 
 The [Arm walker](../../arch/aarch64/walk.c) rejects a contradiction
 before the first frame is handed out. An independent
 [Linux reader](../../tools/aarch64/walk.py) translates addresses after a
 hang. We can now save integer state, deliver virtual timer interrupts,
-and exchange software interrupts on GICv3. Linux is the independent
-observer in chapters 5–9. The EFI loader, persistent crash records
-and separate monitor image have yet to move to Arm.
+and exchange software interrupts on GICv3. The monitor answers
+questions over PL011. Linux stops both processors afterwards and checks
+the answers. An EFI loader, persistent crash records and live kernel
+replacement remain open.
 
 ## The labs
 
@@ -35,11 +38,11 @@ and separate monitor image have yet to move to Arm.
 | [2. Which memory is free?](02-which-memory-is-free.md) | Walk TTBR1 and test every free frame | Firmware memory map on real hardware |
 | [3. When an instruction fails](03-when-an-instruction-fails.md) | Explain six fatal faults and resume one breakpoint | Nested recovery and user state |
 | [4. A record that survives](04-a-record-that-survives.md) | Check saved bytes after QEMU exits | Guest crash record across reset |
-| [5. Two kernels in one machine](05-two-kernels.md) | Start CPU 1, exchange IRQs and walk captured tables | Separately mapped monitor |
-| [6. When a kernel hangs](06-when-a-kernel-hangs.md) | Leave an IRQ pending and inspect both CPUs | Independent native stop and replacement |
+| [5. Two kernels in one machine](05-two-kernels.md) | Fault on a store to the monitor and compare both roots | Live replacement |
+| [6. When a kernel hangs](06-when-a-kernel-hangs.md) | Ask the monitor about a masked wait | Independent native stop and replacement |
 | [7. The first frame from outside](07-the-first-frame.md) | Trace the virtual timer through GICv3 | Receive a packet via virtio-net |
-| [8. Ask from another computer](08-ask-from-another-computer.md) | Recover both saved contexts over QMP | Glimmung's network protocol |
-| [9. Watch in the browser](09-watch-in-the-browser.md) | Read twelve snapshots and compare memory use | Live controls and persistent history |
+| [8. Ask from another computer](08-ask-from-another-computer.md) | Ask CPU 1 over serial, then check with QMP | Glimmung's network protocol |
+| [9. Watch in the browser](09-watch-in-the-browser.md) | Read sixteen snapshots and compare memory use | Live controls and persistent history |
 
 ## How to work through a lab
 
@@ -55,7 +58,7 @@ python3 -B tools/aarch64/test.py out/session -v
 python3 -B tools/aarch64/view.py out/session >out/frames.html
 ```
 
-Open `out/frames.html` locally. Compare `smp` with `masked` first. Keep
+Open `out/frames.html` locally. Compare `neighbour` with `watch-hang` first. Keep
 `out/session` for the worked examples. Each new capture needs a new path.
 On the project's shared desk machine use `SHORT=1 tools/careful.sh` before
 the simulator command. Tests start one VM at a time with 256 MiB of RAM.
@@ -66,23 +69,31 @@ Do not run the VM as root.
 `build.py` uses Clang, LLD and GNU binutils. With native Arm GNU binutils,
 `CROSS_COMPILE='' python3 tools/aarch64/build.py` uses the unprefixed tools.
 If CC or LD are set globally, select `CC=clang LD=ld.lld`. Use Python 3.9+
-on Linux. The [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt)
+on Linux. The [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/monitor-tcg.txt)
 used Clang and LLD 19.1.7, binutils 2.44 and QEMU 10.0.13 on x86-64.
 
-`run.py` starts 24 disposable guests, one at a time. Four ordinary
-boots finish by themselves and eight must refuse a specific broken
-map before running a trial. Linux stops the other twelve via QEMU's
-machine protocol (QMP), verifies the registers, memory and events,
-and ends each VM. Six of these have intentional fatal faults. The
-others demonstrate a timer, two interrupt routing cases, a hang, a
-leak and its fix. Only `smp` and `masked` request two CPUs.
-
-Compare delivery with a pending interrupt that stays masked.
+`run.py` starts 28 disposable VMs, one at a time. Four ordinary boots
+complete and eight must refuse a specific inconsistent map. The host
+stops sixteen others through QEMU's machine protocol (QMP). Four of
+those run the same nucleus Image with a separate monitor. These are the
+quickest way to see why the second kernel matters.
 
 ```sh
-python3 tools/aarch64/run.py --accel tcg --test smp
-python3 tools/aarch64/run.py --accel tcg --test masked
+python3 tools/aarch64/run.py --accel tcg --test neighbour
+python3 tools/aarch64/run.py --accel tcg --test watch-hang
 ```
+
+| Trial | Nucleus | Monitor |
+|---|---|---|
+| `neighbour` | Store to a page kept back | Reports the instruction and intact private word |
+| `watch-stack` | Fault in a stack guard | Copies the 304-byte trap record |
+| `watch-hang` | Wait with IRQs masked and no terminal flag | Answers the host and declines to claim a snapshot |
+| `watch-memory` | Write and return every free frame | Checks the final event after ring wrap |
+
+The loader places `out/arm64/Monitor` at `0x4fe01000` in those four VMs.
+The associated ELF is `monitor.elf`. The standalone kernel still uses
+`Image` and `lab.elf`. The build emits both sets. Keep each capture
+and both matching ELFs together.
 
 `--test hang` selects the single-CPU wait. Use `--timeout 45` on a slow
 host. You can also run without `--save`. QEMU's human-readable register
