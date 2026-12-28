@@ -131,7 +131,21 @@ four entries. The processor sets it when it uses an entry.
 ### Where the loader gets both numbers from
 
 An entry in these tables connects a virtual address with a physical one. The
-loader has to know both before the kernel has executed anything.
+loader has to know both before the kernel has executed anything. This is the
+whole way, before we look at the parts:
+
+1. The firmware copies the loader to any free place and calls it. It passes a
+   pointer to a table of its functions
+   ([UEFI, section 4.1](https://uefi.org/specs/UEFI/2.10/04_EFI_System_Table.html#uefi-image-entry-point)).
+2. With these functions the loader reads the file `nucleus.elf`.
+3. The file says where the kernel wants to be in virtual memory, and how much
+   memory it needs.
+4. The loader asks the firmware for that many pages. The answer is their
+   physical address.
+5. It copies the kernel there.
+6. It writes page tables that connect the two addresses.
+7. It leaves the firmware, puts the address of the first table into CR3 and
+   jumps to the virtual address.
 
 **The virtual address is in the kernel's file.** We chose it, in the linker
 script `arch/x86_64/kernel.ld`: `. = 0xffffffff80000000;`. The linker used it
@@ -156,7 +170,7 @@ Who reads this list? There are two files here, and each has its own reader:
 For the firmware, `nucleus.elf` is a file like any other. The loader asks for
 its bytes, and the firmware delivers them without looking at them. Then
 `image_check` in `boot/image.c` looks for the list. These are the first 24 bytes
-of its first entry, at place `40` in the file:
+of its first entry, at place `0x40` in the file:
 
 ```text
 01 00 00 00                a part to load
@@ -553,8 +567,10 @@ run it.
   functions are from the UEFI specification 2.10, sections 7.2 and 7.4.
 - The specification is online, and these four sections are short:
   - [2.1.1 UEFI Images](https://uefi.org/specs/UEFI/2.10/02_Overview.html#uefi-images):
-    the firmware puts a program like our loader wherever it finds room, and
-    corrects the addresses inside of it.
+    the firmware puts a program like our loader wherever it finds room. A
+    program can bring a list of addresses that have to be corrected then. In our
+    loader this list is empty, because its instructions name distances and no
+    addresses (`llvm-readobj --coff-basereloc out/card/EFI/BOOT/BOOTX64.EFI`).
   - [2.3.4 x64 Platforms](https://uefi.org/specs/UEFI/2.10/02_Overview.html#x64-platforms):
     "Paging mode is enabled and any memory space defined by the UEFI memory map
     is identity mapped (virtual address equals physical address)". This is the
