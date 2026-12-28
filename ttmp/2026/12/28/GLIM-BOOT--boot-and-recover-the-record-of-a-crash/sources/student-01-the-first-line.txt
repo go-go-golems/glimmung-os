@@ -1,0 +1,58 @@
+1. **What the lab adds**
+
+It adds the smallest boot chain: a UEFI PE loader reads `nucleus.elf`, checks it, copies its ELF parts into physical pages, builds two sets of x86-64 page tables, leaves the firmware, and jumps to a kernel linked at `ffffffff80000000`. The kernel prints its build ID, checks the boot record, prints boot/CPU counts, and stops.
+
+Build-ID trace: the linker puts the note in `.rodata` at virtual `ffffffff80001218`. With `.rodata` at file offset `0x2000` and virtual `ffffffff80001000`, the hash is at file offset `0x2218`. The loader maps kernel virtual `ffffffff80000000` to physical `1c1dc000`, so that page is at `1c1dd000`. The walk is PML4[511] → PDPT[510] → PD[0] → PT[1] → `1c1dd000 + 0x218`. `build_id()` reads `build_id_note + 16` through those tables.
+
+Failure trace, experiment 1: the first ELF part starts at file offset `0x1000` and is `0xd04` bytes, ending at `0x1d04` (7428), beyond the 6000-byte file. `image_check` should reject it, and the loader prints `nucleus.elf, 6000 bytes: the end of the file is missing`.
+
+Failure trace, experiment 3: after loading the new CR3, the next instruction is fetched from a low address that is no longer mapped. The processor faults, then tries to use the firmware's low-address handler table, which is also unmapped, and resets. No diagnostic appears.
+
+2. **Could I write each step now?**
+
+- **Step 1, kernel:** Partly. The linker script and `entry.S` are complete. I can write `build_id()`. I cannot reliably write `kernel_main` or `log.c` because the log API, exact messages, boot-record validation failure behavior, and record-pointer convention are missing. Nothing shown switches CR3 to `tables`.
+- **Step 2, boot record:** Only after obtaining `boot/bootinfo.h`. The copy loop does not include it, and no command for copying it is given. I still cannot fill the record: the format and location of `glimmung.cfg`, the source of the boot number, and how to count processors are unspecified.
+- **Step 3, image:** Not from the text alone. `boot/image.h` is repeatedly named but not shown; `struct region` and `take_pages` are undefined. I need exact signatures, return values, physical-versus-virtual return type, PTE flag constants, page-table index masks, success return for `map`, and the relation between ELF virtual addresses and the allocated physical image. I would also have to guess which ELF header checks are required beyond the bounds check.
+- **Step 4, loader:** No. The UEFI file-reading path, partition/file opening, allocation sequence, stack virtual range and RSP value, boot-record mapping, direct-map policy, identity-map range, exact log/error strings, and the CR3 transition are not fully specified. I can infer some of them from the memory diagram, but not write the code without guessing.
+
+The copied “given” list also omits `boot/bootinfo.h`; `image.h` and `log.h` are not listed as given or as files to write.
+
+3. **Where I had to guess or jump ahead**
+
+- “The kernel then changes to the second one, `tables`.”  
+  Step 4 says the loader loads CR3 and jumps; `entry.S` and the `kernel_main` requirements do not switch CR3. I had to guess whether the loader loads `firmware_tables`, the kernel switches before `kernel_main`, or the switch belongs in `entry.S`. This needed to be stated earlier.
+
+- “All addresses in it are physical. The reader adds `DIRECT` once its tables are in use.”  
+  Does this include the pointer in RDI to the boot record itself? I had to guess whether RDI is physical and the kernel adds `DIRECT`, or whether RDI is already virtual. The boot-record ABI needs to be explicit.
+
+- “`image_copy` … copies each part to its place.”  
+  Before page tables exist, the ELF virtual address cannot be used as a destination. I had to infer that the physical destination is `image_base + (p_vaddr - kernel_base)`. This relation should come before the function description.
+
+- “read `glimmung.cfg` into it” and “the number of processors.”  
+  No file format, keys, defaults, storage location, or CPU-discovery method is given. I cannot implement these fields.
+
+- “An address of a page always ends in three zeros, so an entry can use its lowest 12 bits.”  
+  This means three hexadecimal zeros. As written, “three zeros” can be read as three binary zeros. I needed “three hex digits” or “12 bits.”
+
+- “Give the entries on the way all rights, and let the last one decide.”  
+  I had to guess the exact intermediate flags. A table of PTE constants and a sample intermediate entry would remove the guess.
+
+4. **Questions, answered before comparing**
+
+1. My answer: kernel functions call each other by virtual addresses fixed by the linker. Physical placement appears only in CR3 and the page tables; the kernel never needs the physical load address for calls. Lab answer matches.  
+2. My answer: overflow reaches the unmapped page below the stack and faults; with no handler in lab 1 it resets. If the page were mapped, the push would overwrite another object and corrupt it silently. Lab answer matches, but mentions reporting only from lab 3; it does not state the lab-1 reset consequence in that answer.  
+3. My answer: same build ID means the same hash of the linked image, so loadable code, constants and layout are effectively identical. I would not assume the symbol table is covered unless the linker hashes it. The lab answer says symbols are included. That difference is in the text: the lab has not shown that the hash covers non-loadable symbol or debug sections.  
+4. My answer: an IDT plus exception handlers, with handler code and tables mapped at a fixed address, and a valid stack. The lab answer names a table of error functions; same, with “IDT” left implicit.
+
+5. **Three changes that would help most**
+
+1. Add a contract sheet before “Building it”: exact `image.h` and `log.h` signatures, `struct region`, PTE flag values, paging masks, physical/virtual conventions, image-base offset, success return values, and which files are given versus written.
+2. Make the transition explicit: which table the loader loads into CR3, where and when `tables` becomes active, the value of RDI, the stack top/RSP alignment, the kernel entry address, and the EFER write order.
+3. Specify the loader inputs and policies: `glimmung.cfg` format/location, sources for boot number and processor count, exact success/error strings, which memory-map types are mapped, how the boot record and stack are mapped, and include the missing copy command for `boot/bootinfo.h`.
+
+<summary>
+This turn: Reviewed lab 1 for missing contracts, order, values, failure traces, and answer differences.
+Session so far: First review of the Glimmung OS handbook lab.
+Issues: CR3 switch is unexplained; image/log APIs and region layout are missing; boot-record pointer conventions and config/CPU inputs are underspecified; build-ID symbol claim is unverified.
+Next steps: Add the contract sheet, explicit CR3/ABI transition, and loader/input policy details.
+</summary>

@@ -1,0 +1,75 @@
+## 1. What Lab 3 adds and how it works
+
+The lab gives the nucleus its own trap machinery: a GDT, a TSS with emergency stacks, an IDT with 256 entries, assembly entry stubs, and a C `trap()` report. Before this, an exception used the firmware’s GDT/IDT and either restarted silently or had no useful report.
+
+Trace the example: `trial_null` executes a store through `RAX = 0` at offset `0x10`. Since Lab 2 left low addresses unmapped, the store to `0x10` causes exception 14, a page fault. The processor reads IDT entry 14, switches to the kernel code segment, pushes the CPU frame and error code, and enters the numbered assembly stub. The stub normalizes the stack, pushes the number, jumps to `save_all`, saves the general registers, and calls `trap()`. `trap()` reads CR2, sees address `0x10`, decodes the page-fault error code as a write to an unmapped page, and walks the RBP chain for callers. `tools/where` converts RIP and return addresses to source lines.
+
+One failure trace: `trial=stack` recurses until a push reaches the unmapped guard page below the stack. Delivering the resulting page fault needs another push on the already broken stack, so the processor raises double fault 8. Its IDT entry selects an IST stack from the TSS, so the handler can run and report that the stack is full. If that entry has no own stack, delivery of the double fault fails too and the machine resets.
+
+## 2. Can I write each “Building it” step now?
+
+**Step 1 — 256 functions:** Only partly. I can copy the macro, but I cannot reliably connect it to C from the text alone.
+
+Missing:
+- Exact `struct trap` field names, order, sizes, and alignment in `arch/x86_64/traps.h`; the file is named but not listed as given.
+- Exact `save_all` push/pop order matching that structure.
+- The call ABI into `trap()`, including stack alignment.
+- File/section/build placement for the stubs.
+- The shared symbol and stride contract: whether C uses `trap_entries + 16 * number`, an exported table, or something else. `trap_entries` is shown in assembly but never declared as the C interface.
+
+**Step 2 — tables:** Not fully.
+
+Missing:
+- GDT descriptor encodings, selector values, and required GDT layout.
+- TSS layout, offsets of IST entries, selector, limit, and required initialization.
+- Order of `lgdt`, `ltr`, `lidt`, and segment reload.
+- Exact IDT bit packing and where the handler addresses come from.
+- Which IST slots are used for double fault, machine check, and NMI.
+- Storage, size, alignment, and initialization of the three extra stacks. This matters because `traps_start()` runs at the end of `processor_start()`, before the frame allocator is available; the text does not say whether these are static arrays.
+
+**Step 3 — report:** I can write a rough `trap()`, but not a correct one.
+
+Missing:
+- Exact `trap()` signature and whether it returns, halts, or stops the trial.
+- Return policy: breakpoint must continue, while `constant`, `data`, `address`, and `null` page faults concern a fatal report. Returning from an instruction-fetch page fault would simply fault again.
+- Full exception/error decoding and exact report strings expected by tests.
+- Source of the kernel stack bounds used to validate the RBP chain.
+- Behavior at the second `trap()` call: what is printed, whether it halts, and how the counter is stored safely.
+- Exact `tools/where` invocation and which log/binary files it reads.
+
+**Step 4 — trials:** I can see the intended actions, but not write them exactly.
+
+Missing:
+- Exact code for `address`, `data`, `stack`, and `breakpoint`.
+- How to prevent optimization of the deliberate operations and recursion.
+- The exact `planted: null` comment format and whether it must be on the failing source line.
+- Expected log contract for each trial.
+- How the trials are dispatched from the existing `trial=NAME` mechanism.
+
+## 3. Where I first had to guess or jump ahead
+
+- **“The function's address is spread over the entry, because the format grew over decades and old fields had to stay where they were.”** I inferred the IDT byte layout from the displayed words: offset low, selector, IST/type, offset middle/high. I needed a byte/bit table earlier; the display alone does not make the split obvious.
+- **“We fill in the three addresses and otherwise leave it empty.”** I guessed that these are three 64-bit IST fields and that zeroed fields are acceptable. I needed the TSS layout and the stack allocation/size contract before this.
+- **“check at each step that the next address is inside the stack and higher than the last one.”** I assumed stack bounds come from the boot record or linker symbols and that “higher” means the caller’s frame is at a larger address. The text does not say where those bounds are exposed.
+- **“Count the calls, and stop at the second.”** I guessed a static or volatile counter and a halt after printing. The required action and output are unspecified.
+- **“let the assembler write them, 16 bytes each.”** I assumed C can address entry `n` as base plus `16*n`. The text does not state that symbol/stride contract explicitly.
+
+## 4. Answers before comparing with the printed answers
+
+1. **Why address `10` still justifies unmapped low memory:** Null pointers are usually dereferenced through structure fields or array elements, which have nonzero offsets. Keeping the low region unmapped catches those accesses; mapping only the first few bytes would miss them. The text says essentially this, but I would state the whole low range rather than the first 16 bytes.
+2. **Why page-fault RIP is at the faulting instruction but breakpoint RIP is after `int3`:** A page fault may be repaired and retried, so RIP must identify the instruction to repeat. `int3` has already produced its event; retrying it would break again forever. Same as the text.
+3. **Why subtract 1 only for “called from”:** Those addresses are return addresses, so they point after the call and can land on the next line or function. Subtracting one returns to the call instruction’s line. The fault RIP is already the exact failing instruction. Same as the text.
+4. **How “stack is full” is known, and other double faults:** CR2 is checked against the unmapped guard page immediately below the stack. Other double faults can come from a damaged IDT or GDT, a bad TSS/IST, failure to switch stacks, or a fault while entering another handler. The text gives the guard-page check and mentions damaged IDT/GDT as one example, but does not enumerate the other causes.
+
+## 5. Three changes that would help most
+
+1. Add a short **shared-contract box** before “Building it”: exact `struct trap` layout, stub symbol/stride, `trap()` signature, stack-bound source, required files, and build inclusion.
+2. Add a **table appendix** with exact GDT/TSS/IDT field positions and required values, the `save_all` register order, the `lgdt`/`ltr`/`lidt` order, and where the emergency stacks live and how large they are.
+3. Specify the **control-flow and test contract**: which traps return, which stop, exact report strings, recursion-limit behavior, `tools/where` input files, and the exact `planted:` comment format.
+
+<summary>
+This turn: Reviewed Lab 3 as a newcomer and identified gaps, confusions, and Q&A differences.
+Session so far: Read the handbook introduction, Labs 1–2, and Lab 3; produced a review only.
+Issues: Missing shared trap layout/stub contract, GDT/TSS/IDT values and stack storage/order, and report/stop/test contracts.
+Next steps: Add a contracts box/header, exact table/order appendix, and a report/test specification.
+</summary>

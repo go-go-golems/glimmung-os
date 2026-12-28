@@ -1,0 +1,67 @@
+## 1. What the lab adds, and traces
+
+It adds a crash record that survives a reset. The nucleus writes it to a UEFI variable before restarting; the loader reads it at the next start, prints it, appends it to `crashes.txt`, erases it, and can refuse to start after too many consecutive crashes.
+
+Trace from the example:
+
+1. Loader reads `GlimmungCrash`: absent. It increments the boot counter to 1, loads `nucleus.elf`, passes boot number 1, crash count 0 and `trial=null`.
+2. Nucleus starts, logs build, boot and memory, then `trial=null` writes through a null pointer. The page fault reaches `trap()`.
+3. `trap()` fills the static record: build ID, boot 1, elapsed 37 ms, registers, CR2, eight callers, last 199 log characters, checksum. It prints the fault, switches off the ordinary stack, restores firmware tables and CPU settings, stores the record with `SetVariable`, then calls `ResetSystem`.
+4. Loader starts again, finds the record before loading the nucleus, validates size/version/checksum, reconstructs the fault sentence with `crash_text()`, and prints the previous build, boot 1, crash count 1, fault, callers and log tail. It appends the record to `crashes.txt`, erases the variable, and — because the previous run crashed and `repeat` is not set — skips the trial.
+
+Failure trace: with `repeat=yes`, or with a crash that happens before the skip, each crash writes the previous count plus one. Loader reports crash 1, starts nucleus with count 1; it crashes and writes 2; then 3. On crash 3 the loader reports and appends it, erases it, then starts nothing. Without `repeat`, the loader skips the trial after the first crash, which is what stops the loop. If power fails during writing, the checksum must reject the partial record; if the firmware call fails or faults, no record exists.
+
+## 2. Can I write each “Building it” step?
+
+**Step 1: record.** Not from the text alone. `boot/crash.h` and `boot/crash.c` are described as existing, but only `tests/crash.c` is listed as given. Missing: where to get those files, exact field names and order, checksum coverage and initial value, version value, function names, and whether the log field is 199 plus a terminator. If those files are present, the step is mostly fill in fields and add the assert.
+
+**Step 2: storing it.** No. Missing:
+- Exact signature and implementation boundary of `store_and_restart()`.
+- Which static alternate stack, its symbol, size and top, and how to set RSP to it.
+- How to find the boot record and `firmware_tables` from `trap()`, and the boot-record field carrying the firmware table address.
+- Exact CPU settings for the firmware call: CR0/CR4 bits, x87 control word, MXCSR value, and how to mark a function `ms_abi`.
+- UEFI arguments: wide-string variable name, vendor GUID, attributes, data size, and `ResetSystem` arguments.
+- Whether `processor_reset()` is provided or must be written, and its exact mechanism.
+- What to do if `SetVariable` returns an error.
+
+**Step 3: reporting it.** No. Missing:
+- Where exactly in `efi_main` to call `report_crash()` and how to stop loading afterward.
+- `GetVariable` call contract, variable GUID/name encoding, size handling and erase call (`SetVariable` with size 0? which attributes?).
+- How to append to `crashes.txt`: UEFI file-protocol open/create/seek/write calls, path, text format, and behavior if the card write fails.
+- Boot-counter variable name/GUID, when it is incremented, and how the current boot number and crash count reach the nucleus.
+- Exact control flow for damaged record, valid record, crash count 3, and erase order.
+
+**Step 4: trial skip.** No. Missing: the boot-record field or flag that tells the nucleus the previous run crashed; how `repeat=yes` is parsed and passed; whether it suppresses only the named trial or all trials; and where the skip occurs relative to logging and boot-record validation.
+
+## 3. First guesses and jumps
+
+- “`boot/crash.h` has the structure, and `boot/crash.c` the checksum and the text. Both the loader and the nucleus compile it.” I assumed these files were supplied at `lab-04`. Needed earlier: a copy list or source location.
+- “`if this is the second crash: restart at once`”. Could mean second boot crash or second trap while already reporting. The latter is intended from lab 3, but the wording invites the wrong reading. Needed: “if `trap()` is already running”.
+- “change to the other stack” / “the second stack”. Lab 3 has three IST stacks for double fault, machine check and NMI; neither symbol nor top is named here. Needed earlier: which stack is reserved for crash storage.
+- “change to the page tables and settings for the firmware”. I had to infer that “settings” means SSE state and that the tables come from the boot record. Needed: the boot-record field name, exact registers and constants.
+- “`SetVariable("GlimmungCrash", record)`” and “`ResetSystem()`”. These are not valid calls as written. Needed: signatures, GUID, attributes, name encoding, and the `ms_abi` annotation.
+- “append it to `crashes.txt` on the card”. The loader has only been shown reading files. Needed: a file-writing API and failure rule.
+- “The nucleus skips the trial if the run before it crashed.” Needed: how the loader communicates that after erasing the record, and how `repeat=yes` overrides it.
+- “use `tools/where` with your copy”. No command syntax is given for pointing it at an old `crashes.txt`.
+
+## 4. Answers before reading
+
+1. An endless loop with no trap; a triple fault or a fault while delivering/storing the report, including a fault inside the firmware call.
+2. The loader is known to work and runs before the new nucleus. The nucleus may crash before it can print anything, and the loader must inspect the record before deciding whether to start at all.
+3. In experiment 1 there should be no difference because `trial=stack` already reports on the double-fault IST stack. In general the switch is needed: a page fault on an ordinary stack with under 4 KiB left cannot call firmware safely.
+4. The crash record was left in the firmware variable. The next boot saw “previous run crashed”, skipped the trial, and then looked for a crash that never happened.
+
+Compared with the answers: questions 2–4 agree. On question 1 the key separates “third failure in a row” and “fault in the firmware’s own function”; my “triple fault or storage fault” covers the same cases. The key’s extra detail that tests now clear variables was not learnable from the lab before the answers. On question 3 the key says “yes” for the general case; the experiment itself still has no difference.
+
+## 5. Three changes that would help most
+
+1. Put an exact contract beside Step 2: function signatures, boot-record fields, stack symbol/top, CR0/CR4/x87/MXCSR values, UEFI GUID/attributes/arguments, `ms_abi` syntax and failure behavior.
+2. Add one crash-lifecycle diagram or table showing boot counter, crash counter, previous-crash flag, `repeat`, trial skip, and the print/append/erase order.
+3. Replace experiment 1 with a fault on an ordinary stack near its end, and add the missing copy commands and the exact `tools/where` command for an old crash file.
+
+<summary>
+This turn: Reviewed lab 4 as a new C/kernel learner and identified missing contracts, values and confusing passages.
+Session so far: Only this lab-4 review was performed.
+Issues: Steps 2–4 cannot be coded from the text alone; firmware call details, stack choice, boot-record fields, boot/crash counters, file append API and old-build command are missing.
+Next steps: Add the three suggested clarifications and correct the experiment 1 framing.
+</summary>

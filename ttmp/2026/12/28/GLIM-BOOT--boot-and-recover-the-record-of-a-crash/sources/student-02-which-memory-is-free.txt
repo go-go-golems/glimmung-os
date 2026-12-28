@@ -1,0 +1,57 @@
+## 1. What the lab adds
+
+It adds ownership of **physical frames**, separate from virtual pages. A bitmap has one bit per frame: `1` means taken. `frames_start` is deliberately fail-closed:
+
+1. Mark everything taken.
+2. Open ranges the firmware calls free or boot-services-only.
+3. Re-close everything in the loader’s use list, the bitmap’s own frames, and frame 0.
+4. Count the remaining zeros.
+
+`frame_take` finds the lowest zero bit in a non-full word and remembers its search position. `frame_give` accepts a frame only if it is currently taken. The separate check `frames_agree` walks the live page tables and requires every table frame and every kernel page frame at or above `IMAGE_BASE` to be taken. That catches a missing loader entry because the page tables were produced independently of the loader’s list.
+
+The trial is also an independent check: take every free frame, write the frame’s address into it, read it back, and return every frame. The Linux test does the same against a 64 MiB memory block filled with `0xcc`, which catches stale zero assumptions.
+
+**Trace of the example.** There are 126,816 tracked frames. The first three map categories give 110,076 + 6,540 + 4,668 = 121,284 usable frames. The loader’s list accounts for 566 frames: 20 image, 16 stack, 512 page-table reservation, and 18 for record/map/settings. Add four bitmap frames and frame 0: 571. Thus 121,284 − 571 = 120,713 free frames, about 471 MiB. The trial writes each frame’s address and the previous frame’s address, reads all 120,713 back, and frees them, so the count returns to 120,713.
+
+**Failure trace.** If the loader omits the stack entry, the firmware’s “loader code and data” type makes those frames look reusable. The allocator opens them. `frames_agree` then finds a stack page mapped by the active page tables but marked free and stops. If that check is removed too, the trial still reports success when it writes only the first 16 bytes: the stack grows down from the top and the running kernel uses less than one page there. Filling the whole frame overwrites the return address; the trial prints success, then the machine resets before `end of run`.
+
+## 2. Could I write each “Building it” step?
+
+**Step 1, `processor_start`: not from this text alone.** The table gives the intent but not the exact bit masks, register helper names, table symbol, or the boot-record field holding the table address. “Errors of the floating-point unit arrive as an ordinary error — see below” has no explanation below. I would need `cpu.h`, `bootinfo.h`, and the earlier page-table constants before writing this.
+
+**Step 2, `frames_start`: only the outline.** `frames.h` is not shown, so the function signatures, frame-number type, bitmap representation and return conventions are missing. “Find the end of the highest range that is free after the start” does not define “start” or why the highest free range matters. “Find a place for the bits: in a free range, beside everything in the list” does not specify whether the bitmap must avoid the use list before or after marking, how it is aligned, or how its length is calculated. “Continues where the last search ended” leaves the cursor’s storage and reset rules unspecified.
+
+**Step 3, `frames_agree`: not directly.** The page-table entry bits and levels come from lab 1, but the shown function signature is incomplete, and the text does not say whether `table` is physical or virtual, how to obtain a table’s frame through `DIRECT`, how large pages are treated, or what `why` receives. The logic is clear; the interface is not.
+
+**Step 4, `trial_memory`: no.** The shown loop only takes and writes. It does not show reading back, following the `last` chain, returning frames, counting, or printing. The parser and dispatcher for `trial=NAME` are not described at all. I would need an existing trial contract or the full source.
+
+**Step 5, host test: I could run the displayed command if the files and build rules already existed, but could not write the port from the text.** “Given: nothing new” conflicts with the later introduction of `tests/memory.c` and the host block. The test also says it removes loader-list entries, but does not show how it obtains or copies that list.
+
+## 3. First guesses and jumps
+
+- **“Given: nothing new.”** This is followed by `tests/memory.c` compiling the same source for Linux. I assumed the test file is supplied by `tools/lab 2`, despite the earlier generic instruction mentioning lab 3. Needed earlier: an exact list of files supplied for lab 2 and the setup command.
+- **“Write four registers completely, whatever was in them.”** I had to guess the actual EFER/CR0/CR4 masks and where `write_cr3` and the `tables` symbol are declared. Needed earlier: exact constants and helper declarations, plus the call order in `kernel_main`.
+- **“Find the end of the highest range that is free after the start”** and **“in a free range, beside everything in the list.”** I guessed “start” means the end of the kernel image and that the bitmap may be placed in any usable range not occupied by the use list. Needed earlier: a precise placement algorithm and definition of the allocation span.
+- **“`static int table_agrees(f, table, v, shift, why)`”**. I guessed the missing types and that `table` is a physical address reached through `DIRECT`. Needed earlier: the actual signature and the page-table entry accessor.
+- **“The list from the run above”** includes `reserved | 69,798`. The printed categories add to 196,516 frames, not 126,816 or 512 MiB’s 131,072 frames. I guessed that much of the reserved entry describes non-memory address space outside the bitmap, but the text never says so. Needed earlier: which map ranges are included in the 126,816 count and whether “reserved frames” includes device address space.
+- **“takes every free frame ... then reads all of them back.”** The displayed code does only the taking and writing. I had to assume the chain through `words[1]` is how the trial finds frames again and that it calls `frame_give` while walking back. Needed earlier: complete trial pseudocode.
+
+## 4. Answers before comparing
+
+1. **Why consult the use list while placing the bitmap?** The firmware’s loader-memory category says the firmware no longer needs it, not that the loader’s live objects are gone. The kernel image, stack, page tables, record, map and settings are still in those frames. Placing the bitmap over any of them would destroy live data, and filling it with ones would corrupt page tables. My answer is broader than the printed one, which uses page tables as the example; it agrees.
+2. **What if we began with free?** Everything unmentioned—MMIO, holes, unknown types, ranges forgotten by firmware—would become allocatable. My answer agrees with the printed one and adds contradictory/overlapping descriptors.
+3. **What would `frames_agree` miss?** The settings pages from `glimmung.cfg`, because they appear only through the direct map and are not distinguished in the page tables. I also considered unused pages in the page-table reservation; the printed answer chooses the settings and says record and map have separate checks.
+4. **Who must not accept dirty frames?** Anything giving memory to a program must clear it first, both for confidentiality and because stale contents violate the new owner’s assumptions. The printed answer gives the confidentiality reason. I would also require page-table allocation to clear frames before use; otherwise stale present entries map arbitrary memory. The text does not mention that correctness risk.
+
+## 5. Three changes that would help most
+
+1. Put the actual contracts in the lab: declarations and field names from `frames.h`, `bootinfo.h`, and `cpu.h`; exact register masks; the `start`/allocation-span definition; and the bitmap placement algorithm. Remove or complete the dangling “see below”.
+2. Show the complete trial and test interfaces: config parsing/dispatch, the read-back/free loop, how the host test copies and edits the loader list, and the exact supplied-file list. Resolve “Given: nothing new” against the new test file.
+3. Reconcile and explain the memory-map arithmetic: 126,816 tracked frames versus 131,072 in 512 MiB, and whether the 69,798 reserved frames are inside or outside the bitmap. This is the first place where the numbers stop being checkable.
+
+<summary>
+This turn: Reviewed lab 2 as a newcomer, covering mechanism, trace, failure, code gaps, confusing passages, answers, and improvements.
+Session so far: Read handbook context and lab 2 material; no files changed.
+Issues: Exact register masks/contracts, bitmap placement, trial code, and memory-map totals are under-specified or inconsistent.
+Next steps: Add concrete headers/constants, complete trial/test contracts, and clarify frame accounting.
+</summary>
