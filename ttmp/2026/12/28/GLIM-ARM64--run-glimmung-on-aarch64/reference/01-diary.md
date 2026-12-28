@@ -123,3 +123,24 @@ flags. I ran the memory and event functions from tests/run.sh on the
 [host](../sources/x86-shared.txt). LeakSanitizer failed under tracing,
 so the memory rerun used ASAN_OPTIONS=detect_leaks=0 with ASan and UBSan
 still enabled. No x86 KVM suite, hardware or Arm KVM run took place.
+
+## Two stacks and one interruption
+
+The guard trial places SP sixteen bytes inside the missing page. Saving
+the first register there would cause a second fault. The vector now
+borrows TPIDRRO_EL0 for x0, gets its own stack top from TPIDR_EL1 and
+saves SP before any C code runs. QMP found the interrupted SP and FAR
+both at 0xffffffffbffefff0 and the current SP in the exception stack.
+Another trial uses the same BRK immediate at a different PC. It stops.
+
+The first one-CPU timer run showed pending state before any IRQ. I
+armed the timer twice, with a quiet interval after each delivery. The
+host can compare the final interrupted PC with the second event.
+The two-CPU trace then showed a PSCI call on CPU 0, IRQ and exception
+return on CPU 1, then IRQ and exception return on CPU 0. Both parked
+inside wait_here afterwards. The two saved stack pointers were different.
+
+At f3adcbf, 23 TCG boots and 22 offline checks passed. That leaves a
+gap in the claim about stopping a CPU. A reply from a processor that
+agreed to unmask interrupts tells us nothing about one that refuses.
+The next experiment withholds the reply while keeping routing the same.

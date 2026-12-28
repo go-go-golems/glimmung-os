@@ -40,3 +40,13 @@ using the shared nucleus and the external Linux observer.
 The experiment gives two processors to one nucleus. Running a second
 independent kernel and recovering from a permanently masked processor
 on hardware remain separate problems.
+
+## Withhold the reply
+
+Repeat the same launch and interrupt with CPU 1 keeping IRQs masked.
+It must observe SGI 1 pending in its redistributor before waiting, so a
+misrouted SGI cannot pass this experiment. Have CPU 0 keep listening for
+a bounded interval. Expect no handler entries, no reply and no reuse of
+CPU 1's memory. Check both register sets and the two untouched snapshots
+externally. Let the reader compare these boots with the same tool that
+shows the memory trials. A timeout alone must never count as success.
