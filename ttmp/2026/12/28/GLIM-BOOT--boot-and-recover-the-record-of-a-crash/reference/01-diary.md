@@ -158,3 +158,167 @@ had reset itself. The tool is fixed and the mistake is part of lab 2.
 ### Technical details
 - With the stack's entry missing: `nucleus: the page at 1c1ef000 is in use as the kernel's stack, but the boot record calls it free. I stop here.`
 - CR0 is `80010033`, EFER is `d00`. SDM volume 3A, sections 2.2.1 and 2.5.
+
+## Step 3: The nucleus says what went wrong, and at which line
+
+The nucleus now has its own tables for traps. A report names the exception, for a page fault also what was tried and why it
+failed, the registers and the callers. `tools/where` turns the addresses into functions and lines, with the symbols of exactly
+the build that crashed.
+
+Two of the seven instructions that I had planted to fail did not behave as planned at first. Both times the compiler was the
+reason, and both times the report looked harmless.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1
+**Assistant interpretation:** Step 3 of the design: handlers for all exceptions, and a planted fault whose address names its line.
+**Inferred user intent:** Never again a machine that restarts without a word.
+**Commit (code):** 91ce907 — "Report every exception with its cause, its callers and its line", tag `lab-03`
+
+### What I did
+- `arch/x86_64/traps.{h,S,c}`: 256 entries of 16 bytes, one `struct trap`, own GDT, task state segment and IDT, and own stacks for double fault, NMI and machine check.
+- `nucleus/faults.c`: the report, and the chain of callers with a check at each step.
+- `nucleus/trials.c`: `null`, `constant`, `data`, `divide`, `address`, `stack`, `breakpoint`, each with a comment `planted: NAME`.
+- `tools/where`, and `tools/build.sh` keeps each build's symbols as `out/symbols/BUILD.elf`.
+- `handbook/03-when-an-instruction-fails.md`.
+
+### Why
+- **An own GDT before anything else.** The register dump of step 1 showed `CS=0038`, a segment of the firmware. Its table lies in memory that our list calls free, and the memory trial had already overwritten it. The processor works with a copy until the next trap.
+- **All 256 entries, not only 32.** A device that interrupts us unexpectedly is reported, too.
+- **The test compares line numbers.** It looks for `planted: null` in the source and for the same line in the output of `tools/where`, so it stays right when the file changes.
+
+### What worked
+- All seven trials. The full stack is reported as such: a double fault whose untranslatable address lies in the page that is left out below the stack.
+- I read the 22 values of `struct trap` out of the stopped machine and found each one where the structure says.
+
+### What didn't work
+- `trial=divide` went on as if nothing had happened: `nucleus: end of run`. The assembly statement was not `volatile`, its result was unused, and the compiler left it out.
+- `trial=data` named the wrong caller. The compiler had replaced the call at the end of `trial_data` by a jump, and the chain of callers only knows functions that have saved RBP. Now the kernel is compiled with `-fno-optimize-sibling-calls`, and for a failed fetch the report takes the first caller from the top of the stack.
+- `traps.S` and `traps.c` both became `traps.o`, and the linker said `duplicate symbol: traps_start`.
+- The build went on after a compile error, because the error happened inside `$(…)` in an argument. The object lists are variables now, whose assignment ends the script.
+- I had named section 8.7 for the task state segment. In 325462-093US it is 10.7.
+- Twelve machines at the same time took 12 seconds, three at a time 6.
+
+### What I learned
+- A fault that is not reported looks exactly like a fault that did not happen. Every trial needs a check that expects something, not only the absence of an error.
+
+### What was tricky to build
+- **Stack alignment.** The processor aligns the stack to 16 bytes and pushes 5 values. With the error code, the number and 15 registers that makes 22, which is even, so the call of `trap()` has the alignment that the compiler expects. One value more or less would break it.
+- **Loading the code segment** needs a far return with a made-up return address.
+
+### What warrants a second pair of eyes
+- `find_callers()` reads the stack of a broken program. It accepts only addresses inside the first stack; callers on one of the extra stacks are not followed.
+- The task state segment and the IDT exist once. A second processor needs a task state segment of its own (M3).
+
+### What should be done in the future
+- A machine check has never been tried.
+
+### Code review instructions
+- `arch/x86_64/traps.S`, then `traps_start()`, then `trap()`.
+- `tests/run.sh null constant data divide address stack breakpoint`
+
+### Technical details
+- SDM volume 3A: table 7-1, sections 5.7, 7.14.1, 7.14.2, 7.14.5, 10.7. IDT entry 14: `000800f0 80008e00 ffffffff 00000000`.
+
+## Step 4: The record survives the restart
+
+The nucleus stores 504 bytes in a firmware variable and restarts the machine. The loader prints them at the next start, appends
+them to `crashes.txt` on the card and erases them. This is the demonstration that milestone M1 asks for, in QEMU.
+
+It worked at the first attempt with a simple crash. The time went into the crashes that are not simple: a full stack, a kernel
+that crashes at every start, a damaged record. And into my own tests, which passed and failed alternately.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1. Also, during this step: "you can look at the f12 code ofc if you have issues, since it is working pretty dang well for its naive approach" and "or linux sources too"; and "let me know when I can follow along in my browser, btw"
+**Assistant interpretation:** Step 4 of the design: store the crash, reset, and have the loader print it.
+**Inferred user intent:** Know why the laptop crashed although nobody was watching and it has no serial port.
+**Commit (code):** 2a42952 — "Store the record of a crash in the firmware and report it after the restart", tag `lab-04`
+
+### What I did
+- `boot/crash.{h,c}`: the record, its checksum and its text, compiled into both programs.
+- `nucleus/faults.c`: fills in the record, changes the stack and the page tables, calls `SetVariable` and `ResetSystem`.
+- `arch/x86_64/processor.c`: `processor_for_firmware()` and `processor_reset()`.
+- `boot/uefi/main.c`: `count_boots()`, `report_crash()`, and it starts nothing after three crashes in a row.
+- `tests/crash.c`: each of 4,032 single wrong bits is noticed.
+- `handbook/04-a-record-that-survives.md`. All answers to the experiments of labs 2 to 4 were checked with real runs.
+
+### Why
+- **The end of the log instead of 16 trace events.** The design asked for trace events, but there is no trace yet. 199 characters of log say more today. The trace comes with M2 or M3, and the record has a version number.
+- **A stack of its own for storing.** The firmware may ask for 4 KiB. A page fault can happen when less than that is left.
+- **Three crashes in a row, counted in the record itself.** No further variable is needed, and erasing the record starts the count again.
+- **Print, then append, then erase.** If the power fails in between, a report comes twice but is never lost.
+
+### What worked
+- `trial=null`, `trial=stack` and `trial=null repeat=yes`, and a normal start after the third crash.
+- An old report, looked up after the source had changed by ten lines, still names line 35, because the symbols belong to the build.
+
+### What didn't work
+- **Tests that depended on the test before.** Four trials stopped at the line `the machine restarts` to save time. That left the record in the simulated flash chip. The next run of the same test found it, skipped its trial, and waited for 20 seconds. So each test passed and failed alternately, and my first run of them was green. Now each boot in a test begins with new firmware variables.
+- I had explained the longer times with the second boot of each trial and "optimized" that. The measurement showed otherwise: `21246 ms  tests/run.sh data`, against 755 ms for a start.
+- `[: Illegal number:` and `arithmetic expression: expecting EOF: "0 0 + 1"` in `qemu.sh`: `grep -c` prints 0 and also fails when it finds nothing, so my `|| echo 0` added a second zero.
+
+### What I learned
+- UEFI 2.10, section 2.3.4, asks for more than page tables: the SSE state has to be enabled, with `037f` and `1f80` as control words. Devloop's kernel already ran with SSE enabled, so its code does not show this.
+- With `trial=stack` the change to another stack makes no difference, because the double fault already has one. It matters for a page fault with little room left.
+
+### What was tricky to build
+- **The order in `trap()`.** The record is filled in and printed before the page tables change, because the log lies at an address that both sets have, but a fault in the firmware would end everything.
+- **Which start is a silent restart?** `qemu.sh` compares how often the loader started a kernel with how often it reported a crash.
+
+### What warrants a second pair of eyes
+- `processor_for_firmware()`: on the laptop the firmware's code may touch addresses that our tables do not map. We map the first 4 GiB and all memory above.
+- `count_boots()` writes the flash chip at every start. That is one small write for each start.
+
+### What should be done in the future
+- Try it on the laptop (step 6).
+- Trace events in the record, when there is a trace.
+
+### Code review instructions
+- `trap()` and `store_and_restart()` in `nucleus/faults.c`, then `report_crash()` in `boot/uefi/main.c`.
+- `tests/run.sh null stack repeat record`
+
+### Technical details
+- `sizeof(struct crash)` is 504. The variables are `GlimmungCrash` and `GlimmungBoots`, owner `5b454e1a-5adf-4bd5-9874-89d7525ad923`.
+- From devloop: `kernel/kmain.c:185-333` at `1dfb6179049a`.
+
+## Step 5: A card for the laptop, tried as an image
+
+`tools/make-card` writes the partitions that GLIM-MONITOR design 02 asks for, copies the files and puts the mark into the debug
+partition. An image made this way starts in QEMU from a USB card reader, crashes and reports. No real card was written, because
+there is none yet.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 1
+**Assistant interpretation:** Step 5 of the design, as far as it goes without a card.
+**Inferred user intent:** Have everything ready for the moment when the laptop is free.
+**Commit (code):** 55259eb — "Prepare a memory card with a boot and a debug partition"
+
+### What I did
+- `tools/make-card IMAGE`, `tools/make-card /dev/sdX` and `tools/make-card --check /dev/sdX`; `DISK=FILE tools/qemu.sh`.
+- `tests/run.sh card refuse`.
+
+### Why
+- **`--check` reads only `/sys` and `/proc`.** So the refusals can be tested with this computer's own disks, without a path that leads to writing.
+- **Linux learns about the partitions at the end** (`--no-reread --no-tell-kernel`). Otherwise the desktop might mount them while we write.
+
+### What worked
+- The image starts from a GPT in a USB reader, and `crashes.txt` is on its boot partition afterwards.
+- All disks of this computer, their partitions, `/dev/null` and a file that is not ours are refused.
+
+### What didn't work
+- `cp: README.md`: this repository has none. The test then created an image under that name, and `cmp` failed.
+- The suite took 25 seconds. `refuse` started Python for each of 60 loop devices, and `card` prepared the card twice. The runner now prints the time of each test.
+
+### What I learned
+- The simulated firmware starts from GPT on a USB card reader. The laptop's firmware is still an open question.
+
+### What warrants a second pair of eyes
+- `objection()` in `tools/make-card`, before anybody uses it on a real card. A card reader that says `removable = 0` would be refused, which is the safe direction.
+
+### What should be done in the future
+- Step 6 on the laptop, with a new card of at least 16 GB.
+
+### Code review instructions
+- `objection()` and `confirm()` first, then `write()`.
+
+### Technical details
+- Boot partition at 1 MiB with 1 GiB, debug partition of 8 GiB behind it, an image file of 10 GiB that uses 1.2 MiB on disk.

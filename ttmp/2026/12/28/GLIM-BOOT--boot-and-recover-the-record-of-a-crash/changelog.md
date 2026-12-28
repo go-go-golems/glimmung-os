@@ -25,3 +25,13 @@ Step 2: the nucleus sets its own control registers, lists the free frames and co
 
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/nucleus/memory/frames.c — Free frames and the comparison
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/tests/memory.c — Workstation test with one reservation missing at a time
+
+## 2026-12-28
+
+Steps 3 to 5: every exception is reported with its line; the crash record survives the restart and the loader prints it; tools/make-card prepares a card, tried as an image. M1 works in QEMU. Labs 3 and 4.
+
+### Related Files
+
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/boot/crash.c — The record both programs share
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/nucleus/faults.c — Report and storing
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/tools/make-card — Partitions and refusals
