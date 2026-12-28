@@ -148,6 +148,21 @@ check(
   (await page.textContent('#reset')) === 'Yes, restart it',
   'it asks once more',
 );
+
+// two clicks do. Then the old log is gone, also if the new machine has been on
+// for longer than the old one
+await page.click('#reset');
+await said('The machine restarts');
+await page.waitForTimeout(300);
+await page.evaluate(() => (state.milliseconds = 0));
+await page.waitForFunction(() =>
+  document.querySelector('#facts').textContent.includes('of boot 2'),
+);
+await page.waitForSelector('.line.nucleus');
+check(
+  !(await page.textContent('#lines')).includes('boot 1,'),
+  'the log of the machine before the restart is gone',
+);
 await browser.close();
 for (const b of bad) console.log('FAILED ' + b);
 console.log(`page: ${good} checks passed, ${bad.length} failed`);

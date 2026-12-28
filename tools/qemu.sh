@@ -80,11 +80,13 @@ qemu-system-x86_64 -machine q35,smm=on -accel kvm -cpu host \
 qemu=$!
 trap 'kill $qemu 2>/dev/null || true' EXIT INT TERM
 
-# how often the loader started something, and how often it found a crash record
+# how often the loader started something, how often it found a crash record, and
+# how often somebody has asked for a restart
 count() { cat "$log" 2>/dev/null | grep -ac "$1" || true; }
 silent_restart() {
     [ "$(count '^loader: .* starts at')" -gt \
-        $(($(count "^loader: the run before this one crashed") + 1)) ]
+        $(($(count "^loader: the run before this one crashed") +
+            $(count "^monitor: somebody asks for a restart") + 1)) ]
 }
 
 until="${UNTIL:-end of run}|Nothing is started"

@@ -249,6 +249,7 @@ static void file(const struct request *q, struct answer *a) {
 static void reset(const struct request *q, struct answer *a) {
     put(&a->text, "the machine restarts\n");
     reset_at = milliseconds() + 100;
+    log("monitor: somebody asks for a restart of the machine\n");
 }
 
 void routes_look(void) {

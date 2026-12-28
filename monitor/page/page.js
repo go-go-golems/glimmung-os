@@ -387,8 +387,10 @@ let looked = 0;
 async function round() {
   const s = await ask('/state').then(r => r.json());
   silent_since = 0;
-  // the machine has restarted: its log begins again
-  if (state && s.milliseconds < state.milliseconds) forget();
+  // The machine has restarted: its log begins again. The time alone does not
+  // say so, the new machine may have been on for longer when we reach it.
+  if (state && (s.boot !== state.boot || s.milliseconds < state.milliseconds))
+    forget();
   show(s);
   const news = await ask('/log?from=' + from);
   from = +news.headers.get('Glimmung-Next');
