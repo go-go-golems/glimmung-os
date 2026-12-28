@@ -151,7 +151,8 @@ the linker script and nothing else, the loader follows, as long as the address
 stays in the range that `image_check` accepts.
 
 **The physical address comes from the firmware.** The loader asks for so many
-free pages and gets `1c1dc000`. It copies the parts there and keeps the
+free pages ([AllocatePages](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#efi-boot-services-allocatepages))
+and gets `1c1dc000`. It copies the parts there and keeps the
 distances between them. The constants begin `1000` bytes after the code in
 virtual memory, so they begin `1000` bytes after it in physical memory too, at
 `1c1dd000`.
@@ -173,7 +174,8 @@ map ffffffff80001000 to 1c1dd000: indexes 511, 510, 0, 1
 ```
 
 All this time the processor still uses the firmware's own tables, in which
-every address is translated to itself. That is why the loader can write to a
+every address is translated to itself; the UEFI specification demands it for
+64-bit PCs ([section 2.3.4](https://uefi.org/specs/UEFI/2.10/02_Overview.html#x64-platforms)). That is why the loader can write to a
 physical address without any preparation. Our tables have no effect until the
 loader puts the address of the first one into CR3. The code is `map` in
 `boot/image.c`, and you write it in step 3.
@@ -527,6 +529,19 @@ run it.
   Architectures Software Developer's Manual* (325462-093US), volume 3A,
   section 5.5, and the register EFER from section 2.2.1. The firmware's
   functions are from the UEFI specification 2.10, sections 7.2 and 7.4.
+- The specification is online, and these four sections are short:
+  - [2.1.1 UEFI Images](https://uefi.org/specs/UEFI/2.10/02_Overview.html#uefi-images):
+    the firmware puts a program like our loader wherever it finds room, and
+    corrects the addresses inside of it.
+  - [2.3.4 x64 Platforms](https://uefi.org/specs/UEFI/2.10/02_Overview.html#x64-platforms):
+    "Paging mode is enabled and any memory space defined by the UEFI memory map
+    is identity mapped (virtual address equals physical address)". This is the
+    state in which our loader runs.
+  - [7.2.1 AllocatePages](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#efi-boot-services-allocatepages):
+    how the loader gets the pages for the kernel, and why the firmware chooses
+    the address.
+  - [7.4.6 ExitBootServices](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#efi-boot-services-exitbootservices):
+    how the firmware leaves.
 - **Not yet known:** nothing in this lab has run on the laptop. The repeated
   call of `ExitBootServices` has never been needed, so our code for it is
   untested.
