@@ -26,7 +26,8 @@ WhenToUse: Read before working in services/, runtimes/quickjs/, js/ or programs/
 # Services over HTTP and in JavaScript: a guide
 
 This guide is for milestone M4. You should know C and some JavaScript. Section 2
-explains what exists. Everything after it is a plan until section 12 says otherwise.
+explains what existed before. The rest was written before the code and corrected while
+it was built.
 
 ## 1. What will work at the end?
 
@@ -38,7 +39,7 @@ $ tools/glim service counter counter.js
 counter: version 1 serves
 $ tools/glim js 'const c = await use("counter"); await c.increment(1)'
 41
-$ curl .../services/counter/js/import/doc
+$ curl http://10.0.2.15:8080/services/counter/js/import/doc
 /** Add amount and return the new count. */
 increment(amount: number): Promise<number>;
 ```
@@ -79,7 +80,8 @@ Two ways were open. The programs could have a network address of their own. Then
 adapter would have to accept frames for a second hardware address, and nobody has
 tried this with the laptop's adapter. Or both share one address, and the monitor looks
 at the **TCP port**. We take the second way. Port 80 is the monitor's. All other TCP
-messages go to the programs. It needs nothing from the adapter.
+messages go to the programs, and `http` answers at port **8080**. This needs nothing
+from the adapter.
 
 ### The ring
 
@@ -154,15 +156,17 @@ Every message to a service is JSON. At the clients' endpoint only calls are acce
                                              {"error": "amount: a number is wanted"}
 ```
 
-At its control endpoint, only for `init`:
+At its control endpoint, only for `init`, a message is a line and what belongs to it.
+An answer begins with `+` or `-`, as above. So `init` never has to build or read JSON.
 
-| Message | Meaning |
-|---|---|
-| `{"load": NAME, "text": SOURCE}` | evaluate the description. The answer is the description |
-| `{"start": STATE}` | begin, with this state or `null` |
-| `{"stop": true}` | finish, and answer with the state |
-| `{"eval": TEXT}` | evaluate a line inside of the service |
-| `{"make": "import/src"}` | a generated text: also `import/doc`, `eval/doc`, `docs` |
+| Line | Rest | Answer after `+` |
+|---|---|---|
+| `load NAME` | the source | the description as JSON |
+| `compare` | the description of the version before | nothing, if every old call is still there and takes the same |
+| `start` | a state as JSON, or `null` | nothing: it is ready |
+| `stop` | | its state. It can be started again |
+| `eval` | a line | the value of its last expression as JSON |
+| `make WHAT` | | a generated text: `import/src`, `import/doc`, `eval/doc`, `docs` |
 
 A service in C can answer the same messages. For a client there is no difference.
 
@@ -231,12 +235,44 @@ later, and other requests are served meanwhile.
    http <- "counter: version 2 serves"
 ```
 
-If the new one fails in `start`, `init` starts the old source again with the same state.
-If the old one does not answer `stop` within a second, it is ended, and the new one
-begins with the state that its description says.
+The old process lives until the new one has said that it is ready. If the new one fails
+in `start`, the old one gets `start` with its own state, and its requests go on.
 
-If a service crashes, `init` starts its source again, at most three times in a minute.
-Its state is lost, and its log says so.
+These are the rules for the cases in between:
+
+- **What the old one has taken it still answers**, also after `stop`, as long as it
+  lives. If it has not finished when it is ended, its client learns that the outcome is
+  unknown. So a call that takes long should not be running during a replacement.
+- **Only one installation of a service at a time.** A second one is refused.
+- **If the old one does not hand over its state within a second**, it is ended, and the
+  new one begins as its description says. `init` writes that into the log.
+- **State is JSON**, 32 KiB at most. Promises, timers and handles are no part of it. A
+  field that is new in this version gets the value from the description. If the new
+  version cannot use the old state, it has to say so by failing in `start`.
+- **A service that crashes** is started again from its source, with an empty state, at
+  most three times in a minute. After that it stays away, and the list says why.
+- **Requests for a service that is away** wait in its endpoint until their time is over,
+  and then the client learns that nobody has taken them.
+- **A removed service**: requests that wait end at once with the same answer.
+
+### Who may do what
+
+`http` and `shell` may install, remove, read sources and evaluate lines inside of others.
+Everybody may ask for a handle to any service. That is more than most programs need. A
+service can also call the shell, but the shell offers no calls, so its rights cannot be
+borrowed. Real limits for each service come with the first service that must be kept away
+from another one.
+
+### Time
+
+| What | Limit |
+|---|---|
+| code of a service without a pause | 2 s, then it fails with an error |
+| a call, with all waiting | 10 s, or what the caller says |
+| `load` | 10 s |
+| `start`, `compare` | 5 s |
+| `stop` | 1 s |
+| a request over HTTP | 20 s |
 
 ## 8. Addresses
 
@@ -289,3 +325,14 @@ for each call.
 
 The laptop. Services that ask each other in a circle: each waits for the other until the
 time is over, and nobody detects that. Encryption: the key goes over the cable as it is.
+
+## 12. What turned out differently
+
+- **Control messages are lines and not JSON.** `init` would have had to put a source
+  into a JSON text.
+- **`compare` is asked of the new service**, because it can read JSON and `init` cannot.
+- **Who creates an endpoint is its first receiver.** `init` has no handle for itself and
+  could not have made itself one.
+- **An interrupt is told to everybody who has a handle.** `init` had one too, came first
+  and used the news up, and `http` was never woken.
+
