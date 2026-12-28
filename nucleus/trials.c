@@ -4,7 +4,11 @@
 #include "../lib/kernel/log.h"
 #include "memory/frames.h"
 
+#if defined(__aarch64__)
+#include "../arch/aarch64/arm.h"
+#else
 static const struct boot_info *boot;
+#endif
 
 /* Takes every free frame, writes its own address into it, and reads them all
  * back. If two of them were the same memory, or if one belonged to the kernel,
@@ -30,6 +34,7 @@ static void trial_memory(void) {
         "free again\n", good, all, f->free);
 }
 
+#if defined(__x86_64__)
 /* ---- instructions that fail on purpose. tests/run.sh looks for the word
  * "planted" and compares its line with what the report says. ---- */
 static void trial_null(void) {
@@ -106,21 +111,33 @@ static void trial_breakpoint(void) {
     log("trial breakpoint: and on it goes\n");
 }
 
+#endif
+
 static const struct {
     const char *name;
     void (*run)(void);
 } trials[] = {
-    { "memory", trial_memory },     { "null", trial_null },
+    { "memory", trial_memory },     { "hang", trial_hang },
+    { "breakpoint", trial_breakpoint },
+#if defined(__aarch64__)
+    { "double", trial_double },
+#else
+    { "null", trial_null },
     { "constant", trial_constant }, { "data", trial_data },
     { "divide", trial_divide },     { "address", trial_address },
-    { "stack", trial_stack },       { "breakpoint", trial_breakpoint },
-    { "neighbour", trial_neighbour }, { "hang", trial_hang },
-    { "deaf", trial_deaf },         { "leak", trial_leak },
+    { "stack", trial_stack },       { "neighbour", trial_neighbour },
+    { "deaf", trial_deaf },
+#endif
+    { "leak", trial_leak },
     { "tidy", trial_tidy },
 };
 
 void trial_start(const char *name, const struct boot_info *b) {
+#if defined(__x86_64__)
     boot = b;
+#else
+    (void)b;
+#endif
     for (size_t i = 0; i < COUNT(trials); i++)
         if (same_text(name, trials[i].name)) {
             event(EVENT_TRIAL, (u64)trials[i].run, 0);

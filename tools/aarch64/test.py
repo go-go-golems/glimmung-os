@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline checks. Pass a saved four-boot run. ACPI tables are synthetic."""
+"""Offline checks. Pass a complete saved run. ACPI tables are synthetic."""
 import json
 from pathlib import Path
 import struct
@@ -7,7 +7,9 @@ import sys
 import unittest
 
 from hostcheck import parse
-from run import check_stopped, decode, outstanding, read_meta
+from run import MODES, check_stopped, decode, outstanding, read_meta
+from run import verify_serial
+from walk import DIRECT, PAGE, TOP, check_span, physical, translate
 
 SAVED = Path("out/session")
 
@@ -26,7 +28,21 @@ class Evidence(unittest.TestCase):
         self.events = (SAVED / "hang/events.bin").read_bytes()
 
     def test_image(self):
-        self.assertEqual(read_meta()["symbols"]["_start"], 0x40080000)
+        live = read_meta()["symbols"]
+        self.assertEqual(live["_start"], 0xffffffff80000000)
+        self.assertEqual(live["__load"], 0x40080000)
+
+    def test_transcripts(self):
+        for mode in MODES:
+            with self.subTest(mode=mode):
+                text = (SAVED / mode / "serial.log").read_text()
+                verify_serial(text, mode, self.symbols)
+        bad = (SAVED / "missing/serial.log").read_text()
+        with self.assertRaises(ValueError):
+            verify_serial(bad + "trial memory: ran anyway", "missing",
+                          self.symbols)
+        with self.assertRaises(ValueError):
+            verify_serial(bad, "badalias", self.symbols)
 
     def test_memory_and_uart(self):
         self.assertEqual(decode(self.events, self.symbols),
@@ -41,7 +57,7 @@ class Evidence(unittest.TestCase):
             rows = decode(raw, self.symbols, mode)
             kept = outstanding(rows, self.symbols, mode)
             self.assertEqual(len(kept), int(mode == "leak"))
-            rows[7]["a"] = rows[6]["a"]
+            rows[4]["a"] = rows[3]["a"]
             with self.assertRaisesRegex(ValueError, "duplicate take"):
                 outstanding(rows, self.symbols, mode)
 
@@ -54,7 +70,7 @@ class Evidence(unittest.TestCase):
                 check_stopped(bad, self.symbols)
 
     def test_torn(self):
-        for offset in [0, 8, 16, 24, 32, 40, 42, 208]:
+        for offset in [0, 8, 16, 24, 32, 40, 42, 88]:
             bad = bytearray(self.events)
             bad[offset] ^= 1
             with self.assertRaises(ValueError):
@@ -68,6 +84,76 @@ class Evidence(unittest.TestCase):
         bad[104] ^= 1
         with self.assertRaisesRegex(ValueError, "payload"):
             decode(bad, self.symbols)
+
+
+class PageTables(unittest.TestCase):
+    def setUp(self):
+        self.s = json.loads((SAVED / "manifest.json").read_text())["symbols"]
+        self.data = (SAVED / "hang/tables.bin").read_bytes()
+        self.root = physical(self.s, "tables")
+
+    def page(self, va):
+        return translate(self.data, self.root, va)
+
+    def test_code_and_alias(self):
+        pc = self.s["kernel_main"]
+        pa, text = self.page(pc)
+        self.assertEqual(pa, physical(self.s, "kernel_main"))
+        clone, direct = self.page(DIRECT + pa)
+        self.assertEqual(clone, pa)
+        self.assertTrue(text & 128 and direct & 128)  # both read-only
+        self.assertFalse(text & (1 << 53))
+        self.assertTrue(direct & (1 << 53))  # alias must not execute
+        _, data = self.page(self.s["the_events"])
+        self.assertTrue(data & (1 << 53))
+        self.assertFalse(data & 128)
+
+    def test_stack_and_boundaries(self):
+        self.assertIsNone(self.page(TOP))
+        self.assertIsNone(self.page(TOP - 16 * PAGE - 1))
+        self.assertEqual(self.page(TOP - 16 * PAGE)[0],
+                         physical(self.s, "__stack_bottom"))
+        # Last byte of a page, then first and last bytes of a block.
+        for p in [0x401fffff, 0x40200000, 0x403fffff]:
+            pa, e = self.page(DIRECT + p)
+            self.assertEqual(pa, p)
+            self.assertEqual(e & 3, 3 if p < 0x40200000 else 1)
+
+    def test_exclusions_and_uart(self):
+        text = (SAVED / "hang/serial.log").read_text()
+        uart = int(text.split("PL011=")[1].split()[0], 16)
+        dt = int(text.split("DTB block=")[1].split()[0], 16)
+        self.assertIsNone(self.page(DIRECT + dt))
+        self.assertIsNone(self.page(DIRECT + dt + 0x1fffff))
+        pa, e = self.page(DIRECT + uart)
+        self.assertEqual(pa, uart)
+        self.assertEqual((e >> 2) & 7, 0)  # MAIR index zero is Device
+        self.assertIsNone(self.page(DIRECT + uart + PAGE))
+
+    def test_bounded_reads(self):
+        pc = self.s["kernel_main"]
+        for target in [self.root | 3, 0x9000003, 2]:
+            bad = bytearray(self.data)
+            struct.pack_into("<Q", bad, 511 * 8, target)
+            with self.assertRaises(ValueError):
+                translate(bad, self.root, pc)
+        with self.assertRaises(ValueError):
+            translate(self.data[:PAGE], self.root, pc)
+        with self.assertRaises(ValueError):
+            self.page(0x40080000)
+
+    def test_second_page(self):
+        bad = bytearray(self.data)
+        va = self.s["the_events"]
+        table = self.root
+        for shift in (39, 30, 21):
+            off = table - self.root + ((va >> shift) & 511) * 8
+            table = struct.unpack_from("<Q", bad, off)[0] & ~3
+        off = table - self.root + (((va + PAGE) >> 12) & 511) * 8
+        bad[off + 1] ^= 16
+        check_span(bad, self.s, "the_events", 1)
+        with self.assertRaises(ValueError):
+            check_span(bad, self.s, "the_events", 8192)
 
 
 class Acpi(unittest.TestCase):

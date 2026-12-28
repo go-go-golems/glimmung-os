@@ -20,7 +20,7 @@ def show(folder, symbols, mode):
         print("<p>Each cell represents one of the 100 allocations, in order.")
         print("An outlined cell marks a frame the trial kept.</p>")
         print('<div class="grid">')
-        for i, r in enumerate(rows[6:106]):
+        for i, r in enumerate(rows[3:103]):
             state = "kept" if r["a"] in held else "returned"
             label = f'{i} · {r["a"]:#x} · {state}'
             print(f'<span class="{state}" title="{label}">{i}</span>')

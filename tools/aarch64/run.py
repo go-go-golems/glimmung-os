@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Boot Glimmung A0 on QEMU virt and inspect a stalled guest from outside."""
+"""Boot the Glimmung nucleus on QEMU virt and inspect a stalled guest."""
 import argparse
 import hashlib
 import json
@@ -14,6 +14,8 @@ import subprocess as sp
 import sys
 import tempfile
 import time
+
+from walk import PAGE, BLOCK, RAM, END, TOP, check_span, physical, translate
 
 ROOT = Path(__file__).resolve().parents[2]
 IMAGES = ROOT / "out/arm64"
@@ -38,14 +40,61 @@ def read_meta():
     check(data[56:60] == b"ARM\x64", "bad Image header")
     off, size, flags = struct.unpack_from("<QQQ", data, 8)
     s = meta["symbols"]
-    check(off == 0x80000 and flags == 2 and s["_start"] == off + 0x40000000
-          and size == s["__image_size"] == s["pool_end"] - s["_start"],
-          "Image header does not match ELF")
-    check(s["pool_end"] - s["pool"] == 4 * 1024 * 1024, "unexpected arena")
+    check(off == 0x80000 and flags == 2 and s["__load"] == off + RAM
+          and s["_start"] == 0xffffffff80000000
+          and size == s["__image_size"] == s["__stack_bottom"]
+          - s["_start"] + 16 * PAGE, "Image header does not match ELF")
+    for name in ("kernel_main", "kernel_start", "frames_agree"):
+        physical(s, name)
     return meta
 
 
-COUNT = {"hang": 6, "leak": 206, "tidy": 207}
+COUNT = {"hang": 3, "leak": 203, "tidy": 204}
+REFUSALS = {
+    "missing": "live frame marked free", "badtable": "outside table storage",
+    "badcycle": "table visited twice", "badblock": "wrong physical address",
+    "badalias": "wrong permissions or attributes",
+    "badguard": "unexpected mapping",
+    "badhole": "incomplete map", "badtype": "invalid descriptor",
+}
+MODES = ["normal", "memory", "breakpoint", "double", *COUNT, *REFUSALS]
+HIGH = END // PAGE
+BITMAP = (HIGH + 32767) // 32768
+
+
+def expected_free(s):
+    return (END - RAM - BLOCK - s["__image_size"]) // PAGE - BITMAP
+
+
+def verify_serial(text, mode, s):
+    check("nucleus: build " in text and "nucleus: boot 1, start 1" in text,
+          "missing shared startup")
+    if mode in REFUSALS:
+        reason = "nucleus: arm walk: " + REFUSALS[mode]
+        check(reason in text and "I stop here." in text and
+              "frames are free" not in text and "trial " not in text,
+              "expected a specific refusal before the trial")
+        if mode == "missing":
+            last = s["__load"] + s["__image_size"] - PAGE
+            check(f"at {last:#x}." in text, "wrong stack page")
+        return
+    free = expected_free(s)
+    root = physical(s, "tables")
+    pages = (END - RAM - BLOCK + s["__image_size"]) // PAGE + 1
+    check(f"root={root:#x} pages={pages} TTBR0=off guard=absent" in text
+          and f"{free} of {HIGH} frames are free" in text
+          and "I stop here." not in text, "bad walker or allocator result")
+    required = {
+        "memory": (f"trial memory: {free} of {free} frames kept what was "
+                   f"written, {free} are free again"),
+        "breakpoint": f"pc={s['lab_brk']:#x} esr=0xf2000047 ERET=ok",
+        "double": f"rejected a second return of {RAM + PAGE * BITMAP:#x}",
+        "leak": f"trial leak: {free - 1} frames are free",
+        "tidy": f"trial tidy: {free} frames are free",
+        "hang": "trial hang: interrupts masked",
+        "normal": "nucleus: end of run",
+    }
+    check(required[mode] in text, "missing trial result")
 
 
 def decode(raw, s, mode="hang"):
@@ -53,9 +102,9 @@ def decode(raw, s, mode="hang"):
     count = COUNT[mode]
     check(len(raw) == 8 + count * EVENT.size and
           struct.unpack_from("<Q", raw)[0] == count, "bad length or count")
-    kinds = [1, 2, 3, 4, 6, 5]
+    kinds = [1, 2, 5]
     if mode != "hang":
-        kinds += [3] * 100 + [4] * (count - 107) + [7]
+        kinds += [3] * 100 + [4] * (count - 104) + [7]
     out = []
     previous = 0
     for i, expected in enumerate(kinds):
@@ -68,14 +117,8 @@ def decode(raw, s, mode="hang"):
         previous = ticks
         out.append(dict(number=number, ticks=ticks, a=a, b=b,
                         kind=NAMES[kind], cpu=cpu))
-    high = s["pool_end"] // 4096
-    bitmap_pages = (high + 32767) // 32768
-    free = 1024 - 1 - bitmap_pages
-    frame = s["pool"] + (1 + bitmap_pages) * 4096
-    trial = "wait_here" if mode == "hang" else "trial_" + mode
-    values = [(1, 0), (free, high), (frame, free - 1), (frame, free),
-              (s["lab_brk"], 0x3c), (s[trial], 0)]
-    check([(r["a"], r["b"]) for r in out[:6]] == values, "bad event payload")
+    values = [(1, 0), (expected_free(s), HIGH), (s["trial_" + mode], 0)]
+    check([(r["a"], r["b"]) for r in out[:3]] == values, "bad event payload")
     return out
 
 
@@ -83,10 +126,10 @@ def outstanding(events, s, mode):
     """Which addresses have no matching return? Check counts separately."""
     held = set()
     free = events[1]["a"]
-    first = events[2]["a"]
-    for row in events[6:-1]:
+    first = RAM + BITMAP * PAGE
+    for row in events[3:-1]:
         p = row["a"]
-        check(first <= p < s["pool_end"] and p % 4096 == 0, "bad frame")
+        check(first <= p < s["__load"] and p % PAGE == 0, "bad frame")
         if row["kind"] == "take":
             check(p not in held, "duplicate take")
             held.add(p)
@@ -95,7 +138,7 @@ def outstanding(events, s, mode):
             held.remove(p)
         check(row["b"] == free - len(held), "wrong free count")
     check(events[-1]["a"] == events[-1]["b"] == 0, "bad end event")
-    expected = {events[6 + 41]["a"]} if mode == "leak" else set()
+    expected = {events[3 + 41]["a"]} if mode == "leak" else set()
     check(held == expected, "wrong outstanding frames")
     return sorted(held)
 
@@ -163,10 +206,19 @@ def inspect(work, s, serial, timeout, proc, mode):
     regs = request(stream, "human-monitor-command", **args)
     (work / "regs.txt").write_text(regs)
     print(check_stopped(regs, s))
+    root = physical(s, "tables")
+    length = physical(s, "__stack_bottom") - root
+    check(length == 10 * PAGE, "unexpected table pool")
+    request(stream, "pmemsave", val=root, size=length, filename="tables.bin")
+    pages = (work / "tables.bin").read_bytes()
+    check(len(pages) == length, "short page table dump")
+    check_span(pages, s, "kernel_main", 4)
+    check(translate(pages, root, TOP - 17 * PAGE) is None, "mapped guard")
     size = 8 + COUNT[mode] * EVENT.size
     for name, sym, size in [("events.bin", "the_events", size),
                             ("log.bin", "the_log", 8 + len(serial))]:
-        request(stream, "pmemsave", val=s[sym], size=size, filename=name)
+        pa = check_span(pages, s, sym, size)
+        request(stream, "pmemsave", val=pa, size=size, filename=name)
     log = (work / "log.bin").read_bytes()
     check(log == struct.pack("<Q", len(serial)) + serial,
           "guest memory log differs from UART")
@@ -189,7 +241,7 @@ def trial(mode, accel, meta, timeout, dest):
         work = Path(tmp)
         uart = work / "serial.log"
         err = work / "qemu.log"
-        observe = mode != "normal"
+        observe = mode in COUNT
         args = [QEMU, "-machine", "virt,gic-version=3", "-accel", accel,
                 "-cpu", "host" if accel == "kvm" else "cortex-a72",
                 "-m", "256M", "-smp", "1", "-display", "none", "-nodefaults",
@@ -205,9 +257,8 @@ def trial(mode, accel, meta, timeout, dest):
             proc = sp.Popen(args, cwd=work, stdin=sp.PIPE,
                             stdout=sp.PIPE, stderr=fp)
         try:
-            goal = {"hang": b"HANG sealed=6 DAIF=masked\n",
-                    "normal": b"PASS sealed=6 PSCI=SYSTEM_OFF\n",
-                    "leak": b"OBSERVE leak\n", "tidy": b"OBSERVE tidy\n"}[mode]
+            goal = (b"trial hang: interrupts masked\n" if mode == "hang"
+                    else b"nucleus: end of run\n")
             while True:
                 serial = uart.read_bytes() if uart.exists() else b""
                 if goal in serial:
@@ -221,9 +272,7 @@ def trial(mode, accel, meta, timeout, dest):
                     raise TimeoutError("waiting for guest marker")
                 time.sleep(.02)
             print(serial.decode("ascii"), end="")
-            want = [b"GLIMMUNG A0 EL1", b"double-give=rejected", b"ERET=ok"]
-            check(all(p in serial for p in want) and b"FAIL" not in serial,
-                  "bad boot transcript")
+            verify_serial(serial.decode("ascii"), mode, meta["symbols"])
             if observe:
                 time.sleep(.08)
                 inspect(work, meta["symbols"], serial, timeout, proc, mode)
@@ -255,7 +304,7 @@ def main():
     arg = argparse.ArgumentParser(description=__doc__)
     arg.add_argument("--accel", default="auto", choices=("auto", "tcg", "kvm"))
     arg.add_argument("--test", default="all",
-                     choices=("all", "normal", "hang", "leak", "tidy"))
+                     choices=("all", *MODES))
     arg.add_argument("--save", type=Path, help="new directory for evidence")
     arg.add_argument("--timeout", type=int, default=15, choices=range(1, 301),
                      metavar="SECONDS")
@@ -277,8 +326,7 @@ def main():
                     image=meta["Image"])
         (opts.save / "run.json").write_text(json.dumps(info, indent=2) + "\n")
         shutil.copyfile(IMAGES / "manifest.json", opts.save / "manifest.json")
-    modes = ["normal", "hang", "leak", "tidy"]
-    for mode in modes if opts.test == "all" else [opts.test]:
+    for mode in MODES if opts.test == "all" else [opts.test]:
         trial(mode, accel, meta, opts.timeout, opts.save)
     print(f"\nCompleted {opts.test} on {accel}")
 

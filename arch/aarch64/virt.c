@@ -21,6 +21,9 @@ int read_virt(const u8 *dt, struct board *board) {
     if (total > 2 * 1024 * 1024 || (u64)dt + total > 0x50000000 ||
         pos > total || names > total || slen > total - pos ||
         nlen > total - names) return 0;
+    board->dt_block = (u64)dt & ~(u64)(BLOCK - 1);
+    if (board->dt_block < RAM + BLOCK ||
+        (u64)dt + total > board->dt_block + BLOCK) return 0;
     u32 end = pos + slen, ac = 0, sc = 0;
     int depth = 0, chosen = 0, uart = 0, memory = 0, psci = 0;
     u64 addr = 0, size = 0;
@@ -64,9 +67,9 @@ int read_virt(const u8 *dt, struct board *board) {
                 if (KEY("device_type")) memory = matches(p, len, "memory");
                 if (psci && KEY("method")) board->hvc = matches(p, len, "hvc");
                 if (chosen && KEY("bootargs")) {
-                    board->hang = matches(p, len, "trial=hang");
-                    board->leak = matches(p, len, "trial=leak");
-                    board->tidy = matches(p, len, "trial=tidy");
+                    if (len < 7 || len > sizeof board->trial + 6 ||
+                        memcmp(p, "trial=", 6) || p[len - 1]) return 0;
+                    memcpy(board->trial, p + 6, len - 6);
                 }
             }
 #undef KEY
@@ -75,8 +78,7 @@ int read_virt(const u8 *dt, struct board *board) {
             return depth == 0 && ac == 2 && sc == 2 && board->hvc &&
                    board->ram == 0x40000000 && board->bytes == 0x10000000 &&
                    board->uart && board->uart < board->ram &&
-                   !(board->uart & 3) &&
-                   (board->uart & 0x1fffff) <= 0x200000 - 0x34;
+                   !(board->uart & (PAGE - 1));
         } else if (tok != 4) return 0;
     }
     return 0;

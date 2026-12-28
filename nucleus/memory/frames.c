@@ -80,7 +80,7 @@ const char *frames_start(struct frames *f, const struct boot_info *boot,
     return 0;
 }
 
-/* The Arm lab has a fixed arena. Its real page-table check is still to come. */
+/* The Arm implementation of frames_agree is in arch/aarch64/walk.c. */
 #if defined(__x86_64__)
 /* ---- the comparison with the page tables ---- */
 static int must_be_taken(const struct frames *f, u64 physical, const char *what,

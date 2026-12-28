@@ -28,34 +28,36 @@ def main():
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
         flags = ["--target=aarch64-none-elf", "-O2", "-ffreestanding",
-                 "-fno-builtin", "-fno-stack-protector", "-mgeneral-regs-only",
+                 "-fno-pic", "-mcmodel=small", "-fno-builtin",
+                 "-fno-stack-protector", "-mgeneral-regs-only",
                  "-mno-outline-atomics", "-mstrict-align",
                  "-ffunction-sections", "-fdata-sections",
                  "-fno-unwind-tables", "-Wall", "-Wextra", "-Werror",
                  "-gdwarf-4", "-gline-tables-only", "-fdebug-compilation-dir=.",
                  "-I."]
-        units = [arm / u for u in ("entry.S", "main.c", "virt.c")]
+        units = [arm / u for u in ("entry.S", "main.c", "virt.c",
+                                    "map.c", "walk.c")]
         units += [Path(u) for u in (
             "lib/base/base.c", "lib/kernel/events.c", "lib/kernel/log.c",
-            "nucleus/memory/frames.c", "nucleus/memory/balance.c")]
+            "lib/kernel/start.c", "lib/kernel/build_id.c", "nucleus/main.c",
+            "nucleus/trials.c", "nucleus/memory/frames.c",
+            "nucleus/memory/balance.c")]
         objects = []
         for unit in units:
-            obj = t / (unit.stem + ".o")
+            obj = t / (str(unit).replace("/", "-") + ".o")
             extra = ["-g0"] if unit.suffix == ".S" else []
             sp.run([cc, *flags, *extra, "-c", unit, "-o", obj], check=True)
             objects.append(obj)
         elf = t / "lab.elf"
-        sp.run([ld, "-static", "--gc-sections", "-T", arm / "link.ld",
-                *objects, "-o", elf], check=True)
+        sp.run([ld, "-static", "--build-id=sha1", "--gc-sections", "-T",
+                arm / "link.ld", *objects, "-o", elf], check=True)
         nm = sp.check_output([prefix + "nm", "-n", elf], text=True)
         syms = {x[2]: int(x[0], 16) for l in nm.splitlines()
                 if len(x := l.split()) == 3}
-        if "frames_agree" in syms or "table_agrees" in syms:
-            raise SystemExit("unexpected x86 walker in guest")
-        keep = ["_start", "pool", "pool_end", "the_events", "lab_brk",
-                "the_log", "wait_here", "frames_start", "frame_take",
-                "frame_give",
-                "event", "log", "__image_size", "trial_leak", "trial_tidy"]
+        keep = ["_start", "__load", "__image_size", "kernel_main",
+                "kernel_start", "frames_agree", "tables", "__stack_bottom",
+                "__ro", "__rw", "the_events", "lab_brk", "the_log",
+                "wait_here", "trial_hang", "trial_leak", "trial_tidy"]
         sp.run([prefix + "objcopy", "-O", "binary", elf, t / "Image"],
                check=True)
         out = ROOT / "out/arm64"

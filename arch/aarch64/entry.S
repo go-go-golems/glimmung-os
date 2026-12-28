@@ -30,7 +30,30 @@ enter:
     b.hs    2f
     stp     xzr, xzr, [x1], #16
     b       1b
-2:  bl      start              // x0 is still QEMU's FDT pointer
+2:  bl      prepare            // x0 = FDT, returns physical boot record
+    // The initial low RX block is only for this jump. No stack accesses.
+    mrs     x1, sctlr_el1
+    ldr     x2, =0x81005        // WXN, I, C, M
+    orr     x1, x1, x2
+    ldr     x3, =high
+    msr     sctlr_el1, x1
+    isb
+    br      x3
+high:
+    ldr     x1, =0xffffffffc0000000
+    mov     sp, x1
+    adr     x1, vectors
+    msr     vbar_el1, x1
+    mrs     x1, tcr_el1
+    orr     x1, x1, #(1 << 7)   // EPD0
+    msr     tcr_el1, x1
+    isb
+    msr     ttbr0_el1, xzr
+    isb
+    tlbi    vmalle1
+    dsb     sy
+    isb
+    bl      kernel_main         // x0 is still the physical record
 park:
     wfe
     b       park
