@@ -225,8 +225,7 @@ when a process becomes ready and another processor sleeps.
 page is taken from a space while another processor runs a program in it, that one has to
 forget it first. Our programs have one thread, and a space only loses pages when its
 process ends. So it is enough that a process is not running anywhere when its space is
-taken apart: whoever ends a process that runs elsewhere interrupts that processor and
-waits until it has let go.
+taken apart. Section 7 says how that is reached without waiting.
 
 **The NMI of the monitor** needs a stack for each processor, too. Until now two held
 processors would have overwritten each other's registers.
@@ -234,7 +233,72 @@ processors would have overwritten each other's registers.
 Is one lock too slow? One entry takes a microsecond or two. With seven processors that
 all ask without a pause, they would wait for each other. We measure before we divide it.
 
-## 7. Decisions
+## 7. The rules in detail
+
+A reader of the first draft asked what happens in the cases that it left open.
+
+**A driver that ends.** Clearing "bus master" stops new accesses, but some can be on
+their way. The unit's answer to "forget" comes after those have finished (it is asked to
+*drain* them). The nucleus waits at most 10 ms for this answer, and it reads it from
+memory, so it needs no interrupt and nobody else. Without the answer the pages stay
+taken for ever and belong to nobody, a line in the log says how many, and `device_open`
+refuses this device until the machine starts again. Interrupts of a device without a
+driver are counted and otherwise ignored, and its interrupt is masked.
+
+**A refused address** of a device is reported in the log with the address, once a second at
+most. The driver is not ended. It may be the only way to the machine, and nothing was
+damaged.
+
+**Memory for a device is not given back** while its driver runs. It ends with the driver.
+
+**`iommu=none`** is a line in `glimmung.cfg`, read by the nucleus at its start. Then
+`device_memory` gives pages that lie side by side in physical memory, and the call returns
+where. The driver adds the difference to each address. This one function is different in
+both cases.
+
+**Shared memory** counts handles and spaces that show it. The handles of an ended process
+are closed, and its space is gone, so they do not count. Only `init` creates it and shows
+it to others. Nobody can take it away from a running process.
+
+**A ring after the end of one side.** `init` starts `usb` again only after it has set the
+counters of both rings to 0 and has told `http` with a message to forget its place. Frames
+in between are lost, and TCP repeats them. A half-written frame is never read, because the
+counter had not been raised.
+
+**Signals** are remembered as one bit for each process that has a handle. Several signals
+before anybody looks are one. One that is sent before the wait is not lost.
+
+**Kept state.** The promise is: *if the list of services says that the store works*, a
+change of a kept field is safe before the call is answered. Without a store, calls are
+answered, and the list says "nothing is kept". Changes outside of a call, in a `start`
+function for example, are looked at after it as well. If a call fails with an error, its
+changes are kept all the same, since they are in the state. If the answer gets lost, the
+client learns that the outcome is unknown, as with every call.
+
+**Which value wins** when the store opens late? If somebody has changed a kept field since
+the start, this newer value wins and is written to the store. Otherwise the kept one is
+used.
+
+**`forget NAME`** removes the installed source and leaves its settings. Installing it again
+finds them. Kept fields that the description does not have any more are left alone.
+
+**When does the store open?** `usb` tells `init` when a card is there and passes the checks,
+also hours later. There is no fixed time. An installed version then takes the place of the
+one in the bundle as with every installation: requests wait, and state is handed over.
+
+**The lock and other processors.** The lock is taken on entries from programs and from the
+sleep, with interrupts off. The NMI never takes it. It only writes registers down.
+
+To end a process that runs on another processor, its end is only *ordered*: the lock
+holder marks it and interrupts the other processor. That one enters the nucleus, waits
+its turn for the lock, sees the mark, and takes the process apart itself. So nobody ever
+waits for a processor while holding the lock. `process_stop` returns when the end was
+ordered, and the report comes with `wait`, as for every end.
+
+Waiting for the IOMMU happens with the lock held. It takes microseconds, or 10 ms once,
+after which the device is given up.
+
+## 8. Decisions
 
 - **The driver's address is the device's address.** *Consequence:* no function that
   translates, and no table in the driver. But a driver can only use memory below 512 GiB
@@ -247,7 +311,7 @@ all ask without a pause, they would wait for each other. We measure before we di
   the engine.
 - **One lock.** *Consequence:* see above.
 
-## 8. The steps
+## 9. The steps
 
 1. **Several processors.** *Try:* two loops and a client, on three processors.
    `tests/run.sh replace` with four of them, and all older tests.
@@ -259,7 +323,7 @@ all ask without a pause, they would wait for each other. We measure before we di
 6. **Blocks and the store.** *Try:* section 1, with the power taken away.
 7. **Settings and installed services.**
 
-## 9. What this does not show
+## 10. What this does not show
 
 The laptop. Its IOMMU has two units, and the first one belongs to the graphics, on which
 the firmware's picture depends. Devloop's notes say that neither looks into the

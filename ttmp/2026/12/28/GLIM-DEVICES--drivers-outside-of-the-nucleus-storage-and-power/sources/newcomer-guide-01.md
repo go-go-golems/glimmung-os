@@ -1,0 +1,44 @@
+**The problem**
+
+Today the **monitor** is a second kernel that owns the USB controller. It drives the network card and card reader, and SQLite runs on top of it. The goal is to delete that second kernel: the USB driver should be an ordinary program under the nucleus, so the machine can start, run services, and survive a driver crash without a privileged fallback.
+
+A driver is not automatically safe as a user program because of **direct memory access**. The processor checks page tables; the USB controller does not. A driver can give the controller an address, and the controller writes there later, after the driver has exited and its pages belong to someone else. The nucleus’s page tables therefore protect programs from each other, but not memory from devices.
+
+The proposed fix is an **IOMMU**. Each device gets its own translation tables. When a driver needs device-visible memory, it calls `device_memory`; the nucleus maps those pages into both the driver’s tables and the device’s tables at the same numerical address. The driver can then put that address in a controller command, and the IOMMU translates it. If the driver exits, the nucleus first stops the device from starting new transfers, then empties the device tables and waits for the IOMMU to confirm it has forgotten them, and only then releases the pages. If the confirmation never comes, the pages leak; a timer is not evidence that the device can no longer write.
+
+**A normal use**
+
+The machine starts without the monitor. `init` creates a shared ring and starts `usb`, `http`, and the JavaScript services. `usb` is a C program built from the USB code that used to live in the monitor; it serves the network ring and a block endpoint for the card. `http` cannot tell whether the monitor or the `usb` program is serving the ring. A little later, `store` opens: a C program containing SQLite and `files.c`, running on blocks supplied by `usb`. It replaces bundle-installed services with installed versions and hands kept settings to services already running.
+
+A user installs `counter`. The service has a state description: `value` is temporary, while `goal` is kept until changed. When a call changes `goal`, `host.js` notices, writes it to `store`, and waits for the store’s answer before answering the client. The power is cut. On restart, `value` returns to its initial 40 because it was never kept; `goal` returns as 75 because it was kept and installed services come back from the store.
+
+**A failure**
+
+While files are being sent, `usb` ends. The nucleus clears bus mastering on the controller, empties the device’s translation tables, asks the IOMMU to forget cached translations, waits for confirmation, and only then returns the driver’s pages. Meanwhile `init` still holds the shared ring, so `http` does not lose the memory. A new `usb` process starts, resets the controller as its first action, and reconnects. No other program’s memory is corrupted even if the controller was writing when its driver died. If `usb` tries to make the device write to an address absent from the device tables, the IOMMU refuses it and the nucleus reports the address.
+
+**What exists, what is proposed**
+
+The guide says plainly that it is “a plan, written before the code.” Existing pieces are the nucleus, process isolation and messages, `init`, `http`, JavaScript services, the monitor’s working USB/network/card code, and SQLite tested against simulated power loss. The monitor currently supplies what the new design needs. Proposed are the IOMMU integration and `device_*` calls, shared memory and signals, the standalone `usb` program, block and store protocols, reconciliation, kept-state persistence, and symmetric multiprocessing with one nucleus lock. The statement that the USB code “moves” is a refactoring plan, not a description of current files.
+
+**Where I first had to guess**
+
+I first guessed what `shared_show` means: who may map shared memory into whom, whether a mapping pins the object, whether mappings can be removed, and how a process gets a handle. I also guessed that a signal wakes exactly one sleeping waiter, that a signal sent before the wait is not lost, and that signals disappear with their handles. None of that is stated. I guessed that `device_registers` maps controller registers rather than ordinary RAM, and that the nucleus can still reach a device after its driver dies. I guessed that `iommu=none` means identity mapping of the driver’s address space, not merely allowing one special page. I guessed that the store endpoint is trusted and reachable only by `init`. These are guesses, not consequences of the rules.
+
+**Contradictions and open cases**
+
+*Driver ending.* “A time that has passed proves nothing” is the right safety rule, but no completion protocol or timeout policy is given. Clear-bus-master itself may race with a transfer already in flight; presumably the IOMMU invalidation handles that, but the order and acknowledgement are not specified. If confirmation never arrives, the process can die while its pages remain pinned forever. Who owns those pages then? Does anything reset the device if no new driver ever starts? An IOMMU fault during normal operation is worse: “the nucleus reports the refused address” does not say whether it kills the driver, resets the device, or merely logs while the device keeps trying. Interrupts from a device after its driver’s handle is closed, and device-visible memory that a driver wants to release while still alive, are also undefined.
+
+*Shared memory.* “Lives as long as somebody has a handle for it or has it in its space” leaves reference counting vague. Does a handle held by a dead process count? Does a temporary mapping count? Can a process map another process’s shared object, and with what permission? A ring shared by `init`, `usb`, and `http` is memory-safe after `usb` dies, but it may contain a half-written frame or stale indices. Nothing says how a new `usb` resets that protocol. Signals have no obvious queueing, multiple-waiter, or send-after-destruction rule.
+
+*Kept state.* The unconditional promise “a client that has got an answer can rely on it” conflicts with “if the card is missing, everything works, nothing is kept.” If the store is absent, either kept changes cannot be answered durably, or the promise must be weakened. During the interval before the store opens, which value wins if a service changes a kept field that the store already knows? The comparison is “after each call,” so background changes, failed calls, and calls changing several kept fields are undefined. If the durable write succeeds but the answer is lost, a retry can apply the change twice; no request identity or idempotency rule appears. `forget NAME` does not say whether settings are deleted. Schema changes after reinstalling a service are unmentioned.
+
+*Start order.* “A second later” is a delay, not an event. A slow card could make the store look permanently absent, then arrive late. Replacing a bundle service after it has already served clients raises questions about in-flight calls, open endpoints, and whether the bundle service is stopped or simply shadowed. Giving settings to running services does not say whether this is a call, whether it can fail, or how it interacts with a change already made locally. If `iommu=none` is a stored setting, it cannot be read before the store exists; it must presumably be a boot setting, but the guide does not say so.
+
+*Several processors and one lock.* “Programs run at the same time” and “the nucleus does one thing at a time” coexist only if the lock protects nucleus state, not user memory. Interrupt handlers and the NMI must not take that lock if the interrupted processor may already hold it, or the system self-deadlocks; if they do not take it, their access to shared state is unprotected. The remote-stop rule for tearing down a space has a sharper problem: the requester holds the global lock, the target may be spinning to enter the nucleus, and the interrupt used to stop that target must not itself require the lock. Also, tearing down a driver under the lock while waiting for IOMMU invalidation stalls every nucleus entry, and if completion depends on an interrupt or another nucleus action, it deadlocks. The guide correctly notes that a process must not run anywhere while its tables are destroyed, but does not specify how “not running” is established without these races.
+
+<summary>
+This turn: Explained the M5 guide, tracing normal and failure paths, separating existing work from proposals, and identifying ambiguities and conflicts.
+Session so far: Single explanatory response; no code changes or tool use.
+Issues: Teardown, shared-memory lifetime, kept-state durability, reconciliation races, and SMP lock/stop rules remain underspecified.
+Next steps: Clarify those contracts before implementation, especially store-unavailable semantics and cross-processor teardown.
+</summary>
