@@ -121,8 +121,10 @@ flowchart LR
 | [`nucleus/`](nucleus/README.md) | the kernel |
 | `abi/` | what a program can ask of the nucleus |
 | `programs/` | the programs. `init` is the first one and starts the others. `demo=NAME` in the settings chooses what it shows |
+| `runtimes/quickjs/` | the program `js`: a JavaScript engine, and the few functions through which a script reaches the nucleus |
+| `js/` | what that program runs |
 | [`monitor/`](monitor/README.md) | the second kernel: USB, network, HTTP, its page, and the history of all runs in SQLite |
-| [`vendor/`](vendor/sqlite/README.md) | code of others: SQLite |
+| `vendor/` | code of others: [SQLite](vendor/sqlite/README.md), [QuickJS](vendor/quickjs/README.md), and the [mathematics](vendor/musl/README.md) of musl |
 | [`tools/`](tools/README.md) | build it, start it, look into it |
 | `tests/` | `tests/run.sh` starts whole machines in the simulator and checks what they say |
 | `handbook/`, `reports/` | the labs and the reports |

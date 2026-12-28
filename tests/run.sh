@@ -144,14 +144,17 @@ test_trouble() { shows trouble; }
 test_turns() { shows turns; }
 test_thousand() { shows thousand; }
 test_fates() { shows fates; }
+# the engine answers lines, stops a loop, and survives the end of its memory
+test_js() { shows js && grep "js goes on with" \
+    "out/run/test-$name/serial.txt"; }
 # another program in the bundle, and the same nucleus, byte for byte
 test_same_nucleus() {
     cp out/card/nucleus.elf "$out/$name.elf"
     rm -rf "$out/$name-tree"
     mkdir -p "$out/$name-tree/out"
-    cp -r abi arch boot lib monitor nucleus programs tools vendor \
+    cp -r abi arch boot js lib monitor nucleus programs runtimes tools vendor \
         "$out/$name-tree/"
-    cp -r out/sqlite "$out/$name-tree/out/"
+    cp -r out/sqlite out/quickjs "$out/$name-tree/out/"
     cp programs/trouble.c "$out/$name-tree/programs/newcomer.c"
     "$out/$name-tree/tools/build.sh" &&
         grep -q newcomer "$out/$name-tree/out/card/programs.bin" &&

@@ -99,7 +99,7 @@ i64 memory_lend(i64 process, u64 there, const void *mine, u64 bytes) {
 }
 
 i64 process_load(const char *name, const void *file, u64 bytes, u64 most,
-                 u64 *entry) {
+                 u64 stack_pages, u64 *entry) {
     if (program_check(file, bytes, PROGRAM_NET, entry)) return BAD_ADDRESS;
     i64 process = process_create(name, most), bad = 0;
     if (process < 0) return process;
@@ -110,8 +110,8 @@ i64 process_load(const char *name, const void *file, u64 bytes, u64 most,
             (u32)part.may_write, (u32)part.may_run });
     if (!bad)
         bad = memory_add(&(struct memory_order){
-            process, PROGRAM_STACK_TOP - PROGRAM_STACK_PAGES * PAGE,
-            PROGRAM_STACK_PAGES * PAGE, 0, 0, 1, 0 });
+            process, PROGRAM_STACK_TOP - stack_pages * PAGE,
+            stack_pages * PAGE, 0, 0, 1, 0 });
     if (!bad) return process;
     handle_close(process);
     return bad;

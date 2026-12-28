@@ -1,5 +1,5 @@
 #!/bin/sh
-# build.sh — build the loader and the kernels into out/.
+# build.sh — build the loader, the kernels and the programs into out/.
 set -eu
 cd "$(dirname "$0")/.."
 rm -rf out/obj
@@ -50,6 +50,34 @@ fi
 program="--target=x86_64-unknown-elf -fno-pic
     -fno-omit-frame-pointer -fno-optimize-sibling-calls -fno-builtin $common"
 
+# QuickJS and its mathematics, for the program js. It is compiled when one of
+# its files or an option has changed, because that takes 40 seconds. What the
+# program does not use, the linker leaves out: it needs sections for that.
+runtime="$program -nostdlibinc -isystem runtimes/quickjs/include
+    -ffunction-sections -fdata-sections"
+engine="$runtime -std=gnu11 -fno-math-errno -g1 -w
+    -DCONFIG_VERSION=\"$(cat vendor/quickjs/VERSION)\""
+js=out/quickjs
+engine_is() {
+    # wherever this folder is, it is the same engine
+    { echo "$engine" | sed "s|$PWD||"; clang --version
+      cat vendor/quickjs/*.[ch] vendor/musl/*.[ch] \
+          runtimes/quickjs/include/*.h runtimes/quickjs/include/*/*.h; } |
+        sha1sum
+}
+if ! engine_is | cmp -s - $js/made-from; then
+    echo "build.sh: compiling QuickJS"
+    rm -rf $js
+    mkdir -p $js
+    for folder in vendor/quickjs vendor/musl; do
+        (cd $folder && sha256sum --quiet -c SHA256SUMS)
+    done
+    for source in vendor/quickjs/*.c vendor/musl/*.c; do
+        clang $engine -c "$source" -o "$js/$(basename "$source" .c).o"
+    done
+    engine_is >$js/made-from
+fi
+
 # compile KIND SOURCE...: prints the names of the object files
 compile() {
     kind=$1
@@ -69,6 +97,7 @@ shared_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c boot/crash.c \
     lib/base/base.c lib/kernel/*.c)
 nucleus_objects=$(compile kernel nucleus/*.c nucleus/*/*.c lib/program/*.c)
 program_objects=$(compile program programs/lib/*.c lib/program/*.c lib/base/base.c)
+runtime_objects=$(compile runtime runtimes/quickjs/*.c)
 monitor_objects="$(compile kernel monitor/*.c monitor/*/*.c monitor/*/*.S \
     boot/image.c boot/symbols.c) $sql/sqlite3.o"
 
@@ -89,7 +118,10 @@ for source in programs/init.c $(ls programs/*.c | grep -v '/init.c$'); do
     llvm-objcopy --strip-all "out/programs/$name.elf" "out/obj/$name.elf"
     bundled="$bundled out/obj/$name.elf"
 done
-python3 tools/bundle.py out/card/programs.bin $bundled
+ld.lld -static --gc-sections -T programs/program.ld -z max-page-size=4096 \
+    -o out/programs/js.elf $runtime_objects $js/*.o $program_objects
+llvm-objcopy --strip-all out/programs/js.elf out/obj/js.elf
+python3 tools/bundle.py out/card/programs.bin $bundled out/obj/js.elf js/*.js
 # how each file was compiled, for editors and for reader/
 { echo "["; cat out/obj/*.json | sed '$ s/,$//'; echo "]"; } \
     >out/compile_commands.json

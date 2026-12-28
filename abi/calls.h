@@ -34,7 +34,8 @@ enum call {
     CALL_TAKE,    /* endpoint, to, room, struct taken * -> bytes */
     CALL_REPLY,   /* request, from, bytes */
 
-    CALL_MEMORY_MORE, /* address, bytes: new pages for the program itself */
+    CALL_MEMORY_MORE, /* address, bytes: new pages for the program itself. If
+                       * they are more than its limit allows, it gets none */
     CALL_MEMORY_LEND, /* process, address there, address here, bytes. Only memory
                        * that was lent to this program and never goes away */
     CALLS

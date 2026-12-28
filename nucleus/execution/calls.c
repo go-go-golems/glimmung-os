@@ -88,9 +88,11 @@ static int in_a_program(u64 address, u64 bytes) {
     return address % PAGE == 0 && bytes && bytes % PAGE == 0 &&
            address < PROGRAM_END && bytes <= PROGRAM_END - address;
 }
-/* If there is not enough, what was added stays. */
+/* More than its limit allows is refused as a whole. Otherwise a program that
+ * asks until it is refused would have no page left for its messages. */
 static i64 more_memory(struct process *p, u64 address, u64 bytes) {
     if (!in_a_program(address, bytes)) return BAD_ADDRESS;
+    if (bytes / PAGE > p->space.most - p->space.pages) return NO_ROOM;
     for (u64 at = 0; at < bytes; at += PAGE)
         if (!space_add(&p->space, address + at, MAP_WRITE | MAP_NO_RUN))
             return NO_ROOM;

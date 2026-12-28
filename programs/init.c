@@ -2,6 +2,7 @@
  * what takes the place of what. Until there is a system to run, the settings say
  * what it shows: demo=NAME. */
 #include "../lib/program/bundle.h"
+#include "../runtimes/quickjs/js.h"
 #include "lib/counter.h"
 #include "lib/program.h"
 
@@ -15,13 +16,17 @@ static void check(int good, const char *what) {
 }
 
 /* ---- starting and ending programs ---- */
-static i64 prepare(const char *name, u64 *entry) {
+static i64 prepare_with(const char *name, u64 most, u64 stack, u64 *entry) {
     const u8 *bundle = (const void *)PROGRAM_BUNDLE;
     const struct bundle_entry *e;
     for (u64 i = 0; (e = bundle_at(bundle, bundle_bytes, i)); i++)
         if (same_text(e->name, name))
-            return process_load(name, bundle + e->offset, e->bytes, 64, entry);
+            return process_load(name, bundle + e->offset, e->bytes, most, stack,
+                                entry);
     return NO_SUCH_HANDLE;
+}
+static i64 prepare(const char *name, u64 *entry) {
+    return prepare_with(name, 64, PROGRAM_STACK_PAGES, entry);
 }
 static i64 begin(const char *name, u64 argument) {
     u64 entry;
@@ -219,11 +224,90 @@ static void show_fates(void) {
     say("every request has the end that it should have");
 }
 
+/* ---- JavaScript ---- */
+enum { JS_PAGES = 4096 };
+/* the program that evaluates lines, and where it takes them */
+static i64 begin_js(i64 *at) {
+    u64 entry;
+    i64 p = prepare_with("js", JS_PAGES, JS_STACK_PAGES, &entry);
+    *at = endpoint_create();
+    check(p > 0 && *at > 0 && grant(p, *at, MAY_TAKE) > 0 &&
+              !memory_lend(p, PROGRAM_BUNDLE, (void *)PROGRAM_BUNDLE,
+                           ROUND_UP(bundle_bytes, PAGE)),
+          "js could not be prepared");
+    endpoint_bind(*at, p);
+    process_start(p, entry, PROGRAM_STACK_TOP - 8, bundle_bytes);
+    return p;
+}
+static char answer[MESSAGE + 1];
+/* the line must have no " and no \ */
+static i64 evaluate(i64 at, const char *line) {
+    char question[512];
+    struct text t = { question, sizeof question, 0 };
+    put(&t, "{\"eval\": \"%s\"}", line);
+    i64 got = ask(at, question, t.length, answer, MESSAGE,
+                  now() + 5000ull * MS);
+    answer[MAX(got, 0)] = 0;
+    return got;
+}
+
+static void show_js(void) {
+    static const struct { const char *line, *answer; } lines[] = {
+        { "1 + 1", "{\"value\":2}" },
+        { "0.1 + 0.2", "{\"value\":0.30000000000000004}" },
+        { "2n ** 100n", "{\"value\":\"1267650600228229401496703205376\"}" },
+        { "'aXbX'.replace(/X/g, '-')", "{\"value\":\"a-b-\"}" },
+        { "JSON.parse(JSON.stringify({ a: [1, null, 'x'] }))",
+          "{\"value\":{\"a\":[1,null,\"x\"]}}" },
+        { "Math.sin(1)", "{\"value\":0.8414709848078965}" },
+        { "(async () => (await 6) * 7)()", "{\"value\":42}" },
+        { "const six = await 6; six * 9", "{\"value\":54}" },
+        { "throw new Error('no')", "{\"error\":\"Error: no\"}" },
+        { "1 +", "{\"error\":\"SyntaxError: " },
+        { "(function f() { f() })()", "{\"error\":\"InternalError: stack " },
+        { "for (;;);", "{\"error\":\"InternalError: interrupted\"}" },
+        { "(async () => { await 1; for (;;); })()",
+          "{\"error\":\"InternalError: interrupted\"}" },
+        { "3 * 3", "{\"value\":9}" },
+    };
+    struct process_report r = { 0 };
+    i64 at, begun = (i64)now(), p = begin_js(&at);
+    for (u32 i = 0; i < COUNT(lines); i++) {
+        i64 before = (i64)now(), got = evaluate(at, lines[i].line);
+        u64 us = (u64)((i64)now() - before) / 1000;
+        u64 n = strlen(lines[i].answer);
+        int good = got >= (i64)n && !memcmp(answer, lines[i].answer, n);
+        if (!i) {
+            process_ask(p, &r);
+            say("js is ready after %llu us and has %llu pages",
+                now() / 1000 - (u64)begun / 1000, r.pages);
+        }
+        say("%s -> %s (%lld, %llu us)", lines[i].line, answer, got, us);
+        check(good, lines[i].line);
+    }
+    /* All the memory that it can get. It may survive that or not; nobody else
+     * notices. */
+    i64 got = evaluate(at,
+                       "(() => { for (const all = [];;) all.push([all]) })()");
+    process_ask(p, &r);
+    say("all memory -> %s (%lld), and js %s with %llu pages", answer, got,
+        r.state == PROCESS_RUNS ? "goes on" : "has ended", r.pages);
+    check(got > 0 ? !memcmp(answer, "{\"error\"", 8) : r.state > PROCESS_RUNS,
+          "the limit of js's memory");
+    check(r.pages + MESSAGE / PAGE < JS_PAGES, "it has room for its messages");
+    if (r.state == PROCESS_RUNS)
+        check(evaluate(at, "4 * 4") > 0 && same_text(answer, "{\"value\":16}"),
+              "js goes on after that");
+    process_stop(p);
+    farewell(p);
+    handle_close(at);
+}
+
 static const struct { const char *name; void (*show)(void); } shows[] = {
     { "replace", show_replace }, { "wrong", show_wrong },
     { "trouble", show_trouble }, { "turns", show_turns },
     { "thousand", show_thousand }, { "fates", show_fates },
-    { "stay", show_stay },
+    { "stay", show_stay }, { "js", show_js },
 };
 
 i64 program(u64 argument) {

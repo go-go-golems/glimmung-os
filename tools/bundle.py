@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
-"""bundle.py TO PROGRAM.elf ... — put programs into one file, which the loader
-brings along (lib/program/bundle.h). The first one is started by the nucleus."""
+"""bundle.py TO FILE ... — put programs and texts into one file, which the
+loader brings along (lib/program/bundle.h). The first one is started by the nucleus. A
+program NAME.elf gets the name NAME, and every other file keeps its own."""
 import os, struct, sys
 
 to, files = sys.argv[1], sys.argv[2:]

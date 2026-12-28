@@ -1,7 +1,7 @@
-/* bundle.h — several programs in one file, as tools/bundle.py writes it, and
- * the parts of one of them. Everything in here comes from outside and is checked
- * before it is used. The nucleus needs it for the first program, and that one
- * for all others. */
+/* bundle.h — programs and texts for them in one file, as tools/bundle.py writes
+ * it, and the parts of one program. Everything in here comes from outside and
+ * is checked before it is used. The nucleus needs it for the first program, and
+ * that one for all others. */
 #pragma once
 #include "../base/base.h"
 
@@ -14,7 +14,7 @@ struct bundle {
     u64 count;
     struct bundle_entry entries[];
 };
-/* Program number i, or 0: there are fewer, or the file is damaged. */
+/* File number i, or 0: there are fewer, or the file is damaged. */
 const struct bundle_entry *bundle_at(const void *file, u64 bytes, u64 i);
 
 /* A part of a program that has to be in memory: bytes in_file from there, and
