@@ -1,0 +1,176 @@
+# First-reader report on the Glimmung OS roadmap
+
+I read the whole document, start to finish, including section 15 and the Later list. I am a JavaScript developer with basic C and HTTP, and I have never built an OS or worked with the F12 project. Below is what I understood, where I got stuck, and what I would change to make it teachable.
+
+## What I think the design is
+
+The document proposes a small privileged **nucleus** that owns memory mappings, execution, message passing and device access, while everything policy-like—supervision, registry, JavaScript services, networking, storage, UI, compiler—lives in replaceable user-mode programs. Services are addressed through **endpoints** and authorized through **capabilities**; a client holds a handle, and replacing a service changes who owns the receive right on the endpoint, not the client's handle. Four decisions frame it: JavaScript as a system primitive, HTTP as the "development UART" (section 1 and section 3), Blink as the common UI toolkit, and compilation as a system primitive. The roadmap runs M1 bootstrap → M2 nucleus → M3 native HTTP and the first real device path → M4 live programmable headless system → M5 hardware/persistence → M6 Blink desktop → M7 compiler/self-hosting. The current repository has research and a roadmap, not an OS binary (section 1, "Status and scope").
+
+That is a coherent story. The parts I grasped best were the service declaration and replacement narrative (sections 6 and 9), the HTTP service addressing (section 7), and the milestone demonstrations (section 14), because each one gives a concrete operation and a visible result.
+
+## Where I got lost, needed prerequisites earlier, or lost motivation
+
+### Section 1: the map arrives before the cast
+
+The opening diagram names "supervisor", "registry", "inspector", "compiler", "storage and drivers" before any of them are defined. I inferred them, and section 5 later confirms them, but on first read I was nodding at boxes rather than understanding who may ask whom. A short "cast of characters" box after the nucleus/init definition would fix this: supervisor, registry, inspector, image, instance, service, request, endpoint, capability, handle.
+
+Also, "HTTP is the development UART" is explained parenthetically, which is good, but "UART" is still a hardware word I only half know. One clause—"a serial channel a developer can use to inspect and control the machine"—does the job.
+
+### Section 2: the F12 experiments are vivid but front-loaded
+
+"run 50, generation 146" and "the old two-client, 100-replacement G2 workload" later in M2 assume I know what a run and a generation are. I eventually mapped "generation" to service version, but "G2" is never defined where I could find it. The three experiments are strong teaching stories—replacement while clients continue, the object-file dependency cycle, the scheduling/power tradeoff—but as a newcomer I do not know the F12 codebase, and the document opens with several pages of its internal history. Section 2 does say "They will not be required to compile the new system," which helps, but I would state more plainly: "These are prior-art observations; you do not need F12 knowledge to follow the rest." Then I could read section 2 as evidence rather than prerequisite.
+
+The dependency-cycle point in section 2 ("message --> idle loop --> window surfaces") is clear once the arrows are named. The scheduling table is also clear as a lesson, though "Each time the desk used its whole turn it fell behind those workers again" would land better with one sentence explaining what a "turn" is at that point, or a forward pointer to section 4's scheduling discussion.
+
+### Section 3: boot concepts are mostly fine, but a few terms are used before definition
+
+The boot record contents are concrete and useful. "Physical address" and "virtual address" are defined right where I needed them, and the warning about passing pointers into the loader's address space is memorable. But:
+- "one-shot alarm" and "monotonic clock" appear in the boot sequence before section 4 explains monotonic time.
+- "interruptible idle" appears here and in section 4 before "interrupt" or "IRQ" is defined; IRQ only gets defined in section 10.
+- "firmware variables" are described functionally ("named firmware variables"), which is enough to follow, but I did not know whether they are like UEFI variables, files, or something else. The text hedges correctly ("Check whether firmware runtime services are usable"), so this is a teaching gap rather than a contradiction.
+
+The dependency-order tree is clear, and the clarification that "HTTP first means the first externally interactive milestone is HTTP" is important. I would put that sentence earlier, right under the tree, because otherwise M1/M2 appearing before HTTP feels like a contradiction with the "HTTP is the development UART" claim.
+
+### Section 4: the strongest definitions, but two kernel-internal passages need help
+
+The objects worth learning first—frame, address space, process, thread, endpoint, capability, handle—are the best definitions in the document. The request-7 walkthrough is excellent. The wait race is explained well: check and registration must be one protected operation, recheck before idle with interrupts enabled.
+
+Two places lost me:
+1. "Use a saved register frame and an explicit pending operation for blocked calls. Keeping a chain of sleeping kernel calls would conceal which work is left on resumption." I think this means: do not implement a blocking syscall by recursively entering the scheduler; instead return to a common dispatch point with an explicit record of what the thread is waiting for. As a basic-C developer I could not reconstruct that from the sentence alone. A four-line sketch of the wrong stack ("trap → syscall → wait → scheduler → another syscall…") versus the right shape would fix it.
+2. "Charge elapsed execution to a shared program account, even when siblings finish a turn together." I inferred "siblings" means threads of the same process, and "program account" means the process's CPU budget, but "siblings" and "program" are not tied to the process/thread definitions just above. One clause would remove the ambiguity.
+
+The rest—choosing a thread is separate from choosing a wake time, no accumulated credit for sleep, the one-CPU check-and-register rule—reads clearly and feels like good operating-systems teaching.
+
+### Section 5: "two starts" is subtle
+
+The image/instance/service/request/boot distinctions are very clear and useful. The startup diagram is readable. But "There are two starts here. The CPU must be running the new program before a JS declaration can produce a description. That process can wait for admission before it runs its first operational callback." I had to reread three times. I think it means: first the supervisor creates and starts the process so it can execute its declaration and propose an interface; then, after the supervisor validates that proposal and grants operational handles, the process is admitted to run normal calls. A small two-column timeline—"start for setup" versus "admit for service"—would make this concrete, especially since section 6's JS example depends on the same idea.
+
+The recovery-boundary paragraph is good: naming which component can still answer when another fails prevents vague "the system recovers" claims. I especially liked "Do not claim the network can diagnose its own loss while the cable is disconnected."
+
+### Section 6: the most teachable section for me, with two small gaps
+
+As a JavaScript developer, this was the section where I felt most at home. The counter declaration is complete, the `fn 1` explanation ("neither the function's source nor a token another process can invoke") is precise, and the three execution moments—declaration/configuring, handler, dynamic description—are clearly separated. The fragment example and the captured `done` name are well explained. The setting/range/missing-setter sequence is a nice concrete error case. The DAG `order` example is easy to verify.
+
+Small gaps:
+- `bench.service`, `bench.info`, `bench.programs` appear as if known. The text says "retaining the F12 developer vocabulary," which tells me it is old vocabulary, but not what `bench` is. One line—"`bench` is the old developer/console object; in Glimmung these operations live behind the development interface"—would help a newcomer in section 6 rather than section 7.
+- QuickJS is introduced as "the engine F12 already runs without the graphical stack." For a first-day reader, say in one clause that QuickJS is a small embeddable JavaScript engine. V8 only gets contrasted in section 11; I did not need the contrast yet, but I did need to know what kind of thing QuickJS is.
+- "The generator's `call(id)` ... Publish only the descriptive data needed by the recipient" makes me wonder what bytes actually cross for a JS service: the source bundle, the description, or both? Section 7's `/source` and install-bundle discussion later answers this, but a sentence here or a forward pointer would prevent me from imagining that function objects are shipped.
+
+### Section 7: very clear, one wording hazard
+
+The route table and the language-specific URL design are clear, and the "three choices are independent" paragraph finally made the C / JavaScript / SQL example click. The `doc` versus `docs` distinction is exactly the kind of detail a reader needs. The `db` JSON example is readable, and "The presence of `eval` in this sketch advertises POST" is slightly awkward but understandable.
+
+One real wording hazard: in the paragraph after the Scheme/Common Lisp/Go client-module discussion, the text says "Its `/eval/src` handler is specifically for JS. The new scheme generalizes the source resource wherever meaningful." Right after the word "Scheme" as a language, lowercase "scheme" reads like the language. I initially parsed it that way and had to correct myself. Replace with "this URL design" or "the new layout."
+
+The authorization paragraph correctly defers enrollment to the M3 ticket ("Use an established secure transport and provisioning mechanism"). As a reader I want to know whether that means TLS, SSH, a pairing ceremony, or something else, but the document explicitly marks it as an open decision for that ticket, so I do not count it as a gap in this guide.
+
+### Section 8: clear
+
+The outer HTTP request versus inner service request distinction is the single most helpful thing in this section; without it I would have conflated the developer shell with the counter service. The numbered walkthrough and the illustrative trace are easy to follow. "Where time can be lost" is clear, and the note that the wake means "look at the queue again" ties back to section 4 nicely. The deadline-propagation paragraph—convert the host's duration to an absolute machine-monotonic deadline at entry—is the kind of concrete rule I can remember.
+
+### Section 9: the replacement table and crash table need a narrated example
+
+The planned-change table (validate, detach, hand over, publish) and the drain/handover explanation are clear. The honest note that "there is a real interval without a receiver" is valuable.
+
+The crash table is the one place where I had to reverse-engineer the lesson. The columns are "Keep queued work" and "Retry unanswered work"; the rows are failure points; the values are "1, answered", "0, unknown", "1, unknown", "2, answered". The prose says they are "observed final values from a small model, not a run of an OS," and that "The middle rows are indistinguishable to the nucleus." I think the intended reading is:
+
+- If the crash happens after the request is enqueued but before it is taken, either policy produces one increment, because the queued request is still the one that gets taken.
+- If the crash happens after `take` but before the increment, the queued copy is gone, so "keep queued" never applies the increment (0, unknown), while retry safely applies it once (1, answered)—safe only because the increment had not happened.
+- If the crash happens after the increment but before the reply, "keep queued" leaves the external count at 1 with an unknown client outcome, while retry applies it again (2)—the double-increment case.
+- If the reply was accepted, both are 1, answered.
+
+The sentence "The middle rows are indistinguishable to the nucleus" then means the nucleus, seeing only "taken", cannot know whether the second middle row's increment executed. I got there, but I needed to narrate two rows myself. Add a short walk-through of the "Taken" row and the "Incremented" row, and state explicitly that the table is counterfactual: these are what each policy would produce from the same crash point. That turns a potentially confusing table into the clearest proof of the "never replay a taken request" rule.
+
+The lifetime list ("A local variable normally ends with its instance..." etc.) and the kernel-handover warning are clear and useful.
+
+### Section 10: good, but acronyms come quickly
+
+DMA, IOMMU, IRQ, and the driver API are defined well enough to follow. "A timeout cannot prove a device has forgotten an address" is a strong line. The two regression-test stories—a USB write after halt landing in a page table, three old completions arriving at a new driver's buffers—make the teardown requirement concrete. The storage stack diagram is easy to read, and "A write accepted by a service, an acknowledged flush and a row found after power loss are three different observations" is exactly the kind of distinction I would not have known to make.
+
+Power and suspend are understandable at the level presented. "Sleep experiments on the F12 require Manuel's go and someone at the power button" is a sensible operational caveat. I do not know what the F12 "research disk" is, but the warning not to target it is unambiguous.
+
+### Section 11: the two-engine distinction finally explains earlier material
+
+The QuickJS/V8 separation ("A page's JavaScript owns its document and responds to input. A service's JavaScript owns its service state.") is clear here, and I wish I had had that one sentence back in section 6 when QuickJS first appeared. The port requirements list is dense but readable as a requirements list rather than a tutorial. "Do not grow the nucleus into an implementation of all the operating systems a library has previously run on" is memorable.
+
+The press-to-visible-number walkthrough is concrete and separates queueing, running, painting, presentation, and the whole interval the person waits—useful. The managed-buffer paragraph honestly states the first-implementation tradeoff. The two browsing contexts discussion is clear, and the old failures—the desk copy that could not acknowledge a picture despite matching source, and the audio wake that turned into a poll—illustrate the grant-by-instance and wake-check rules in a way I can remember.
+
+### Section 12: the compiler example is clear, but one connection is implicit
+
+The compiler service example and its figure are easy to follow. "A service's description IR alone is not an executable representation of a lambda" is a subtle point. I think it means: the section 6 IR only carries call signatures and descriptions (`fn 1` is just a local index), so compiling needs real source or a computation graph. A half-sentence tying that back to `fn 1` would make it land without a reread.
+
+The self-hosting discussion is good because it separates three things I would otherwise blur: building in a guest, producing a verified artifact, and booting the whole system. The source edit that changed 92,414 bytes without changing file length is a great argument for comparing bytes, not sizes. The final paragraph—edit a visible diagnostic on the laptop, rebuild, boot, observe over HTTP, rerun the counter—gives me a concrete end-to-end test.
+
+### Section 13: the map is clear
+
+I can see where loader, nucleus, ABI, libraries, system programs, runtimes, JS, drivers, services, apps, host tools, tests, and book live. "Create files as the first caller appears" is a helpful discipline. The build rules and the review question "If this component changes, what must be rebuilt or restarted?" are easy to apply. I do not have enough OS experience to judge the directory boundaries, but as a reader I can navigate the tree.
+
+### Section 14: strong structure
+
+The repeated question / demonstration / first lesson format is excellent. Each milestone has a result I can imagine trying, not just a feature list. "These are dependencies between demonstrations, not a ban on investigating later work" is a good clarification. "When to check a box" is concrete and honest about simulator versus laptop evidence.
+
+The one undefined reference remains M2's "old two-client, 100-replacement G2 workload." I would either define G2 there or say "the replacement workload described in section 2" and move the name into section 2.
+
+### Section 15 and Later: good exercises, but I cannot run them from this attachment alone
+
+The three exercises map cleanly to sections 2, 9, and 6, and the text is honest about what each does and does not establish ("Replaying edges does not rebuild anything"; the counter script "does not run HTTP, Blink or the proposed nucleus"). The F12 reading list by question is useful if I have that repo. The measurements and reports list is long; as a newcomer I would treat it as optional further reading, and I would appreciate one sentence saying so. The Later list is clear and appropriately defers binary layouts, tool versions, other runtimes, hardware protocols, and other machine ports.
+
+The phrase "You can try the following exercises now, before writing a loader" assumes I have the ticket directory. With only this document, I cannot execute them. That is a context issue rather than a flaw in the guide, but it affects the "first action" question below.
+
+## What I think runs today, and my first action
+
+Based on the document itself:
+
+- The new `glimmung-os` repository contains research and a roadmap; it has no operating system binary (section 1, "Status and scope").
+- What demonstrably runs are the ticket exercises in section 15: dependency replay in Python, the take-boundary model in Python, and the counter experiment in Node using the F12 grammar and generators. The counter script runs declaration, generator, fragment, live doc, setting validation, ordering, and a local client/handler call in one host process; it does not run HTTP, Blink, or the proposed nucleus.
+- The F12 host description suite reported 186 checks, 0 failed at the recorded revision. Some hardware operations in that suite are represented by stand-ins.
+- The old F12 system itself existed, but it is prior art, not the new Glimmung OS.
+
+If I had the ticket directory, my first action would be `node scripts/03-counter.mjs /path/to/f12` and then reading `sources/counter.txt`, because that is the concrete artifact closest to "a service declaration becomes a client." My second action would be the section 15 Python exercises to see the crash-table lesson and the dependency cycle for myself. With only this attachment, my first action would be to read section 4 and section 6 carefully and then ask for access to the ticket scripts and an F12 checkout; I could not verify "what runs today" directly from the document alone.
+
+## Teaching gaps versus contradictions or open decisions
+
+I want to separate these clearly, because most of my friction is editorial rather than architectural.
+
+**Teaching gaps (fixable without changing the design):**
+- Section 1 diagram uses supervisor, registry, inspector, and compiler before defining them; a cast list would fix it.
+- IRQ, interrupt, timer alarm, and monotonic clock are used before their first definitions; a glossary or first-use clauses would fix it.
+- Section 2's F12 history is front-loaded and uses "run", "generation", and later "G2" without definitions; framing it as optional prior art and defining or pointing to those terms would fix it.
+- Section 4's "saved register frame and explicit pending operation" and "siblings finish a turn together" passages assume kernel-implementation experience; a small wrong/right sketch and a process/thread restatement would fix them.
+- Section 5's "two starts" needs a short timeline.
+- Section 6 introduces `bench` and QuickJS as known things; one clause each would fix it.
+- Section 7's lowercase "scheme" right after the Scheme language is genuinely ambiguous; replace with "URL layout" or similar.
+- Section 9's crash table needs a narrated row-by-row example and an explicit "counterfactual final values" label.
+- Section 12's "IR is not an executable lambda" needs a pointer back to section 6's `fn 1`.
+- Section 15 assumes ticket files exist; that is fine in context but worth stating.
+
+**Actual contradictions or internal tensions I checked:** I did not find a design contradiction. The one place that can look contradictory is section 9: the table shows different final counts for "Taken" and "Incremented", while the next sentence says the two are indistinguishable to the nucleus. I read that as consistent once the table is understood as counterfactual outcomes under two supervisor policies and the sentence refers to what the nucleus knows at crash time. Clarifying that resolves the appearance. The relationship between M1/M2 and "HTTP is the development UART" is also consistent once the "first externally interactive milestone" sentence is noticed; moving that sentence earlier would prevent a false alarm. The relationship between the diagram in section 1 and the boot order in section 3 is explicitly addressed ("It is not a startup order"), which I appreciated.
+
+**Open engineering decisions the document deliberately defers:** binary encodings and wire layouts, exact ABI/register conventions, tool versions and resource budgets, the M3 enrollment/protection ceremony, the compiler backend and target choice, power/suspend thresholds, and other machine ports. Those are marked as child-ticket or later work; I do not count them as gaps. The one place I wanted more specificity was the M3 secure transport ("Use an established secure transport and provisioning mechanism"), but the document explicitly says that ceremony belongs to that ticket, so that is a deliberate boundary.
+
+## Best teaching order, as I would experience it
+
+The overall order—nucleus, then execution/communication, then HTTP, then JS services, then hardware/storage, then Blink, then compiler—is the right dependency order, and I would not reshuffle the milestones. For the document's presentation, I would adjust the reading path:
+
+1. Keep section 1, but add the cast-of-characters/glossary box and move the "HTTP first means first externally interactive milestone" clarification up under the section 3 dependency tree (or reference it from section 1).
+2. Treat section 2 as an optional prior-art excursion, clearly labeled, with "run", "generation", and "G2" either defined or removed. I could then read it as evidence rather than as required background.
+3. Keep sections 3–5, with the small additions above: first-use definitions for interrupt/IRQ/timer/monotonic clock, the wrong/right blocked-call sketch in section 4, and the two-start timeline in section 5.
+4. Consider moving the concrete counter declaration from section 6 to just after section 1 as a "here is the thing we are trying to run" example, then refer to it in section 6. As a JS developer, seeing the actual counter early would have given me a handle for every abstract term that followed.
+5. Keep sections 6–9 as the headless story; they are the heart of the guide. Add the section 9 table narration and the section 6 `bench`/QuickJS definitions.
+6. Keep sections 10–12 in place; they depend on the service and execution model. Add the section 12 tie-back and fix the section 7 wording.
+7. Keep sections 13–15 and Later; make the F12 reading list and reports list visibly optional further reading. Add a short "what exists in the repository today" reminder near section 15, since the status statement is far back in section 1.
+
+## Prioritized fixes
+
+1. **Add a cast/glossary with first-use definitions** for supervisor, registry, init, boot record, page table, interrupt/IRQ, timer alarm, monotonic clock, QuickJS, V8, and the image/instance/service/request distinctions. This removes the most repeated friction across sections 1–6 and 10–11.
+2. **Narrate the section 9 crash table** with the "Taken" and "Incremented" rows, label the values as counterfactual outcomes under each policy, and rephrase "middle rows are indistinguishable" to state exactly what the nucleus knows at crash time.
+3. **Frame section 2 and F12 references as optional prior art**, define "run", "generation", and "G2" or replace them with plain descriptions, and add one sentence that F12 knowledge is not required to follow the new design.
+4. **Add a two-start timeline in section 5** showing start-for-setup versus admit-for-service.
+5. **Define `bench` and QuickJS where section 6 first uses them**, and tie section 12's "IR is not an executable lambda" back to section 6's `fn 1`.
+6. **Fix the "scheme" wording in section 7** to "this URL layout" or similar; it currently collides with the Scheme language mentioned just above.
+7. **Flag section 4's kernel-internal sentence** ("saved register frame and explicit pending operation") as implementation guidance with a short wrong/right sketch, and restate "siblings" as "threads of the same process."
+8. **Make "what runs today and what to try first" an explicit short box near the top**, since the status statement in section 1 and the exercises in section 15 are far apart and a newcomer may not connect them.
+
+These are teaching-layer fixes. The architecture itself reads as consistent, and the places where the document is unsure—the enrollment ceremony, wire formats, backend choice, measurement thresholds—are explicitly handed to child tickets rather than left as hidden contradictions.
+
+END OF REVIEW

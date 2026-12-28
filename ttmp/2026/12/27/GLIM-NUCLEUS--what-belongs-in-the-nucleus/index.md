@@ -29,9 +29,16 @@ first observable headless boot. Each implementation gets its own ticket.
 [One request through Glimmung](design-doc/01-one-request-through-glimmung.md)
 records the original investigation of the privileged boundary.
 
-The [unlisted Gist](https://gist.github.com/wesen/92f317e1d827a9bba4a8811dbeb7216f)
-and the PDF in `/ai/2026/12/27/GLIM-NUCLEUS` on reMarkable are snapshots
-of guide 02. Use the local guide for subsequent revisions.
+The revised guide starts with a JavaScript counter and introduces
+devloop, the earlier laptop OS, before drawing conclusions from it.
+The [first review](sources/first-reader.txt) and
+[follow-up reading](sources/second-reader.txt) are independent
+new-developer simulations by DeepSeek 4.1 Flash in Pi.
+
+The current PDF is **Glimmung OS Roadmap and Implementation Guide
+Second Edition** in `/ai/2026/12/27/GLIM-NUCLEUS` on reMarkable.
+The original PDF and [unlisted Gist](https://gist.github.com/wesen/92f317e1d827a9bba4a8811dbeb7216f)
+preserve the first edition.
 
 ## Repeat the experiments
 

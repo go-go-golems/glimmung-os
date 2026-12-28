@@ -7,9 +7,13 @@ Topics:
 DocType: reference
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/sources/first-reader.txt
+      Note: New developer review of guide 02 at f7b86e1
+    - Path: repo://ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/sources/second-reader.txt
+      Note: Independent reading of the revised draft and outstanding questions
 ExternalSources: []
-Summary: "Source investigation, dependency measurement and receiver replacement model."
+Summary: Source investigation, dependency measurement and receiver replacement model.
 LastUpdated: 2026-12-27T20:16:15.779083977-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -560,3 +564,201 @@ with the two generator outputs and the evaluator documentation in
 
 An unlisted Gist can be read by anyone with its URL. The parent ticket
 stays active. M1 through M7 remain implementation work.
+
+## Step 7: Read the roadmap as a new developer
+
+The first edition followed the implementation sequence in places where
+the reader needed a different order. I asked an independent Pi session to
+read the entire first edition at `f7b86e1` before changing it. I retained
+the earlier edition in Git and kept the review separate from the guide.
+
+### Prompt context
+
+**User prompt (verbatim)**
+
+> review and revise the design doc so as to be pedagogical, motivation each section and explaining the necessary prerequisites in order ot introduce things in an understandable order. Have it review by a new developer persona using deepseek-4.1-flash in pi, and then use their comments on what they didn't undersand or found confusing or thought was not provided in the proper order.
+>
+> Then upload to remarkable again.
+
+**Interpretation and intent** • Use the requested model to find breaks
+in the explanation, fix them in guide 02, and send a separate edition
+so the first PDF can keep its annotations.
+
+### What I did
+
+Checked the ticket and installed Pi 1.8.0. The review prompt lives in
+`sources/first-reader-prompt.txt`. I supplied it and only the original
+guide to a fresh Pi process in tmux with session saving, project context,
+skills, tools and MCP disabled. Enabled the Lunaroute provider explicitly.
+
+### Why
+
+The reviewer should encounter the same gaps as a reader who has only
+the PDF. An independent model response is a simulated onboarding review,
+not evidence of understanding by a human intern.
+
+### What didn't work
+
+`pi --help` and `pi --list-models deepseek` first encountered
+`EROFS: read-only file system, mkdir '/home/manuel/.pi/agent/trust.json.lock'`.
+Running the commands with workspace permission resolved that. With all
+extensions disabled the catalogue said `No models matching "deepseek-4.1-flash"`.
+Enabling only `@lunaroute/pi-extension` restored the exact requested entry.
+
+### First reading before editing
+
+My own reading of the original, informed by the earlier design work,
+found the replacement table easy to follow. The preceding chapters left
+a few gaps. Section 2 measured scheduling before section 4 introduced
+threads. Section 3 used the boot record before explaining its address
+convention. Sections 4 and 8 called the same destination both a handle
+and E without walking through the translation. The reader could try the
+local counter only after reaching section 15. Bring a first observation
+forward, teach the minimum vocabulary for each transition and explain
+each measurement where the mechanism matters.
+
+### Additional prompt context
+
+**User clarification (verbatim)**
+
+> the reader doesn't know the previous work, so things like "what the first system taught us" must be written out to explain what it is even abbout.
+
+Treat the former system as a subject to teach. Introduce the machine,
+old project, test setup, two callers, version number and accumulated
+answer count before giving any totals. The earlier OS and the proposed
+OS share the name Glimmung.
+
+### Evidence for the revision
+
+- The F12 `README.md` under “Where it stands” and
+  `notes/diary/2026-12-25-99-a-start-that-asks-nobody.md` distinguish an
+  independent microSD boot from the earlier Ubuntu-assisted procedure.
+- The F12-SERVICES ticket's `scripts/06-replace.py` and
+  `sources/06-replace-laptop.txt` show what each caller checked. The
+  old echo service returned its input and a version. The teaching
+  counter returns a new value. They share a question about replacement.
+- F12 `204af8b2043e`, `kernel/message.c:207–230,261–279,380–398`
+  distinguishes queuing from setting `q->taken`, checking the sender of
+  an answer, and handling owner death. That is evidence for one rule.
+  Per-process endpoint handles in guide 02 are proposed.
+- `js/grammar.js:986–998` returns a description and local functions.
+  `js/describe.js:9–20` produces caller code. `js/host.js:43–62,353–374`
+  separates instance state from the description and dispatches submitted
+  lines. Use the generated JS and local exercise as an entry to this.
+- Old `kernel/kmain.c:602–609` gives a concrete case where simulator
+  state hid a missing CPU setup step. The prior run 50 and run 49 logs
+  in the guide show different scheduling and idle experiments.
+
+### What worked
+
+Pi returned the completed report in `sources/first-reader.txt` with
+exit status zero. Its author understood the milestones, the HTTP versus
+service requests and the replacement mechanism, but had inferred that
+a kernel generation might be a service version.
+
+### What I learned
+
+`kernel/handover.c:96–105` increments a kernel generation. A service
+version changes independently. An additional evidence correction matters
+for the idle test. Lines 1–3 of the run 49 power log record the two
+network warnings before the test. The later failure line alone cannot
+place those warnings in either measured interval.
+
+### What was tricky to build
+
+The guide must support a reader with only the PDF as well as one with
+two checkouts. Make the first prediction possible on the page and tell
+each reader what the optional commands add.
+
+### Review decisions before revision
+
+| First-reader observation | Action |
+|---|---|
+| Several boxes in the opening diagram are unexplained. | Start with the real declaration, introduce each actor by what it does for the call and simplify the diagram. |
+| The older OS, G2, run and generation are unclear. | Teach the old system and echo experiment from first principles. Drop G2 shorthand. Move the scheduling and idle results to their mechanisms. |
+| The timer and interrupt terminology arrive late. | Teach clock, alarm, trap and retained record before the boot sequence. |
+| The blocked call and shared CPU account require inference. | Show the saved return for one caller. Explain why accounting follows the process. |
+| The process already runs when the service starts. | Give a supervisor and candidate timeline before the JS host loop. |
+| The JS host, engine and transported bytes are unclear. | Name the contexts at first use and show source, description, call and result separately. |
+| The URL wording collides with the Scheme language. | Use “URL layout” and motivate the client and evaluation branches separately. |
+| The middle rows of the crash table appear contradictory. | Walk the two cuts twice, once with the experimenter's access and once with only the kernel's observations. |
+| Later chapters and reading list assume prior knowledge. | Give each chapter an entry question, distinguish the SD media, connect compiler input to the local function ID and make provenance optional. |
+
+The review found no reason to change the milestones. Keep the proposed
+ABI, pairing, compiler backend and measured budgets open where appropriate.
+The guide will teach reasons and examples without specifying them here.
+
+### Revision and second reading
+
+Moved the actual declaration into the opening, explained the earlier
+laptop project and its experiments, and kept the two build orders
+explicit. The description and client are taught first. The HTTP listener
+is built before the JS runtime. The early sections now specify what
+a reader with the PDF, this ticket, or both repositories can do.
+
+A second fresh `lunaroute/deepseek-4.1-flash` session in Pi read the
+revised draft with `sources/second-reader-prompt.txt`. It had no access
+to the first report. It distinguished kernel generation from service
+version, traced request 7, distinguished the two crash observations,
+identified the M3 and M4 boundary and read the historical power result
+correctly. See `sources/second-reader.txt`. Both reviews were model
+simulations. I also reread the revised document in full.
+
+The follow-up review asked for explicit prerequisites. I added an M1
+readback test before trusting the fault record, made the M3 permission
+sequence explicit, clarified the meaning of the service installation
+input and changed the replacement table to say that A finishes only
+work already taken. I kept the existing string and typed-array distinction
+from `js/bench.js:1393–1398` instead of inventing a new encoding. Firmware
+retention remains to be verified on the target. A display diagnostic
+alone would not satisfy the milestone.
+
+### What warrants a second pair of eyes
+
+The model reports do not decide what the kernel should implement.
+Review the evidence boundary in sections 1–3, the native-only
+replacement exercise in M2, and the pairing decision in M3 before
+starting those tickets.
+
+### What should be done in the future
+
+Keep this roadmap active. The first implementation belongs in M1.
+
+### Code review instructions
+
+Compare guide 02 with `f7b86e1`. Start with the counter and the earlier
+OS in sections 1–2, then compare the questions in `sources/first-reader.txt`
+with sections 3–9 and the second report. Section 15 gives the commands.
+The Gist remains the first edition.
+
+### Technical details
+
+Both runs used Pi print mode in separate tmux sessions with the
+repository resource wrapper. Each invocation included exactly the
+guide and its corresponding prompt. From this ticket directory, the
+review command for the first pass was equivalent to the following.
+
+```sh
+pi --no-session --no-extensions --no-skills --no-tools --no-mcp \
+  --no-context-files --no-prompt-templates --no-approve \
+  -e /home/manuel/.pi/agent/npm/node_modules/@lunaroute/pi-extension \
+  --provider lunaroute --model deepseek-4.1-flash --print \
+  @design-doc/02-glimmung-os-roadmap-and-implementation-guide.md \
+  @sources/first-reader-prompt.txt
+```
+
+The second pass used `@sources/second-reader-prompt.txt`. The review
+processes exited successfully. The final Markdown incorporates subsequent
+clarifications and differs from the draft used in the second pass.
+
+The three commands in section 15 reproduced the archived results. The
+two service declarations matched the executable exercise. All eight JS
+examples passed `node --input-type=module --check` and both JSON blocks
+parsed. Checked local links, the seven task titles and ticket health.
+No laptop code changed or ran. Cloud upload returned the receipt below.
+
+```text
+OK: uploaded Glimmung OS Roadmap and Implementation Guide Second Edition.pdf -> /ai/2026/12/27/GLIM-NUCLEUS
+```
+
+The new name preserves the first PDF. Physical tablet sync was not tested.

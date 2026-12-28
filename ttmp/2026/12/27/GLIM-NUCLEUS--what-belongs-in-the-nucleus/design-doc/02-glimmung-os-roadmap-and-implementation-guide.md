@@ -20,200 +20,362 @@ RelatedFiles:
       Note: Milestone outcomes
 ExternalSources: []
 Summary: Build Glimmung from a headless F12 boot to a self-hosted OS with programmable services and a shared Blink desktop.
-LastUpdated: 2026-12-27T20:38:32.235796366-05:00
+LastUpdated: 2026-12-27T21:38:38-05:00
 WhatFor: Explain the system boundary, reusable F12 code, developer interfaces and milestones.
 WhenToUse: Start here before opening an implementation ticket or reviewing a change to the architecture.
 ---
 
 # Glimmung OS roadmap and implementation guide
 
-## 1. The first thing you should be able to do
+## 1. What does it take to run one line of JavaScript?
 
-Boot a Framework Laptop 12 with no working graphics driver. From a second
-computer, ask it which programs are running. Send it a JavaScript service
-that counts completed jobs. Ask the service to increment its count from
-40 to 41. Replace the implementation while a client is using it. Find out
-which instance answered, what it was allowed to do, and how long the
-client waited.
+Imagine that you are building the operating system for a Framework
+Laptop 12. Its x86-64 processor can execute instructions, but you
+have no software yet to put a picture on its display. You change a
+program and start the laptop.
+The screen stays black. How do you tell whether your program ran?
+If it got stuck, how do you replace it without losing the rest of
+your experiment?
 
-Later, open the counter on the laptop itself. Its window is a web document.
-The same call updates it. Still later, use a compiler on the laptop to build
-a native implementation of the counter. Its clients should keep working.
-Finally, build Glimmung from inside Glimmung and boot that build.
+**Glimmung OS** is the system we want to use on this laptop every day.
+We want to inspect it from another computer before the laptop can draw
+a window, change running programs in JavaScript, and eventually use
+the laptop itself to edit, compile and boot its successor. The call
+that will guide us through the design is small enough to understand
+on paper.
 
-Those are stages of one operating system. The remote experiment exercises
-many of the same mechanisms as the finished desktop. Every stage must
-leave a system someone can inspect and a lesson someone else can repeat.
+You need to be able to read a JavaScript function and a little C.
+We will introduce the operating system concepts as we need them.
+Two computers appear throughout. The **host** is the workstation you
+already use to build and test code. The **target** is the laptop
+running the OS you are building. We abbreviate the laptop's name to
+**F12**. A **headless** experiment needs no working target display.
 
-**Status and scope.** This is the parent design for `glimmung-os`, ticket
-`GLIM-NUCLEUS`, 27 December 2026. It supersedes the proposed order in
-guide 01, which remains the evidence for the original nucleus study.
-At this revision the new repository contains research and a roadmap. It
-has no operating system binary. Paths in the new tree, interfaces and
-walkthroughs below are proposals unless explicitly identified as tested.
+### The service we want to run
 
-The first machine is the x86-64 Framework Laptop 12. The first development
-setup has a host computer and a dedicated wired link through a supported
-USB Ethernet adapter. The first boot artifacts are built on the host. The
-long-term target includes a usable local desktop, multiple cores, persistent
-applications and data, networking, power management, recovery and development
-on the machine itself. Starting on one processor makes the order of events
-visible. It does not define the eventual size of the system.
+Suppose several programs need to share a count of completed jobs.
+If each program used its own variable, there would be several answers.
+Instead one program owns the count. Other programs ask it to add a number
+and return the result. The named operation they can ask for is part of a
+**service**. A program using it is a **client**. In the proposed OS,
+a client could make a request like this in JavaScript.
 
-### What the examples assume
-
-The exercises in section 15 take a recorded dependency graph, a small
-model of one request, and a trusted checkout of the old JavaScript code.
-The proposed live examples assume the machine and link above, an
-authorized developer and the services identified in each example. The
-counter lesson starts at 40 and accepts a finite numeric increment that
-keeps the result representable. Its only caller here adds one. It teaches
-delivery and replacement, not accounting for a durable sequence of jobs.
-The settings example accepts whole percentages. Files, executable images,
-network requests and device responses cross trust boundaries. The code
-receiving them has to check their sizes, contents and authority.
-
-### Four decisions that shape the whole project
-
-- **JavaScript is a system primitive.** A standard installation can define,
-  inspect, run and change services in JavaScript. Native programs expose
-  the same service model. We can move expensive work to native code without
-  asking every client to learn a new interface.
-- **HTTP is the development UART.** UART usually means a serial device
-  through which a developer can observe and control another machine. Here
-  the developer uses HTTP from the first networked boot. The laptop needs
-  neither a desktop nor a running script interpreter to report its state.
-- **Blink is the common UI toolkit.** Applications supply documents,
-  styles and scripts. Chromium's rendering engine, Blink, lays them out
-  and paints them. A service can work before it has a window and can
-  survive the loss of that window.
-- **Compilation becomes a system primitive.** A program can ask for a build,
-  inspect diagnostics and obtain an artifact. Running that artifact with
-  particular rights is a second decision. This distinction applies equally
-  to an interactive experiment and to building a new kernel.
-
-The **nucleus** is the small part that runs with processor privilege. It
-controls memory mappings, execution, communication and access to hardware.
-Programs outside it implement policy. The first such program, `init`,
-starts the others. A **service** is work offered through a named interface
-whose implementation can be replaced.
-
-```text
- developer workstation              local applications
- HTTP client and browser            Blink and V8
-           |                              |
-           v                              v
- native HTTP service               local UI bindings
-           |                              |
-           +-------- service calls -------+
-                          |
-      supervisor     registry       JS and native services
-      inspector      compiler       storage and drivers
-                          |
- ============ checked system calls and events ============
-                          |
-     nucleus: memory, execution, messages, device grants
-       x86-64: traps, address translation, timers, IRQs
-                          |
-                  Framework Laptop 12
+```js
+const counter = await use("counter")
+await counter.increment(1)
 ```
 
-Read the drawing as a map of who may ask whom. It is not a startup
-order. The web server uses an already running network stack. A local
-button can reach a service without sending a packet. An early diagnostic
-does not travel through Blink. Section 3 gives the boot order.
+The first line obtains a client for `counter`. The second asks it to
+add one. The JavaScript keyword `await` pauses the calling code until
+the result is available. The system supplies `use` above and `service`
+below. A **declaration** is ordinary JavaScript that describes a
+service to the system. The chained methods add details to the same description.
+Read the next example in two passes. First find the initial value.
+Then find the function that runs when a request arrives.
 
-### How to read and use this ticket
-
-Read sections 2 through 5 to understand the machine and the privileged
-boundary. Sections 6 through 9 follow the counter from its declaration to
-a remote request and a replacement. Sections 10 through 12 explain how
-the same design supports hardware, a desktop and a compiler. Section 13
-maps the proposed code. Section 14 gives the seven milestones and their
-tests. Section 15 is a reading and exercise guide.
-
-The parent fixes the architectural relationships and the demonstrations
-that matter. A child ticket chooses wire layouts, algorithms, tool versions,
-resource budgets and acceptance limits when it has evidence. A design
-change that alters another milestone belongs back here. Nobody needs to
-settle a graphics buffer format to start the loader.
-
-## 2. What the first system taught us
-
-The previous system is `book/kern/devloop` in the F12 repository. Its
-source and the project reports in `go-go-parc` are evidence. They will
-not be required to compile the new system. The most useful parts to carry
-over are experiments that distinguish two apparently reasonable designs.
-
-### A service can change while its address stays the same
-
-In an early laptop run two clients each got 169 correct answers while an
-echo service changed version 100 times. The last version had counted 338
-answers. The two clients and the server agreed independently. The original
-interpreters still ran in the kernel in this experiment. A later comparison
-measured a short answer at about 10 microseconds inside and 13 outside.
-These are different experiments. We inherit a test of replacement and a
-reason to try isolation, not a performance prediction.
-
-In the old code, `kernel/message.c` keeps a request for a service number
-until an instance takes it. The process that takes it then owns the right
-to answer. This lets us give the service a stable address without pretending
-that a request which has already changed the world is safe to repeat.
-
-### A small source file can depend on the whole system
-
-In the ticket's first experiment, following the global symbol references
-of `message.o` reached all 152 objects represented in one local build.
-138 could also reach it. Removing the direct lookup of a service name
-reduced the number of immediate providers from seven to six and left the
-reachable set unchanged. One reason was this cycle.
-
-```text
- message  -->  idle loop  -->  window surfaces
-    ^                               |
-    +--------- message event -------+
+```js
+service("counter")
+  .doc({ text: "Count completed jobs." })
+  .state({ value: 40 })
+  .call("increment", {
+    doc: "Add amount and return the new count.",
+    takes: { amount: "number" },
+    returns: "number",
+    run: ({ state, amount }) => {
+      state.value += amount
+      return state.value
+    }
+  })
 ```
 
-The arrows correspond to `loop_did`, `surface_due` and `msg_event`.
-The measurement is about whole object files. It says nothing about how
-often a particular function ran. That build is a separate sample from
-the installed machine. Reproduce it from the recorded edges in section 15.
+What is the count immediately after the declaration? It is still 40.
+The system has recorded the function in `run`. Only the subsequent call
+supplies `amount = 1`. The function then changes the service's own
+`state.value` to 41 and returns 41 to the client. A second call on the
+same running copy would return 42. Each fresh walkthrough in this guide
+starts at 40 unless it explicitly continues the previous one.
 
-**Design consequence.** A service carries its own timeout into a common
-wait operation. A window is never registered with the nucleus as a new
-kind of work to poll. Link the nucleus from an explicit list and package
-user programs separately. Adding a counter to the boot bundle should
-leave every byte of the nucleus unchanged in a controlled build.
+We use a finite numeric increment whose sum stays representable. The
+lesson is how to deliver one operation. Durably recording which jobs
+completed is a different problem that we will encounter in section 9.
 
-### A correct answer can still be too late
+### What you can verify today
 
-In run 50, generation 146, on one processor, the desk had to paint a menu
-while a program with six threads repeatedly blocked and woke. The old rule
-favoured threads that had given up a turn early. Each time the desk used
-its whole turn it fell behind those workers again.
+Two projects use the name Glimmung. The earlier project built a working
+experimental OS for the F12. We call that implementation **devloop**,
+after its source directory. The new repository, **`glimmung-os`**, starts
+the implementation afresh. This guide is its design. There is no new OS
+binary here yet. Section 2 introduces the predecessor from the beginning.
 
-| Work beside the desk | Old rule | CPU share per program |
-|---|---|---|
-| None | 47.9, 46.9 ms | 47.8, 48.0 ms |
-| Six workers | 972.2, 961.9 ms | 94.6, 95.4 ms |
+**Host exercise.** We ran this declaration on the workstation with
+devloop's JavaScript tools. Here are two lines of the recorded output.
 
-These are pairs of medians from the laptop, not independent samples of
-every frame. Giving a program a CPU account, shared by all its threads,
-changed what a person experienced. A test with no competing work would
-have missed it. We will record when a thread *became ready* and when it
-*actually ran*. Those times answer different questions.
+```text
+increment(amount: number): Promise<number>;
+local result 41
+```
 
-Another run changed both the depth of idle and the time before a forced
-wake. The laptop used 0.42 W less, but the timing check flagged the
-network twice. The log says `FAIL power.tickless`. This is not evidence
-of two lost packets. The kernel detected work earlier than its previous
-prediction allowed. Keep such checks alongside the power measurements.
+The first line describes what a client can ask. The result is a promise
+because the answer can arrive later. The second line is the value the
+exercise obtained. It called the real generated JavaScript client and
+the real handler in one host process. It did not send a network packet
+or start the laptop. The work of the OS is to preserve that simple call
+when the two programs have separate memory and either one can stop.
+
+**With just this guide**, cover the `run` function and try to explain
+from the remaining declaration what a caller can know. It knows a name,
+an argument and a result type. It cannot deduce how the result is
+calculated. That distinction will matter to both the editor and compiler.
+
+**With the source trees**, open this guide's ticket directory in
+`glimmung-os`. It is the parent of `design-doc/` and contains `index.md`
+and `scripts/`. Section 15 gives the full path. With Node.js and a
+trusted checkout of the earlier F12 project, run the following there.
+Replace the argument with the directory containing `book/`.
+
+```sh
+node scripts/03-counter.mjs /path/to/2026-12-24--f12-os
+```
+
+If you have only the new repository, read `sources/counter.txt` and try
+the Python exercises in section 15. They need no earlier checkout.
+
+### Who is allowed to do what?
+
+A defect in the counter should not let it overwrite another program's
+memory or stop the laptop from answering a developer. The processor has
+a privileged mode in which code can change memory protections and
+control hardware. We call the code that runs with this authority the
+**kernel**, or **nucleus** in this design. Ordinary programs run in
+**user mode**. To do something that requires privilege they make a
+checked request to the nucleus, called a **system call**.
+
+The nucleus starts a first user program, `init`. To see what `init` and
+the other programs must arrange, follow the counter's life.
+
+1. The **supervisor** starts a copy of the counter. The packaged code is
+   its **image**. The running copy with a particular count is an
+   **instance**. A replacement starts a different instance.
+2. The **registry** records which service is available under `counter`.
+   A client asking for that name gets permission to call it only if
+   authorized. The destination of those calls is an **endpoint**. It
+   holds requests in a queue until a program takes them. The nucleus
+   keeps the queue alive while the receiving program changes.
+3. The **inspector** lets us see which instance is running and whether
+   a client is still waiting. The same inspection must work even when
+   the counter is broken.
+
+These are responsibilities. For example, the first supervisor and
+registry can be parts of `init`. The drawing shows two ways to reach
+one service. Every component below the first line runs on the laptop.
+
+```text
+ workstation sends an HTTP request
+                 |
+                 v
+ laptop HTTP listener                  local window
+                 |                          |
+         developer's JS shell          button handler
+                 |                          |
+                 +---- increment(1) --------+
+                            |
+                 nucleus queues the call
+                            |
+                      counter instance
+                        40 becomes 41
+```
+
+The HTTP listener is a program that accepts network requests. The
+shell is a program that evaluates a developer's JavaScript (JS). Both clients
+use the service interface. Only the remote path needs a network.
+The local window can come much later.
+
+### Why these four facilities belong in the OS
+
+- **JavaScript** lets a developer express and replace a running service
+  with the declaration you just read. Calling it a system primitive
+  means the standard system supports it directly. The interpreter need
+  not run with kernel privilege.
+- **HTTP**, the request and response protocol used on the web, gives
+  the host a way to ask questions and issue commands.
+  Developers often use a serial channel provided by a device called
+  a UART to inspect and control a machine before its screen works.
+  Here HTTP is our first live development interface. We can read a
+  saved failure even earlier, but live HTTP needs a network.
+- **Blink**, Chromium's engine for laying out and painting web documents,
+  gives the desktop and all applications one user interface (UI) toolkit. The counter
+  can acquire a window without acquiring a second implementation.
+- **Compilation** eventually lets a program turn source into a runnable
+  artifact on the laptop. We can replace the counter with compiled code
+  behind the same calls. Permission to build and permission to install
+  the result are separate.
+
+### Reading order and construction order
+
+This document is guide 02 of the **GLIM-NUCLEUS** roadmap ticket. It
+supersedes the implementation order in guide 01. A ticket is the folder
+where we keep a design, its tasks and the evidence for them. Each M
+number denotes a milestone in the new project.
+
+| Milestone | What becomes possible on the laptop |
+|---|---|
+| M1 | Boot and recover evidence of a failure with no screen. |
+| M2 | Isolate programs and switch the receiver of a call. |
+| M3 | Inspect and control the machine over a wired HTTP link. |
+| M4 | Install and call the JS counter over that link. |
+| M5 | Keep data across power loss and manage the rest of the hardware. |
+| M6 | Use the same service from a local Blink desktop. |
+| M7 | Compile a component and ultimately rebuild and boot the OS itself. |
+
+The order of explanation follows the questions raised by the call.
+Section 2 explains why we are starting again. Sections 3–5 build up the
+machine that can run a service. Sections 6–9 follow the JavaScript,
+network request and replacement. We study the declaration before its
+HTTP addresses so you know what the addresses refer to. In the actual
+build the native HTTP listener comes first.
+
+Sections 10–12 extend those mechanisms to devices, a desktop and a
+compiler. Sections 13–15 are the implementation map, milestones and
+optional evidence. The new interfaces and file layout are proposals.
+Files and paths
+attributed to devloop refer to the older repository. We use short
+paths relative to `book/kern/devloop/` for its code.
+A child ticket settles the low-level details needed for each milestone
+and brings changes affecting other milestones back to this guide.
+
+## 2. Why build a new OS when devloop already worked?
+
+### What devloop was built to find out
+
+The original F12 project set out to teach how the hardware in one real
+laptop works. A list of devices can tell you a network controller
+exists. To show you can use it, you have to
+configure it, deliver a packet to a program and get a reply back to
+another machine. A **driver** is the code that knows how to issue those
+device-specific commands and interpret their results.
+
+Each lesson needed a small system to run the experiment. Soon it was
+useful to run many experiments together. Could the same laptop still
+answer over the network while drawing its desktop or saving a database?
+The code for that integrated system grew in `book/kern/devloop/` in the
+F12 repository. It acquired a program to start the system from a
+microSD card, a kernel, programs written in C and JavaScript, networking,
+storage and a browser-based desktop. It ran on the laptop itself.
+The separate project reports in `go-go-parc` describe what the authors
+tested and which assumptions failed.
+
+An important part of devloop was the way people worked on it. From a
+workstation they could send the laptop a new program over HTTP, ask
+the running program a question, change its source and send it again.
+Even the kernel could load its successor without switching off the
+laptop. That made experiments quick. It also made it possible for a
+feature that started as a local experiment to become a dependency of
+nearly everything else.
+
+We want to keep that way of working while making each part of the new
+system understandable and replaceable on its own. Two experiments
+explain what to keep and what to separate. You need no familiarity
+with the earlier source tree to follow them.
+
+### Could a client keep working while we replaced the service?
+
+A client can keep running while the program it calls is replaced.
+But what happens to a request it has already sent? The devloop team made a test in
+which it would be easy to tell a missing or misplaced answer from a
+correct one.
+
+The service was called `echo`. Two other programs repeatedly sent it
+numbers. For each one it added one to a running count of answers, then
+sent back the number it had received and the version of its own code.
+The host kept installing new versions of `echo` while both clients
+continued asking. Consider an illustrative exchange.
+
+```text
+ first client asks for 17     receives 17 from version 6
+ host installs version 7
+ second client asks for 29    receives 29 from version 7
+ first client asks for 18     receives 18 from version 7
+```
+
+Each client could check that it got its own number back, that it never
+went backwards in version, and that no answer was missing. Checking
+the count in the last instance was an independent test of whether the
+service handed its state to its successors. Here are the actual totals
+from the laptop, after 100 replacements.
+
+| Observer | Observation |
+|---|---|
+| First client | 169 correct, none wrong or missing |
+| Second client | 169 correct, none wrong or missing |
+| Last instance of `echo` | 338 answers counted |
+
+The total is interesting because 169 + 169 equals 338 even though no
+single instance served all those requests. A replacement could have
+answered correctly yet lost the accumulated count. The test would have
+caught that. It tested orderly changes. It did not establish what would
+happen if the service crashed after changing something outside itself.
+
+A local queue inside each instance would disappear with that instance.
+Devloop instead kept unanswered requests in the kernel. The important
+step in its `kernel/message.c` was taking a request. Before that step
+a request could wait for the next receiver. After that step only the
+receiver that took it could answer. Sections 4 and 9 show how the new
+design preserves that rule.
+
+There was another choice. The JavaScript interpreters in this first
+experiment ran inside the kernel. A fault there could affect the whole
+machine. Could we afford to put a service in a separate user program?
+A later comparison timed the same short answer at about 10 microseconds
+inside and 13 outside. Paying about three extra microseconds for that
+call was a reasonable trade for isolation. These are observations of
+the older implementation. We have no timing result for the new one.
+
+### Could we keep messaging and leave the desktop out?
+
+Suppose we copy the old message code into a new kernel and leave out
+the graphics code. Will it link? A C compiler usually turns each source
+file into an **object file**, such as `message.o`. If that file calls a
+function defined in another object, the linker needs a definition for
+it. Draw an arrow from the file that needs the definition to the one
+that supplies it. Following arrows shows what else a seemingly small
+piece of code depends on.
+
+In one local build the messaging code told the kernel's idle loop that
+work had occurred. That loop checked when windows needed attention.
+The code managing the window images could send a message event. Here
+is one cycle, with the names of the functions on the arrows.
+
+```text
+ message.o  --loop_did---->  loop.o
+     ^                         |
+     |                     surface_due
+     |                         |
+     +------msg_event------ surface.o
+```
+
+The ticket's first Python exercise follows these references. From
+`message.o` it reached all 152 objects represented in the sample. Of
+those, 138 had a path back to `message.o`. We tried ignoring one direct
+lookup, `service_name`. That reduced the immediate suppliers from seven
+to six. **All 152 were still reachable.** The cycle above was intact.
+
+This measures references between whole files. It cannot say that a
+particular request drew a window, or predict the size of a final binary
+after unused code is removed. It does show why moving the name lookup
+alone would leave the old dependencies in place.
+
+In the new design the window program decides when it needs to wake and
+tells the nucleus a time. The nucleus can wake any program at a requested
+time without knowing what a window is. A practical check follows from
+that decision. Build the nucleus, add a new service to the separate
+collection of startup programs and build again with the same tools.
+The bytes of the nucleus should remain identical.
 
 ### One rule for deciding what belongs inside
 
 Ask what must remain true if the program making a request stops at its
 next instruction. The nucleus must preserve ownership of memory, stop a
-program from taking another's turn indefinitely, and prevent a new
+program from monopolizing the processor, and prevent a new
 receiver from answering a request taken by an old one. These conditions
 survive any choice of JavaScript library.
 
@@ -224,21 +386,53 @@ we can replace. A conventional kernel containing all these policies is
 quicker to assemble initially. It makes a change to those policies require
 a new kernel and complicates the failure experiment we started with.
 
-## 3. From power on to the first HTTP response
+That gives us a starting point even before we can run a counter. The
+first code must keep track of the memory that each part of the system
+already occupies. On a cold boot, who knows where those bytes are?
 
-At power on, firmware is running. The Unified Extensible Firmware Interface
-(UEFI) defines boot services. Our loader can ask it for memory and read files
-from the boot medium. Once the loader leaves boot services, the OS is
-responsible for the memory it uses and for driving the devices it needs.
-That transition is the first thing to make observable.
+## 3. How can we learn what happened before a screen works?
 
-### What the loader hands over
+### Who loads the first instruction?
 
-Build a small UEFI application, a nucleus executable and a separate bundle
-of initial user programs. A bundle is simply a collection of named images
-and data available before any filesystem service exists. Give the nucleus
-one boot record. The record describes where the objects are and which
-ranges cannot be allocated. It does not describe the desktop.
+At power on the laptop runs **firmware**, software supplied with the
+machine. A cold boot begins here. The firmware implements a standard
+called the Unified Extensible Firmware Interface (UEFI). That standard
+defines services our **loader**, the first program we supply, can use
+to read files and obtain memory. On the earlier F12,
+the firmware could start `EFI/BOOT/BOOTX64.EFI` from a microSD card.
+A separate development card lets us try the new loader without changing
+the earlier bootable system or Ubuntu on the internal SSD.
+
+This also explains an apparent circular dependency. How can a computer
+load a storage driver if it needs that driver to read files? The loader
+uses firmware while it is available. It reads the nucleus and a
+**bundle**, a collection of named images and data, into memory before
+leaving firmware boot services. The OS can then start its own drivers
+from the bundle. It must take responsibility for memory and devices
+once boot services end.
+
+### Which addresses will still mean the same thing?
+
+RAM is divided into fixed-size blocks called physical **frames**.
+A **physical address** identifies a location in the machine's physical
+address map. An instruction in a program uses a **virtual address**.
+The virtual addresses are also grouped into fixed-size blocks,
+called **pages**. The processor uses a **page table** to translate the
+page containing an address to a frame and to check access permissions.
+A **mapping** is one such association.
+
+Suppose the loader sees the bundle at virtual address `0x800000`.
+After the nucleus selects a different page table, that same number
+might refer to something else or to nothing at all. The bytes of the
+bundle have not moved. To find them again, the two programs exchange
+physical locations and lengths. The nucleus establishes its own mappings
+before reading the bytes.
+
+The **boot record** is the data structure the loader gives the nucleus
+at this transition. Think about the first request for free memory.
+Firmware may have described a region as usable, but part of it now holds
+the bundle. Without a record of occupied ranges, the first allocation
+could destroy a program before anyone had a chance to run it.
 
 ```text
  Boot record, proposed contents
@@ -252,13 +446,29 @@ ranges cannot be allocated. It does not describe the desktop.
    optional framebuffer      emergency text if one is available
 ```
 
-A physical address identifies a location in the machine's memory map.
-A virtual address is the address a program uses. A page table tells the
-processor which physical memory a virtual address refers to. The early
-loader and nucleus can use different virtual addresses for the same
-memory. Pass physical extents in the record and establish mappings before
-following them. If a loader passes a pointer into its own address space,
-the first switch of page tables can turn it into a meaningless value.
+### What if the next instruction fails?
+
+The processor (CPU) can interrupt normal execution and transfer
+control to a function called a handler.
+A fault caused by the current instruction, such as a write to a protected
+page, is an **exception**. An **interrupt** can arrive independently of
+the instruction, for example when a timer expires. A device signals for
+attention with an interrupt request (IRQ). We use **trap** for an entry
+into the nucleus, including a deliberate system call. A trap handler needs
+a safe place to save the processor's small working storage locations,
+its **registers**. One of these tells us where execution can resume.
+For a fault such as the protected write it identifies the instruction
+that caused the fault.
+
+Two time facilities matter immediately. A **monotonic clock** tells us
+how much time has elapsed without jumping when calendar time changes.
+A **one-shot alarm** asks the timer to interrupt once at a chosen time.
+The clock tells us when something happened. The alarm gets control back
+even if the running program never asks for the time.
+
+Here is the proposed order. The M1 test can stop after establishing
+the clock and recording a deliberate exception. M2 adds the first
+user program, `init`.
 
 ```text
  boot in firmware
@@ -276,117 +486,94 @@ the first switch of page tables can turn it into a meaningless value.
      return to the first user instruction
 ```
 
-The M1 ticket owns the precise machine sequence, including the final
-memory-map key, CPU control registers and exception stacks. Test what the
-firmware actually leaves in the registers. F12 `kernel/kmain.c:602–609`
-records a control bit that differed between firmware and simulator.
+The M1 ticket will fix the exact register settings and the final exchange
+with firmware. They have to be checked on the target. Devloop's
+`kernel/kmain.c:602–609` records a bit controlling how the CPU reports
+certain floating-point errors. The simulator set it and the laptop
+firmware left it clear. Relying on the simulator's initial state hid a
+case where the real machine could wait indefinitely for an interrupt.
 
-### How a headless failure becomes visible
+### How can we retrieve the failure?
 
-Reserve a bounded log before the first allocator operation. Give each record
-a sequence number, boot identity, timestamp, event type and small payload.
-Use raw clock readings before the rate is known. Convert them using the
-calibration for that boot. An overwrite must leave a detectable gap.
-Avoid allocating memory or formatting long strings in the fault path.
+Reserve memory for a bounded log before handing out free frames. Each
+record needs a sequence number, boot identity, time, event type and short
+payload. Keep raw clock readings until the clock rate is known. Make
+overwritten entries detectable by a gap in the sequence. The exception
+handler should be able to record a fault without allocating or composing
+a long string.
 
-An in-memory log helps only if someone eventually reads it. The bootstrap
-must provide a way to retrieve a last failure before networking works.
-The old F12 system preserves the beginning and end of a log in named
-firmware variables (`kernel/kmain.c:194–224,236–258`). M1 should try
-saving just the last failure record in a designated variable and
-reading it back on the next boot. Check whether firmware runtime services are usable
-after handoff and what storage they allow. A firmware variable is not
-an appropriate destination for the regular stream of trace events.
-An emergency framebuffer is useful when present. Prove retrieval
-without it by triggering a deliberate trap and reading back the saved
-instruction address. A successful
-boot alone cannot test this path.
+A log in RAM alone is of little use if reset loses it. UEFI also offers
+**firmware variables**, small named values accessed through firmware
+calls. Some persist through reset. Devloop saved the beginning and end
+of its log this way (`kernel/kmain.c:194–224,236–258`). Try storing just
+the last exceptional record and reading it back on the next boot. Verify
+runtime access and the available storage before depending on this path.
+The regular stream of events remains in memory.
 
-### The dependency order
+For M1, first write a recognizable test record through the proposed
+path, reset, then have the loader retrieve it before booting the next
+test. Verify that the recovered bytes and build identity match. If
+the firmware cannot retain it, a diagnostic on an available firmware
+display can help investigate. It does not meet the headless requirement.
+M1 then needs another verified way to retain evidence before we can
+claim the fault test works. We cannot assume arbitrary RAM survives
+reset.
 
-A native program is compiled to run directly on the processor. A native
-bootstrap set can run with neither JavaScript nor storage services alive.
-The first networked boot should be able to answer a developer from that
-set alone.
+A test build should deliberately fault at an instruction whose address
+we can find in that build's symbols. Compare the address recovered after
+reset with the one we expected. The test needs no screen. It demonstrates
+recovery once handlers and retention are available. A fault even earlier
+can leave only the loader's last observation.
+
+### When does development become interactive?
+
+**HTTP is the first live development interface.** M1 gives us evidence
+after a failure. M2 lets ordinary programs run in isolation. M3 is when
+the host can ask a live question. Read this tree as prerequisites.
+A native program contains instructions the CPU can run directly. The
+entire path to a diagnostic reply can run as native code.
 
 ```text
  nucleus
-   +-- init and native supervision
-         +-- inspector reads the retained log and live counters
-         +-- PCI discovery and device grants
-               +-- USB host controller and hub enumeration
-                     +-- USB Ethernet driver
-                           +-- IP address and TCP service
+   +-- init and its supervisor
+         +-- inspector can read the boot log
+         +-- discover a USB controller and authorize its driver
+               +-- find the Ethernet adapter on the USB bus
+                     +-- obtain a network address
+                           +-- accept a reliable TCP connection
                                  +-- native HTTP listener
-                                       +-- system inspection
-                                       +-- controlled recovery
-                                       +-- JS shell when ready
+                                       +-- inspection and recovery
+                                       +-- JS shell when ready (M4)
 ```
 
-The inspector can start while the cable is still negotiating. The web
-server can report that the JS runtime has not started. The application
-store may still be absent. Nothing needed to reach the machine may
-require a script downloaded from that machine.
+The inspector can begin while the network cable is still negotiating.
+Once the listener can answer, it can tell us that the JavaScript engine
+never started. Putting that engine on the path to every diagnostic
+would make precisely this failure hard to diagnose. No downloaded
+script, database or desktop is needed to reach the machine.
 
-HTTP first means **the first externally interactive milestone is HTTP**.
-There is no live HTTP reply before a working link, network stack and
-listener. M1 and M2 establish the log, execution and communication the
-network services require. They add no separate remote command protocol.
-M3 includes the real device path needed for the link. The remaining
-driver work belongs to M5.
+Before we can run even the inspector, the nucleus must give it memory
+and processor time without giving it control of the entire laptop.
 
-## 4. The nucleus and its interface
+## 4. How can two isolated programs share one operation?
 
-A program needs memory for instructions and data, a way to be interrupted,
-and a way to ask for work it cannot do alone. For a service that can be
-replaced, there is a further requirement. Removing it must leave the
-other programs with valid memory and an explanation of what happened to
-their requests.
+Put the client and the counter in separate programs. A mistake in
+the counter must not change a variable in the client. Yet a correct
+`increment(1)` must send an argument in one direction and return 41 in
+the other. This is the central design problem of the nucleus. We will
+first give the programs separate memory, then let them communicate, and
+finally see how a waiting client gets the processor back.
 
-### The objects worth learning first
+### Give each process its own memory
 
-A **frame** is a physical page of RAM. An **address space** is a set of
-mappings from virtual pages to frames, with permissions. A **process**
-owns an address space, a CPU account and a set of references to resources.
-A **thread** holds the registers, stack and wait state for one sequence of
-instructions. Start with one thread per process. Keep what belongs to the
-process separate so adding a second thread does not duplicate its memory
-budget, rights or share of CPU time.
-
-An **endpoint** is a destination for messages. It has a queue and at most
-one active receiving process in the first design. A **capability** is
-authority to perform specific operations on an object. A **handle** is
-how a program refers to one of its capabilities. It is an index valid
-in that program. Knowing the integer used by another program grants
-nothing.
-
-```text
- client handle 3  ---- call ----+
-                                v
- init handle 8    ---- bind --> E  [request 7, request 8]
-                                |
-                         receive right
-                                v
-                          counter A
-
- after replacement: same E, receiver B
-```
-
-The numbers illustrate separate local tables. Each operation looks up
-the entry in the caller's table, checks its rights and checks that it
-still refers to the intended object lifetime. Recycling a slot must
-never turn an old right into a right over its new occupant. The nucleus
-creates the first process from the designated boot image and grants it
-management rights. Thereafter a supervisor can pass only rights it holds,
-restricted to the subset a child needs.
-
-A global lookup that gives all callers the same privileges is initially
-simpler. It cannot express a display service that accepts a presentation
-acknowledgement only from the currently selected desktop. It also makes
-a service name carry two meanings, discovery and authorization. Separate
-them from the beginning.
-
-### Memory and execution
+A program image is just bytes. To run it we need an **address space**,
+the set of virtual pages it can access and their mappings to physical
+frames. A **process** owns that address space, a CPU time account and
+a set of references to resources. A **thread** is one sequence of
+execution within the process. It has registers, a stack for function
+calls and a record of what it is waiting for. Start with one thread per
+process. Adding more threads later should not multiply the process's
+memory budget or authority.
 
 On the first target, ordinary pages are 4 KiB. In a lesson, map virtual
 address `0x400000` in two processes to different frames. Write 41 in one
@@ -401,8 +588,10 @@ December F12 measurement, executable images accounted for 1,101,308 KiB
 and the process rows for 304,392 KiB. Killing a process need not free its
 image. Ask who still holds the image before deciding there is a leak.
 
-Begin with an eager loader for small, static x86-64 ELF programs. ELF is
-the executable format whose loadable segments specify the bytes to copy,
+When loading a user program, begin with small executables that
+already include all the library code they need. Map their contents
+before the first instruction runs. On x86-64, use ELF,
+an executable format whose loadable segments specify the bytes to copy,
 where to place them, the extra bytes to zero and the access rights.
 Check offsets, lengths, arithmetic overflow, address ranges, overlaps,
 permissions, entry point and the memory budget. Never let a user image
@@ -415,14 +604,182 @@ should not require equally long runs of physical memory. Make these
 changes against measured startup and working-set needs, while preserving
 the distinction between the owner and the borrowers.
 
-### A proposed native API
+### Make one destination reachable from both sides
 
-The following reference groups operations by responsibility. Names are
-sketches of calls in `lib/glimmung/`. They omit result types and calling
-conventions. The binary contract, or ABI, lives in `abi/` and is shared
-by the nucleus and native library. A child ticket fixes the actual register
-layout and object encodings. There is no syscall for opening a browser,
-running SQL or defining a JavaScript method.
+The client cannot hand the counter a pointer to its argument. As the
+address experiment shows, the same number could name different bytes.
+Instead the nucleus copies a small message between address spaces. The
+destination is a queue, **endpoint E**. It belongs to the nucleus.
+At first only one process at a time may take requests from E.
+
+Who may put a request there? Who may take one? A **capability** is
+authority to perform specific operations on an object. A **handle**
+is the local value a program uses to refer to one of its capabilities.
+The nucleus looks it up in that process's table. Consider these entries
+after `init` has started counter A.
+
+```text
+ process       local handle      object       may do
+ client             3               E         send
+ init               8               E         bind a receiver
+ counter A          5               E         take queued requests
+```
+
+The client invokes handle 3. The nucleus finds E and checks that this
+entry allows sending. The same integer in another process tells us
+nothing about that process's rights. A handle must also identify the
+right object lifetime. Reusing a table slot must never let an old handle
+reach its new occupant.
+
+A **grant** gives another process a restricted right the grantor
+already holds. The nucleus supplies `init` with the initial management
+rights. `init` can bind A as receiver and let the client send without
+letting the client choose A's successor. Looking up a name and getting
+every right over the named object would be simpler, but then a client
+able to increment the count could also install a different server.
+
+### The moment that determines who may answer
+
+The example below names both sides' handles. The operation and result
+stand for encoded bytes. A **deadline** is the time after which the
+caller no longer wants to wait. For now, assume the reply comes in time.
+
+```text
+ client    send(3, increment(1), deadline)  -> request 7
+ server A  wait(deadline)                   -> handle 5 readable
+ server A  take(5)                          -> increment(1), right R7
+ server A  reply(R7, 41)
+ client    wait(deadline)                   -> reply to 7, value 41
+```
+
+There are three distinct identities. Handle 3 can be used repeatedly.
+Number 7 identifies this request. R7 is the server's one-use right to
+answer it. Waking A tells it to inspect the queue. Only `take` removes
+the request and grants R7. If `init` switches from A
+to a new receiver B before the take,
+B can take the same request. After the take, B cannot answer it. The
+nucleus decides which happened first by serializing those operations.
+
+The client here consumes a reply that has already arrived. It could
+equally well enter `wait` before A runs. A synchronous `ask` in the
+library sends and waits for the matching reply. An asynchronous client
+keeps the request number and continues handling other events. Both use
+one message transport. M2 starts with one pending call per client.
+The web server and JavaScript promises will need several.
+
+Keep ordinary messages small and copied. Reserve room for completing
+an accepted request or reporting its failure, including under memory
+pressure. Give each producer a budget. A single slow receiver must not
+exhaust the space needed for unrelated replies. Base limits on the
+memory reserved for that purpose and demonstrated concurrent demand.
+Move large payloads through separately granted buffers with checked
+offsets, lengths and explicit release. A borrowed address from another
+process is never a valid transport.
+
+### What happens to a waiting thread?
+
+A client that loops checking for a reply consumes time the server could
+use. Instead the nucleus can **block** that thread, removing it from
+the set eligible to run. When the reply arrives the thread becomes
+**ready**. The **scheduler** is the part of the nucleus that selects
+a ready thread. When the CPU resumes that thread, it is **running**
+again. We call that handoff a dispatch.
+
+The processor's registers include the address of the next instruction
+and the location of the thread's stack. On entry the nucleus saves
+these values so it can eventually resume that thread. Where should we
+keep the fact that the client is waiting for reply 7?
+
+One option is to suspend a kernel function in the middle of `wait` and
+keep its stack until it can return. We prefer a small record on the
+thread. A person examining the inspector can then see the pending
+operation directly. Here is the same wait in the two designs.
+
+```text
+ suspended kernel stack
+     enter -> wait for 7 -> suspend here ... resume -> return 41
+
+ explicit record on the client thread
+     entry     save user registers, pending = wait for 7
+     dispatch  select A, resume its saved instructions
+     reply     store 41 for the client, make it ready
+     dispatch  finish the pending return, resume the client
+```
+
+The first and last dispatches pass through the same decision point.
+A timer interrupt can also bring a running thread there without its
+cooperation. This is **preemption**. It prevents one unending computation
+from keeping the inspector off the processor.
+
+```text
+ on entry
+     record cause and charge the time spent running
+     retire expired requests
+     handle the system call, fault or interrupt
+     publish completions and update readiness
+     choose among the ready threads
+     arm the next required alarm
+     if a thread can run
+         finish its pending return and restore its registers
+     otherwise
+         recheck readiness and enter interruptible idle
+```
+
+There is a race even on one CPU. The receiver sees an empty queue. An
+interrupt makes work available. The receiver then goes to sleep. If
+posting only wakes threads that are already asleep, the receiver may
+never notice the work. Protect checking the queue and registering the
+wait as one operation. Before putting the CPU itself into idle, recheck
+readiness and arrange that interrupts can wake it. More CPUs will
+require coordination between cores and a way to signal a remote idle CPU.
+
+### How long should a running thread keep the CPU?
+
+A **turn** is an interval in which a thread runs until it blocks, ends
+or the scheduler takes control back. Charge the elapsed running time to
+the owning process. All its threads draw on the same account, even when
+they run on several CPUs. Why not just give another turn to whichever
+thread most recently gave one up early?
+
+Devloop tested that rule on the laptop. Its desktop program, called
+`desk`, needed CPU time to draw a menu. A competing process had six
+threads, each repeatedly blocking and waking. The old rule favoured
+threads that had yielded early. When the desktop used its entire turn
+it fell behind those workers again. The team timed opening the same
+menu on one CPU, first alone and then with the workers running.
+
+| Competing work | Favour early yields | Share CPU per process |
+|---|---|---|
+| None | 47.9, 46.9 ms | 47.8, 48.0 ms |
+| Six workers | 972.2, 961.9 ms | 94.6, 95.4 ms |
+
+Each cell gives the medians from two measurements. Alone, the desktop
+looked much the same under either rule. The difference between roughly
+a second and a tenth of a second appeared only under contention. That
+is why the M2 test runs a competing program as well as a client.
+
+Start by selecting the ready process with the least charged execution
+time. Rotate ties and bring a waking process up to the current scheduling
+baseline so time asleep earns no accumulated advantage. Test with a
+periodic client before granting any extra preference to waking tasks.
+The old laptop result motivates the policy. It supplies no latency
+guarantee for this implementation.
+
+Choosing who runs and when to wake are separate decisions. Arm the
+one-shot alarm for the earlier of the next deadline and the end of
+the running turn. If the CPU is idle, no turn is ending. A watchdog
+is a separate timer that can reset an unresponsive machine. Reading
+the clock must not also reset the watchdog. A stuck loop that asked
+for the time would otherwise appear healthy.
+
+### Native interface for the preceding operations
+
+Now group the calls by the work a native program has to do. The API is
+the set of operations the programmer calls. The application binary
+interface (ABI) specifies how compiled code passes their arguments and
+results across the boundary, including which registers are used. These
+are sketches of the user library in `lib/glimmung/`. A child ticket
+will fix the binary conventions shared through `abi/`.
 
 ```text
  space_create()                    -> space
@@ -446,95 +803,16 @@ running SQL or defining a JavaScript method.
  trace_read(cursor, buffer)        -> next cursor
 ```
 
-Construct a child while it is stopped. Map its image and stack, grant
-handles and only then start it. For the first statically supplied
-programs the library can combine these steps into a checked launch by
-image. This list describes responsibilities, not a quota of separate
-system calls.
+Read the first two groups as a recipe for launching a child. Prepare
+the address space, map its code and stack, create a stopped thread with
+`pc` set to the first instruction, grant its handles and start it. The
+grantor retains a key that can withdraw the grant. The last group is
+the path taken by request 7. None of these operations needs to know
+that a counter exists.
 
-Here `pc` is the first instruction address. A grant gives the child
-a handle in its own table. The granting process keeps the key it can
-use to withdraw that grant. A bind gives one receiver the authority to
-take queued calls. A notification that E is ready does not transfer a
-request. Only `take` does. For example, client and server observe
-different events for request 7.
-
-```text
- client    send(E, increment(1), deadline) -> request 7
- server    wait(deadline)                  -> E readable
- server    take(receive_grant)             -> increment(1), right R7
- server    reply(R7, 41)
- client    wait(deadline)                  -> reply to 7, value 41
-```
-
-The operation names above stand for encoded bytes. The receiver gets
-a one-use right to reply. A service can call another service during a
-request. A synchronous `ask` in the library
-sends and waits for the corresponding reply. An asynchronous client
-retains the request identity and continues handling other events. These
-are two uses of the same transport. Start with one outstanding call per
-client in the M2 lesson. Multiple pending requests and bounded queues
-are required for the network listener and JavaScript promises.
-
-Keep ordinary messages small and copied. Reserve room for completing
-an accepted request or reporting its failure, including under memory
-pressure. Give each producer a budget. A single slow receiver must not
-exhaust the space needed for unrelated replies. Base limits on the
-memory reserved for that purpose and demonstrated concurrent demand.
-Move large payloads through separately granted buffers with checked
-offsets, lengths and explicit release. A borrowed address from another
-process is never a valid transport.
-
-### One way back to user mode
-
-A trap is the CPU's transfer into privileged code for a system call,
-exception or interrupt. Entry saves enough state to resume the interrupted
-thread. On the first CPU, serialize changes to runnable threads, waits
-and request ownership. Use a saved register frame and an explicit pending
-operation for blocked calls. Keeping a chain of sleeping kernel calls
-would conceal which work is left on resumption.
-
-```text
- on entry
-     record cause and charge the elapsed turn
-     retire expired requests
-     handle the system call, fault or interrupt
-     publish completions and update readiness
-     choose among the ready threads
-     arm the next required alarm
-     if a thread can run
-         finish its pending return and restore its registers
-     otherwise
-         recheck readiness and enter interruptible idle
-```
-
-The choice of thread and the choice of wake time are separate. Choose
-the ready program with the least charged execution time, rotate ties
-and bound any advantage left by sleeping. Charge elapsed execution to
-a shared program account, even when siblings finish a turn together.
-Start without accumulated credit for sleep. Compare a periodic client
-with a competing calculation before giving the sleeper a measured lead.
-The old desktop's allowance belongs to that workload.
-
-Use a monotonic clock, which orders events independently of changes to
-calendar time. Program a one-shot timer for the earliest deadline or the
-end of a running turn. A sleeping CPU needs no turn-ending alarm.
-Keep clock reads free of actions such as servicing a watchdog. Otherwise
-a stuck loop that reads time can look healthy.
-
-The basic wait rule is easy to violate. A receiver looks at an empty
-queue. A producer posts a message. The receiver goes to sleep. If posting
-only wakes sleepers, nobody will wake it for that message. On one CPU
-the check and registration must be one protected operation. Recheck work
-before entering idle with interrupts enabled. As cores are added the
-same rule needs inter-CPU synchronization and a way to interrupt a remote
-idle processor.
-
-Record the reason a thread blocked, the time it became ready, its next
-dispatch, the running owner in between and the alarm that ended idle.
-For a program blocked until an answer, running another CPU will not
-manufacture that answer. For an already ready thread, the missing fact
-is who ran instead.
+We can now create a process and give it the right to receive requests.
+We still have to decide which image to run, whether to trust what it
+declares and when to tell clients it is ready.
 
 ## 5. Programs that supervise other programs
 
@@ -546,7 +824,12 @@ module to a separate process when it needs a different failure boundary
 or different rights. A separate server for each table would add startup
 dependencies without helping the counter experiment.
 
-### Distinguish the things that change
+### What survives if we launch the same image twice?
+
+Suppose A has counted 41 jobs. If it exits and we launch its original
+code again, the new process B has the same instructions. It does not
+automatically have A's count. To predict the outcome, keep these
+identities separate.
 
 - An **image** is immutable executable or script content. Multiple
   launches can use one image.
@@ -581,11 +864,28 @@ and the nucleus enforces the resulting handles at use.
      activate the service and publish it when it reports readiness
 ```
 
-There are two starts here. The CPU must be running the new program
-before a JS declaration can produce a description. That process can
-wait for admission before it runs its first operational callback.
-The launch plan supplies initial dependencies. Check the description
-against it before granting access to a provider or device.
+Why start a program before deciding whether to admit it? For a
+JavaScript service, even producing a description means executing code.
+**QuickJS** is the small embeddable JavaScript engine we will run in
+the service's process. It can evaluate the declaration from section 1
+before we give that process any authority to take calls.
+
+```text
+ supervisor                         candidate A
+     |---- start private setup ----->| evaluate declaration
+     |<--- name, calls, needs -------| wait for admission
+     |     compare with launch plan  |
+     |---- initial state and rights >| run startup callbacks
+     |<--- ready --------------------|
+     |     publish A on E            | take first ordinary call
+```
+
+During setup A has a private way to send its description back. It
+cannot yet take request 7. The supervisor checks that A describes
+`counter` and supplies the promised operation, and that it asks only
+for approved resources. Admission lets it start its work. Publication
+makes the ready instance available to clients. A rejected candidate
+need never have touched the active endpoint.
 
 An image can be present before the service is ready. A device can be
 absent without preventing an unrelated service from starting. Express
@@ -595,9 +895,11 @@ Supply bootstrap settings with the image and let the running services
 reconcile later settings.
 
 A crash yields an exit record, including a fault location if one is
-available. Remove dead bindings, retire requests, and release private
-resources. A driver can have outstanding device accesses even after
-all of its CPU instructions have stopped. Section 10 explains why its
+available. Remove dead bindings, settle requests taken by that process
+and release its private resources. Leave undelivered requests on E for
+the next receiver, subject to their deadlines. A driver can have
+outstanding device accesses even after all its CPU instructions have
+stopped. Section 10 explains why its
 memory requires separate treatment. The supervisor records repeated
 failure and can delay, disable or revert a failing version. An
 unconditional restart loop can consume the machine by starting programs
@@ -616,85 +918,35 @@ Test each failure separately. Document the last actor still able to do
 useful work. Do not claim the network can diagnose its own loss while
 the cable is disconnected.
 
-## 6. The service language we already have
+At this point the supervisor has asked for a description. How can
+one declaration tell the supervisor what was requested, the client what to
+send and the JavaScript engine which function to run?
 
-The strongest reason to keep the F12 JavaScript API is that a service
-declaration already serves several readers. The runtime needs functions.
-The supervisor needs data about dependencies. A client needs names,
-arguments and results. A person needs examples. An editor needs a list
-of legal words at the cursor. One declaration can supply all five.
+## 6. How one declaration produces a service, a client and documentation
 
-**Reuse decision.** Bring over the proven JavaScript grammar, descriptions,
-generators, fragments, examples and their tests wherever they still express
-the intended behaviour. Begin with `js/grammar.js` and `js/describe.js`
-from F12. Keep their source history and test fixtures traceable. Change
-the bindings that reach the old kernel, particularly `js/host.js` and
-`js/bench.js`, to use the new service library and explicit grants. Do
-not make the old tree a build dependency. A new parser, a duplicate
-grammar for native services or a second documentation database would
-lose working behaviour with no gain to the nucleus.
+The declaration you read in section 1 must answer several questions.
+What code should run for `increment`? What does a caller send? Which
+names should an editor offer? Handwriting the answers in three places
+would make it easy to change the service and forget the client or the
+documentation.
 
-### First, ask a service
+Devloop already solves much of this problem in JavaScript. Its
+**grammar** defines the components you can describe and the methods
+you may use on each one. Its **host bindings** are the functions an
+engine supplies to connect that JavaScript to the OS. In this context
+the host is the program embedding the engine on the laptop. We plan to keep
+the grammar and replace the bindings that depend on the old kernel.
+QuickJS runs the service, which owns the count. Later a different
+engine, V8, runs the web page, which owns the displayed number.
 
-Keep the existing `use` operation. The developer prompt below assumes
-a service already installed under the name `counter`. F12
-`js/bench.js:1066–1091` builds that client by supplying the generated
-module with the host's functions for calls and subscriptions.
+### What happens when the declaration runs?
 
-```js
-const counter = await use("counter")
-await counter.increment(1)
-```
-
-In Glimmung, `use` asks for an authorized binding. The result is a local
-client object. Its method sends a message. The client never receives a pointer
-to the remote function or the server's private state.
-
-### Describe what answers
-
-Here is the service declaration from the ticket's executable experiment.
-It runs through the existing F12 grammar. It is a complete declaration in
-a context that provides `service`.
-
-```js
-service("counter")
-  .doc({ text: "Count completed jobs." })
-  .state({ value: 40 })
-  .call("increment", {
-    doc: "Add amount and return the new count.",
-    takes: { amount: "number" },
-    returns: "number",
-    run: ({ state, amount }) => {
-      state.value += amount
-      return state.value
-    }
-  })
-```
-
-To try the declaration in a running M4 system, let `counterSource` be
-the text of that whole block. On a machine without a counter yet, an
-authorized developer installs it, calls it and inspects the state.
-
-```js
-await bench.service("counter", counterSource)
-const client = await use("counter")
-await client.increment(1)                  // 41
-await services.counter.eval("state.value") // 41
-```
-
-These are existing F12 operations. `bench.service` submits a declaration
-to the supervisor. `use` produces an ordinary client. The last expression
-asks for privileged evaluation inside the running service. The application
-using the client need not have that permission. In F12 the destination
-of the installation request was the kernel (`js/bench.js:1393–1398`).
-In Glimmung it is the user-mode supervisor. The host exercise only runs
-the declaration, generator and local call. It has no supervisor.
-
-A **builder** is an object whose methods extend the description and
-return a builder for the next word. `.state` supplies initial data.
-`.call` describes one operation. The lambda passed as `run` is saved
-until a call arrives. Evaluating this declaration must not increment
-the counter.
+Recall the chain `service("counter").doc(…).state(…).call(…)`. A
+**builder** is an object whose methods extend a description and return
+a builder for the next method. Here `.state` supplies the initial data.
+`.call` records a method, including its argument and result shapes.
+The function passed to `run` is saved for later. This is ordinary
+JavaScript, with no second parser or interpreter.
 
 When the declaration finishes, `done()` checks the parts together and
 seals the description. The result contains plain data and a separate
@@ -717,16 +969,78 @@ only the descriptive data needed by the recipient. A native service can
 declare the same calls with `grammar({ program: true })` and implement
 them in its compiled code.
 
+### Which bytes travel, and which stay in the process?
+
+Suppose the workstation installs the declaration, then a client makes
+one call. These actions send different things. The table omits message
+framing and permissions so you can concentrate on the contents.
+
+| From and to | What travels |
+|---|---|
+| Developer to installer | The script text, optionally packaged with assets and guides |
+| Candidate to supervisor | Description data such as `increment`, `amount` and their types |
+| Registry to authorized client | The published interface and a right to call E |
+| Client to E | Method `increment` and arguments `[1]` |
+| Counter to client | The number `41` as the reply to request 7 |
+
+The receiving runtime pairs the argument list with the declared names.
+It supplies `{state, amount: 1}` to the stored function. Here `state`
+refers to the receiving instance's private object. The function itself
+never moves to the caller. In the host exercise, look for
+`call(n.calls[0].run)` in `scripts/03-counter.mjs`. It performs the local
+lookup of `fn 1` that makes this distinction concrete.
+
+### Try the same call from a developer shell
+
+In the original shell, `bench` is the object a developer uses to inspect
+and manage the system. For example, `bench.info()` reports on the
+machine and `bench.programs()` lists programs. `services` gives an
+authorized developer access to individual service contexts. `use`
+returns an ordinary client. We intend to keep these names.
+
+**Proposed M4 session.** M3 already provides a native listener. Now
+the JS shell is running, but the counter has yet to be installed.
+Let `counterSource` contain the text of the entire declaration in
+section 1. This session requires the shell and installation authority.
+The standalone Node exercise has neither.
+
+```js
+await bench.service("counter", counterSource)
+const client = await use("counter")
+await client.increment(1)                  // 41
+await services.counter.eval("state.value") // 41
+```
+
+The first line submits the code to the supervisor. The proposed
+`bench.service(name, input)` follows devloop's input convention.
+A JavaScript string supplies source text. A `Uint8Array` supplies
+the bytes of a compiled program whose format the installer must
+recognize and check. The same supervisor decides whether to admit
+either form. A byte array alone confers no installation rights. In devloop the
+installation request went directly to the kernel
+(`js/bench.js:1393–1398`). The next two lines use a client generated
+from the declaration, as in devloop `js/bench.js:1065–1089`. The last
+line asks to evaluate a string in the service's own context. That is a
+separate privilege. A normal application can invoke `increment` without
+being allowed to inspect or change the service's internal variables.
+
 ### Run code at the intended time
 
+If `run` waits for a request, do all the other functions wait too?
+The grammar determines when each function, also called a lambda, runs.
 There are three distinct moments. A lambda configuring a component runs
 when the declaration is built. A handler runs in a live service after
 a matching request or event. A dynamic description runs when someone
-asks to read it. Executing all three at build time would make opening
-documentation cause device operations and make live data stale.
+asks to read it. Running a handler at build time could change a
+device before admission. Computing the live description only then
+would freeze it at its initial value.
 
-The next example is a second service, not an extra copy of the counter.
-It uses a **fragment**, a group of additional words attached to particular
+The second service below, `jobs`, has a different purpose. A user
+wants to see progress and choose a completion target. Several calls
+might read numeric fields the same way. Can we describe that pattern
+once?
+
+We can add a **fragment**, a group of new words attached to particular
 kinds of component. The fragment lets a call expose a numeric field of
 the state. It expands to the normal `returns` and `run` words.
 
@@ -767,9 +1081,10 @@ Follow `.count("done")`. The builder runs `count(c,key)` now. Its inner
 function captures the name `done`. Later `read()` gets the field from
 the current state. The static document says what the service does. The
 live document says how many jobs it has completed. In the host experiment
-it changed from “40 completed.” to “41 completed.” without changing the
-declaration.
+the test advanced `state.done` by one. Asking for the document again
+changed “40 completed.” to “41 completed.” with the same declaration.
 
+The setting and the program that changes it have different jobs.
 The range describes a slider. A percentage runs from zero to one hundred,
 and this example takes whole percentages. The state supplies the current
 value. A call with the same name changes it. Delete the `target` call
@@ -788,7 +1103,12 @@ across a cold boot.
 
 ### Compose descriptions where they help
 
-For an install plan, put a directed edge from each required provider to
+Now suppose we install a set of services together. A report needs both
+a recorder and a job tracker. Each of those needs a clock. Starting
+them in the order they happen to be listed could start the report too
+early. This is a separate example of planning dependencies.
+
+For an install plan, draw an arrow from each required provider to
 the service that needs it. The result must be acyclic for dependencies
 that require startup completion. A directed acyclic graph, or DAG, admits
 an order with providers before consumers. The old grammar already exports
@@ -816,10 +1136,9 @@ function to detect a cycle. This is a reason to reuse the grammar's
 ordering function for service declarations. The native launch plan
 must still be able to start the listener before there is a JS runtime.
 
-A sample or shader computation can similarly benefit from an IR when
-it must be examined, transformed or compiled. A direct change to the
-running machine should be a direct operation. The following is an
-illustrative session retaining the F12 developer vocabulary.
+Now return to a fresh `jobs` instance from the preceding declaration.
+When the operator has already chosen a target, there is nothing to
+schedule in dependency order. A direct call is sufficient.
 
 ```js
 const machine = bench.info()
@@ -832,14 +1151,18 @@ await services.jobs.eval("state.target")  // 75
 
 The management calls require the corresponding developer grants. Supplying
 a string to `eval` must not widen a user's access to the system.
-Here `read` still counts completed jobs. Changing a preference has no
+Here `read` still reports the number of completed jobs. Changing a preference has no
 effect on the count. Keep inspection calls tied to the snapshot the
-caller may see. Preserve the direct mutation for the agent that already
-knows which target to set. A plan describing a future mutation would add
-an extra step and no information to this example.
+caller may see. The agent that already knows which target to set can
+call `target` directly.
 
-For editor assistance, start with `grammar().words()` and the service's
-published shapes. The existing Proxy checks words against the current
+### How does an editor know what to suggest?
+
+A service author and a client programmer can both type a dot and ask
+for completion. They are working with different objects. Start with
+`grammar().words()` and the service's published shapes. A JavaScript
+`Proxy` can intercept a property lookup.
+The grammar uses this to check words against the current
 component and the fragments in scope. Let completion and highlighting
 use those same definitions, including which lambdas run when. Extend the
 metadata exposed to the editor for fragment words where it is missing.
@@ -849,39 +1172,18 @@ For instance, in `.call("read", c => c.… )` the component is a call.
 Offer `returns` and `run` from the core, plus `count` after `.use(counts)`.
 Use the word descriptions to explain those candidates on hover. In an
 ordinary client, `jobs.` instead completes to `read` and `target` from
-the published calls. A service editor and a client editor are answering
-different questions. Neither needs to run a handler on each keystroke.
-
-### What crosses into the new tree
-
-| Existing F12 source | First port and check |
-|---|---|
-| `js/grammar.js` | Keep the builders, shape checks, fragments, diagnostics and ordering. Compare the sealed data and the location of a deliberate mistake. |
-| `js/describe.js` | Keep the generators. Import a generated module and compare its calls with the typed docs. |
-| `js/bench.js` | Retain `use`, client construction and the developer operations shown here. Bind them to the new registry, inspector and supervisor. |
-| `js/host.js` | Retain the declaration and handler contexts, validation and lifecycle. Replace the old kernel entry points with the new native library. |
-| `js/services/web/service.js` | Reuse the route vocabulary, documentation logic and test cases. Move routing and native recovery into the one early listener. |
-| `js/drivers/flight.js` | Exercise the existing fragment that extends both services and calls when radio services arrive. |
-
-The first useful migration test is already available. At F12 revision
-`04c973355a6c` the host description suite reported **186 checks, 0 failed**.
-It checks the service descriptions, generated functions, lifecycle
-composition and driver grammar. Some hardware operations are represented
-by stand-ins. This measures what we can reuse before writing a driver.
-
-Keep the original tests with the parts they exercise. In particular,
-use `host/describetest.mjs` for generator behaviour and the relevant
-requests in `host/benchtest.py` for the on-machine contract. A successful
-host run cannot substitute for those requests.
+the published calls. Neither editor needs to run a handler on each keystroke.
 
 ### Connect QuickJS to the system
 
-Running a single interpreter inside the nucleus would give an early
-prompt direct access to every device. One engine fault could also remove
-the only way to investigate it. Start with the engine F12 already runs
-without the graphical stack. QuickJS runs service code in an isolated
-user process. The first port needs an allocator charged to its process, stack bounds, a clock, a way
-to interrupt an unending computation, a module loader for the installed
+A function can be ready to run in JavaScript while the process that
+owns it is asleep. The runtime must therefore reconcile two sources
+of work, the engine's pending jobs and the messages the nucleus has
+delivered. The host loop below belongs to one service process.
+
+The QuickJS port needs an allocator charged to that process, stack
+bounds, a clock, a way to interrupt an unending computation, a
+module loader for the installed
 bundle, and the event and message operations of the native library.
 Keep its own exception records distinct from processor faults. A thrown
 JavaScript error may end one request. A fault in the engine can end the
@@ -907,7 +1209,33 @@ existing work, and run stop callbacks in reverse installation order.
 The existing grammar composes lifecycle functions. Preserve the test
 that a failing cleanup does not prevent the next cleanup from running.
 
-## 7. HTTP as the development interface
+### What crosses into the new tree
+
+| Existing F12 source | First port and check |
+|---|---|
+| `js/grammar.js` | Keep the builders, shape checks, fragments, diagnostics and ordering. Compare the sealed data and the location of a deliberate mistake. |
+| `js/describe.js` | Keep the generators. Import a generated module and compare its calls with the typed docs. |
+| `js/bench.js` | Retain `use`, client construction and the developer operations shown here. Bind them to the new registry, inspector and supervisor. |
+| `js/host.js` | Retain the declaration and handler contexts, validation and lifecycle. Replace the old kernel entry points with the new native library. |
+| `js/services/web/service.js` | Reuse the route vocabulary, documentation logic and test cases. Move routing and native recovery into the one early listener. |
+| `js/drivers/flight.js` | Exercise the existing fragment that extends both services and calls when radio services arrive. |
+
+The first useful migration test is already available. At F12 revision
+`04c973355a6c` the host description suite reported **186 checks, 0 failed**.
+It checks the service descriptions, generated functions, lifecycle
+composition and driver grammar. Some hardware operations are represented
+by stand-ins. This measures what we can reuse before writing a driver.
+
+Keep the original tests with the parts they exercise. In particular,
+use `host/describetest.mjs` for generator behaviour and the relevant
+requests in `host/benchtest.py` for the on-machine contract. A successful
+host run cannot substitute for those requests.
+
+We now know what a running service can publish. A developer with only
+a network connection needs a way to discover those resources, including
+when the JS runtime never started.
+
+## 7. How a workstation can inspect the laptop before it has a screen
 
 The first remote client can be a command-line tool on the workstation.
 The second can be a browser showing a generated inspector. Both should
@@ -915,7 +1243,14 @@ be able to ask what the system is doing before there is any display
 driver on the laptop. HTTP is the external protocol. Local programs
 still communicate through endpoints.
 
-### How a request reaches a process
+### What must work for the first reply?
+
+Start with `GET /system`. An authorized host wants to learn which build
+is running. No code needs to run in a JS shell to answer that question.
+What does need to run? Work backwards from the HTTP listener. It reads
+a stream of bytes from a TCP connection. TCP needs an IP address and a
+working link to carry packets. For our first link an Ethernet adapter
+is connected through USB. Bring these parts up from the device outward.
 
 On the first wired configuration, the PCI bus lets us discover the
 controller that operates the USB ports. Its programming interface is
@@ -945,10 +1280,18 @@ one listener and one routing policy.
 
 ### What a developer can ask
 
-These are proposed paths for the new tree. Use one authority for the
-development interface. Only the native inspection and recovery subset
-is needed for the first networked boot. Every optional operation must be
-discoverable along with the context in which it runs.
+After the first connection, fetch `/system/log` to recover what
+happened before the cable came up. Then ask `/system/processes` which
+programs are still alive. A **cursor** marks the position through which
+the observer has already read events. Pass it back as `from=N` to read
+the next events.
+
+The following is the proposed reference. M3 supplies the native
+inspection and recovery path. Read these routes as an authorized
+developer. M3 must establish the protected connection before exposing
+inspection or control. M4 adds the developer shell and the language
+resources described below. Discovery should advertise which
+operations are available to this caller at this boot.
 
 ```text
  GET  /system                 boot ID, build, readiness
@@ -961,7 +1304,7 @@ discoverable along with the context in which it runs.
  POST /system/install         stage a checked artifact
  POST /system/handover        request a new nucleus
  POST /system/reboot          request a reset
- POST /js/eval                developer shell in QuickJS
+ POST /js/eval                developer shell in QuickJS (M4)
 ```
 
 `/js/eval` selects the developer shell. It is not the evaluation context
@@ -971,9 +1314,13 @@ Use the new system-level names above. No compatibility routes are needed.
 Keep the capability of the old program, image, file and screen tools in
 the corresponding milestone tickets. A host tool that uploads a file in
 pieces needs explicit offsets and the identity of the staged object.
-It does not need to know how a kernel switches address spaces.
+That staging operation only assembles the bytes for inspection.
+Installing a service through `POST /services/NAME` or `bench.service`
+requires a distinct authorization decision. A staged boot image
+likewise needs an explicit handover before it becomes a running kernel.
 
-A long-lived client fetches a snapshot with a cursor and then follows
+A snapshot describes the machine at one point in time. A long-lived
+client fetches a snapshot with a cursor and then follows
 changes. If it misses part of the retained history, get a new snapshot.
 A different boot identity invalidates a previous cursor. Events let an
 observer update quickly. The snapshot is how it establishes what still
@@ -1071,13 +1418,13 @@ the operation is used.
 }
 ```
 
-The presence of `eval` in this sketch advertises POST. A language can
+An `eval` entry tells the client it can submit text with POST. A language can
 have only an import branch, only an evaluator, or both. The JS sandbox
 for `db` can expose a read-only `query` even when a separately authorized
 SQL evaluator can modify tables. Never infer SQL write rights from
 permission to load the JS client.
 
-### What is already proved by the old implementation
+### Which of these addresses did devloop already serve?
 
 F12 `host/benchtest.py:1828–1836` checks all four JavaScript resources
 for the battery service. To compare the two contexts, ask for the
@@ -1112,7 +1459,7 @@ The first is executable client code. The second is a typed description.
 The generated evaluator documentation listed the local variable `value`
 under `state` and the available `increment()` call.
 The matching `GET /services/counter/js/eval/src` should show the
-declaration from section 6. An authorized developer can then submit
+declaration from section 1. An authorized developer can then submit
 `state.value` to `POST /services/counter/js/eval`.
 
 For another language the two import representations can have the same
@@ -1124,7 +1471,7 @@ add a generator to the description library and test its output in that
 language. Add an evaluator only when a service actually provides one.
 
 The F12 general evaluator route accepts a language and optional `/doc`.
-Its `/eval/src` handler is specifically for JS. The new scheme generalizes
+Its `/eval/src` handler is specifically for JS. The new URL layout generalizes
 the source resource wherever meaningful. For SQL, use
 `GET /services/db/sql/eval/doc` for the current schema and facilities
 and `POST /services/db/sql/eval` to submit a statement. SQL has no
@@ -1137,9 +1484,16 @@ Treat the network as untrusted input even on the development link.
 The first deployment is an explicitly enabled development interface
 on the dedicated link. Before enabling control operations, the M3
 ticket must establish authenticated, protected access for the host.
-Use an established secure transport and provisioning mechanism. Keep
-enrollment material independent of the optional database and out of
-logs. The precise enrollment ceremony belongs to that ticket.
+Enrollment is the step that lets the laptop recognize a particular
+workstation. Use an established secure transport and provisioning
+mechanism. Keep enrollment material independent of the optional database
+and out of logs. M3 decides how the first pairing happens.
+
+Before enrollment works, test the inspection handler inside the
+development fixture with a sample log. The live link can demonstrate
+connectivity without exposing the machine's private data. After pairing,
+test a read-only session before granting any control rights. Verify
+that it can read the approved snapshot but cannot install or reset.
 
 Separate read access from the right to evaluate, install, inspect private
 source, change the boot image or reset the machine. Check authorization
@@ -1150,11 +1504,16 @@ serve untrusted source as data. Test from an unrelated page as well as
 from an authorized host. A cable and knowledge of the URL are not
 credentials.
 
+The distinction between an authorized shell and a service client is
+easiest to see by following one proposed operation through both.
+
 ## 8. Follow one request from the workstation
 
-We now have enough parts to explain the first interaction in section 1.
+Suppose the host gets 41. Which program ran the JavaScript, which one
+changed the number, and where could the delay have occurred? We can
+now answer all three questions for the proposed M4 system.
 Assume the native listener is reachable, QuickJS is running, the host is
-authorized, and the counter in section 6 is installed as instance A.
+authorized, and a fresh copy of the section 1 counter is installed as instance A.
 The command examples describe the proposed interface. The host tool
 in section 13 supplies the authenticated connection. The lines below
 show the method, path and body inside it.
@@ -1169,8 +1528,12 @@ show the method, path and body inside it.
  await c.increment(1)
 ```
 
-The last expression should give 41. There are two requests at different
-levels. The outer request asks the developer shell to evaluate code.
+The two GETs are for the developer's benefit. The two JavaScript
+lines form the body of the POST. The shell evaluates them on the laptop
+and returns the value of the last expression, which should be 41.
+
+The POST involves two levels of request. The outer request asks the
+developer shell to evaluate code.
 The inner request is an ordinary call from the shell to the counter.
 Confusing these is how an evaluator accidentally becomes the only API
 that native clients can use.
@@ -1191,20 +1554,23 @@ that native clients can use.
    with the developer's authority. It tracks this request independently
    of other connections. A slow shell cannot occupy the entire listener.
 2. The shell asks the registry for `counter`. It obtains a client binding
-   with an authorized handle. A generated library is code executed in
+   with an authorized handle, 3 in section 4. The nucleus will resolve
+   that handle to E. A generated library is code executed in
    the client. Generate it from the checked declaration or take it from
    an approved package. Do not grant arbitrary service-supplied code the
    privileges of the developer shell just because its name resolved.
 3. `increment(1)` produces the operation name and argument list `[1]`.
-   The native runtime sends the bounded representation to endpoint E.
+   The native library sends the bounded representation to endpoint E.
    The nucleus sees handles, message bytes and deadlines. Only the
    service library needs to understand the argument names.
-4. The shell registers a pending promise. Counter A receives the request
-   and a right to reply to request 7. The runtime checks the declared
-   arguments, prepares the handler context and invokes the stored lambda.
+4. The shell associates a pending promise with request 7. Counter A
+   uses its own handle 5 to take the request and acquire R7. Its
+   runtime checks the arguments against the declaration, prepares
+   the handler context and invokes the stored lambda.
    The counter changes its own state from 40 to 41.
-5. The nucleus matches the reply to the waiting request and makes the
-   shell ready. When it gets CPU time the shell resolves the promise.
+5. A submits 41 using R7. The nucleus matches the reply to request 7
+   and makes the waiting shell ready. When the shell gets CPU time
+   it resolves the promise.
    The result goes back to the HTTP service and then the host.
 
 Here is a proposed trace for the inner operation. Sequence numbers are
@@ -1243,9 +1609,14 @@ Then wake the shell just as the reply arrives. The wake means “look at
 the queue again.” It must not cause the shell to return to unrelated
 work without checking for the reply.
 
+Now cover everything in the trace after event 94. A owns request 7.
+If A disappears, what can the next instance safely do?
+
 ## 9. Replacing a service without restarting its clients
 
-Suppose we reimplement the counter to keep a history. A client has a
+A developer wants to install a version of the counter that also keeps
+a history. Requiring every client to restart would make the change
+disruptive. Let the supervisor change the receiver instead. A client has a
 handle for E and a typed method called `increment`. It should not need
 the process number of either version. A stopped service, a failed
 upgrade and an unresponsive handler are different cases.
@@ -1263,11 +1634,11 @@ reject the proposed replacement. A new implementation alone should not
 invalidate clients.
 
 ```text
-                active       queued work         candidate
- validate       A serves     A can take it       B describes
- detach         A drains     stays on E          B waits
- hand over      A stops      stays on E          B imports
- publish        retired      B can take it       B serves
+ phase      receiver A            queued work   candidate B
+ validate   takes new work        A can take    describes itself
+ detach     finishes taken work   stays on E    waits
+ hand over  exports and stops     stays on E    imports state
+ publish    retired               B can take    serves
 ```
 
 Detach stops new deliveries to A. A private control endpoint remains
@@ -1276,6 +1647,13 @@ other services, and returns explicitly declared state. B imports that
 state and reports readiness. Publish the new binding and its description
 as one visible version. A reader of the registry must not see B's source
 labelled as the implementation answering a call to A.
+
+Continue the example from section 8. Suppose A has just taken request
+7 when the supervisor detaches it. It can still use R7 to answer 41.
+It exports `{value: 41}` when it finishes. If a second increment, request
+8, arrives during the change, it waits on E. B starts with 41, takes 8
+and replies 42. The client uses handle 3 throughout. This assumes the
+declared count can be handed over and neither deadline expires.
 
 There is a real interval without a receiver. A request may arrive in
 that interval and wait on E until B takes it or its deadline expires.
@@ -1291,15 +1669,30 @@ restart attempts.
 
 ### An unexpected end
 
-A does the increment and fails before replying. What should the
-supervisor do? The client has no answer. The nucleus records whether
+Return to the first increment. This time A fails before replying.
+What should the supervisor do? The client has no answer. The nucleus records whether
 A took the request. Neither the nucleus nor the supervisor can generally
 know whether A changed something outside its process.
 
-The ticket's second experiment replaces the in-memory count with an
-external count that survives A. Start at zero, submit one increment and
-end A at each possible gap. The numbers are observed final values from
-a small model, not a run of an OS.
+**Host model.** The ticket's second experiment replaces the in-memory count with an
+external count that survives A. Imagine an entry in a separate storage
+service. This avoids hiding duplicate work when a process loses its
+private memory. The Python model starts that count at **zero** and
+submits **one** increment. It stops A at each gap below.
+
+```text
+ enqueue ----> take ----> change external count ----> reply accepted
+                |                  |
+                |                  +-- the change survives A
+                +-- no queued copy remains
+```
+
+The model runs each case twice, with a fresh count each time. The first
+policy leaves the next receiver only the requests still in the queue.
+The second tries every unanswered request again, even one taken by A.
+Read across a row to compare the policies, never to add the columns.
+A cell gives the final external count, followed by what the client
+learns. Only the experimenter can see both.
 
 | Last event before failure | Keep queued work | Retry unanswered work |
 |---|---|---|
@@ -1308,9 +1701,24 @@ a small model, not a run of an OS.
 | Incremented | 1, unknown | 2, answered |
 | Reply accepted | 1, answered | 1, answered |
 
-The middle rows are indistinguishable to the nucleus. Never replay a
-taken request automatically. Settle the original caller with an unknown
-outcome. Discard late replies by checking the request lifetime and the
+Walk the two middle rows slowly.
+
+- **Taken.** A removes the request and dies before changing the count.
+  The queue is empty. Under the first policy the count stays zero and
+  the client learns that the outcome is unknown. Retrying would give
+  the desired single increment in this particular run.
+- **Incremented.** A removes the request, changes the count to one and
+  dies just before replying. Again the queue is empty. Under the first
+  policy the count stays one and the client learns the same thing.
+  Retrying changes one to two. The client now has an answer, but one
+  request has produced two effects.
+
+What did the nucleus observe in each case? A took the request and
+never replied. It cannot see the difference that the experimenter can
+see. Before the take, a new receiver can still take the original queued
+work. After reply acceptance, the nucleus already has the answer. In
+between, **never replay a taken request automatically**. Report that the
+outcome is unknown. Discard late replies by checking the request lifetime and the
 receiver that took it. If the caller exits, remove its undelivered work
 and retire its outstanding reply rights.
 
@@ -1321,7 +1729,11 @@ And a new process should not automatically import arbitrary state from
 a crashed predecessor. The state might itself be the reason for the
 failure.
 
-### What lives how long
+### Which state can the successor trust?
+
+When A hands a count to B during a planned change, that value has a
+specific owner and a known origin. Saving a user preference or booting
+a new kernel asks more of us. Decide what each value should outlive.
 
 - A local variable normally ends with its instance.
 - Declared handoff state can survive an orderly replacement. The next
@@ -1341,7 +1753,18 @@ The next kernel must reserve those ranges before allocating. A successful
 HTTP acknowledgement of a handover request is not proof of the new boot.
 Reconnect and compare the boot identity and expected build.
 
-## 10. Hardware, persistence and power
+One condition in that sequence deserves special care. Even a process
+that has stopped executing can have left work running in a device.
+What makes the memory it borrowed safe to reuse?
+
+## 10. What survives a driver, a reboot or a period of sleep?
+
+When we replace the counter, the nucleus can stop the old thread and
+know that it will execute no more instructions. Now replace the driver
+that receives Ethernet frames. Just before it died, it told the USB
+controller where to put the next frame. Can the next program safely
+use that memory? This is the first hardware question in M3. M5 extends
+the answer to other devices, storage and changes in power state.
 
 A driver understands a device's registers and command format. The
 nucleus knows who owns the right to access them. That division is what
@@ -1353,11 +1776,11 @@ this.
 
 A USB controller can read and write memory on its own. This is direct
 memory access, or DMA. The CPU's process page tables do not constrain
-those accesses. An IOMMU translates the device's addresses and limits
-its reach. The controller signals completions through interrupts. An interrupt
-request (IRQ) lets the device ask for CPU attention. The
-nucleus needs enough authority to stop access without waiting for a
-broken driver to cooperate.
+those accesses. A separate hardware unit, the input/output memory
+management unit (IOMMU), translates device addresses and limits which
+frames a controller can reach. The controller can request an interrupt
+when it finishes work. The nucleus must be able to stop further access
+even if the driver never handles that interrupt.
 
 ```text
  driver virtual address  -- CPU page tables --+
@@ -1370,6 +1793,11 @@ broken driver to cooperate.
 These addresses can be different numbers. Give drivers typed, explicit
 values for each use. A CPU pointer written into a controller command
 is not evidence that the device can reach the intended frame.
+
+Suppose the driver has a buffer in one frame. The nucleus records a
+**loan** while the controller can reach that frame. A **lease** groups
+the driver's access to the device, its control registers, interrupts
+and loans. The API below is a proposal for tracking those lifetimes.
 
 ```text
  claim(device grant)              -> exclusive device lease
@@ -1408,14 +1836,25 @@ M3 therefore includes safe grants for the USB controller, DMA memory
 and interrupt routing. Test isolation on the actual configuration before
 delegating device programming. M5 extends the same mechanism to other
 devices and to recovery. Avoid a second privileged USB stack just to
-reach the first milestone.
+reach the first networked milestone.
 
-### Storage that can survive a restart
+### How does a preference survive a restart?
+
+Return to the `jobs` setting in section 6. A developer calls `target(75)`.
+Seeing 75 in memory immediately afterwards tells us the handler worked.
+To see it after switching the machine off, we need to store it, establish
+when it is safe to lose power, then load it into a new instance.
+
+A storage device transfers fixed-size units called blocks. A block
+provider lets a client ask for a block by number. A flush asks it to
+complete earlier writes according to the medium's persistence rules.
 
 Start with a block provider in memory. Its clients read, write and flush
 numbered blocks. Swap in the supported removable medium and run the same
-tests. Keep experimental writes on a designated, identified development
-volume. The F12 research disk and its installed OS are not targets.
+tests. The working plan uses a dedicated microSD card for the new
+OS. Identify that development volume before writing. The earlier
+devloop microSD card holds a bootable reference system. The laptop's
+internal SSD holds Ubuntu. Neither is the development volume.
 
 ```text
  settings, packages, service versions, application data
@@ -1430,6 +1869,9 @@ volume. The F12 research disk and its installed OS are not targets.
          memory fixture     card driver
 ```
 
+The store turns the user's preference into a database update. SQLite
+is the embedded database engine inside the database service. A
+transaction groups updates so recovery can expose a consistent result.
 SQLite expects its host to provide storage operations through a virtual
 filesystem interface, called a VFS. The old `user/db/vfs.c` is a useful
 example of implementing that boundary directly. The block provider
@@ -1447,14 +1889,41 @@ Add ordinary named files and streams for applications, sources, tools
 and user documents. Do not make a SQL table the only interface every
 ported application can use.
 
-### Power, hotplug and suspend
+### What must be rediscovered when hardware returns?
 
-A network interface has a longer lifetime than a particular cable.
-Expose link present, address acquisition and usable connections as
-separate states. On removal stop issuing work, revoke the old instance's
+Removing a device while the system runs is one kind of **hotplug**.
+First consider briefly unplugging the Ethernet adapter.
+
+Unplugging the cable drops the link but leaves the USB adapter
+present. Removing the adapter itself takes the device away. Report
+link state, address acquisition and usable connections separately.
+On device removal stop issuing work, revoke the old instance's
 resources and notify clients. On return identify the device again. The
 HTTP client may need to reconnect. A surviving service name does not
 imply a surviving TCP connection.
+
+### How can an idle system still do its work on time?
+
+Even with the adapter attached, the processor can spend long intervals
+with nothing to do. A regular timer tick makes it easy to check for
+work but wakes the CPU when nothing has changed. A one-shot alarm
+saves those wakeups only if every service names its next deadline.
+For example, a network service may need to retransmit a packet when
+no reply arrives. There may be no incoming interrupt to remind it.
+
+The devloop team tried two settings on battery. The second allowed
+deeper idle and a longer interval before a forced wake. Alternating
+the settings, they measured the whole laptop using 0.42 W less in the
+second setting. Changing two things together cannot establish how much
+each contributed.
+
+The same log ends with `FAIL power.tickless` and says the network was
+flagged twice. The detector checked whether work arose sooner than the
+kernel had predicted. Crucially, the log's header says the count was
+already two **before** these measurements. The reported failure does
+not establish two new incidents or two lost packets. Record the
+counter before and after each interval. Check both energy use and
+missed work before adopting an idle policy.
 
 Idle means there is no runnable work until an event or a deadline.
 Suspend changes the state of the machine. A process's memory can survive
@@ -1470,11 +1939,18 @@ wake sources and missed deadlines. A decrease in CPU activity does not
 by itself establish longer battery life. Sleep experiments on the F12
 require Manuel's go and someone at the power button.
 
+Now we can reason about a buffer that a driver must retain. A desktop
+adds another lifetime to track. Who can still be reading an image
+after an application has finished drawing it?
+
 ## 11. A desktop built with Blink
 
-The counter now has clients, a description and a UI directory. On the
-workstation, a browser can already show its page. On the laptop we
-want the same application model, including text layout, forms, input,
+Suppose we add a small page to the counter package. The page has a
+button and a number. An authorized developer can open it on the
+workstation through the service UI route. What does it take to put
+that button on the laptop's own screen?
+
+We want the same application model, including text layout, forms, input,
 accessibility, graphics and audio. Blink is the UI toolkit for the
 desktop itself as well as applications. A separately invented native
 widget toolkit would require maintaining two ways to build every tool.
@@ -1501,12 +1977,39 @@ programs are written in JavaScript does not make their objects shared.
 
 Use one toolkit across applications. This does not require one process,
 a single web origin or one global JavaScript object for all windows.
-The desktop manages windows, placement, focus and user choices. The
-compositor combines pictures. The driver presents the final result.
+The desktop manages windows, placement, focus and user choices. A
+**renderer** paints one document into a region of memory, called a
+surface buffer. The **compositor** combines the pictures from visible
+windows. The display driver arranges for the final picture to appear
+on the panel. Each stage can finish before the next has begun.
+
+### Follow a press to a visible number
+
+1. A keyboard or touch driver records input. The desktop delivers it to
+   the focused document, taking account of window coordinates and scale.
+2. Blink dispatches the button event. A local client holding the counter
+   grant submits `increment(1)`. The UI stays able to process input while
+   the request is pending.
+3. The response resolves a promise. The document changes its displayed
+   number. Blink computes layout and paints the changed area.
+4. The renderer submits a buffer, a frame number and the changed regions.
+   The compositor keeps the last complete picture until another is
+   ready. It releases a buffer only after its final reader is finished.
+5. The display service reports presentation. A completed paint and a
+   visible frame are different observations. Measure the entire interval
+   when the question is how long the person waited.
+
+A stalled renderer must leave other windows and HTTP inspection usable.
+In a first implementation copy changed rectangles into a compositor-owned
+surface. This costs bandwidth but simplifies reuse. Introduce managed
+buffer exchange after measuring copies and proving the lifetime rules.
+A GPU implementation can change the work behind this interface.
 
 ### What the port must supply
 
-Read F12 `user/browser/window.h` before reading engine internals. The
+The button trace tells us what to implement beneath Blink. A
+**port** is the work that makes an existing engine run on a new OS.
+Read devloop `user/browser/window.h` before reading engine internals. The
 program needs a picture to paint, a way to obtain its resources, an event
 source, a monotonically increasing clock, a way for a worker to wake the
 main loop, and a way to submit changed regions. Build the Glimmung
@@ -1530,31 +2033,11 @@ needed operation directly. Record the remaining calls and why each
 cannot be removed. Do not grow the nucleus into an implementation of
 all the operating systems a library has previously run on.
 
-### Follow a press to a visible number
-
-1. A keyboard or touch driver records input. The desktop delivers it to
-   the focused document, taking account of window coordinates and scale.
-2. Blink dispatches the button event. A local client holding the counter
-   grant submits `increment(1)`. The UI stays able to process input while
-   the request is pending.
-3. The response resolves a promise. The document changes its displayed
-   number. Blink computes layout and paints the changed area.
-4. The renderer submits a buffer, a generation and the changed regions.
-   The compositor keeps the last complete picture until another is
-   ready. It releases a buffer only after its final reader is finished.
-5. The display service reports presentation. A completed paint and a
-   visible frame are different observations. Measure the entire interval
-   when the question is how long the person waited.
-
-A stalled renderer must leave other windows and HTTP inspection usable.
-In a first implementation copy changed rectangles into a compositor-owned
-surface. This costs bandwidth but simplifies reuse. Introduce managed
-buffer exchange after measuring copies and proving the lifetime rules.
-A GPU implementation can change the work behind this interface.
-
 ### Keep the two browsing contexts distinct
 
-A local application receives a narrowly scoped binding from the system.
+A user can follow an external link from the counter page. What happens
+to the button's authority when the new page loads? A local application
+receives a narrowly scoped binding from the system.
 An Internet page has a web origin and the standard web APIs. It gets
 neither the local application's service handles nor the developer session.
 Use separate processes and origin policies. Keep Internet navigation,
@@ -1578,18 +2061,32 @@ with an immediate deadline. Check for an eligible message first. Track
 queued audio, missed frames, ready time and paint duration separately.
 A busy CPU does not tell us which reply went unread.
 
-## 12. A compiler as an ordinary system facility
+The window now relies only on the service contract. That leaves us
+free to ask whether a newly compiled program can provide that same
+contract without changing the button.
 
-If a program can describe an operation, it should eventually be able to
-ask the system to compile it. A compiler accepts an input representation
-and target, reports diagnostics and produces an artifact. The artifact
-can be inspected, tested, installed or discarded. Each action has its own
-authority. Compiling the counter must not authorize it to become the
-network driver.
+## 12. From compiling a service to building the OS on itself
 
-Here is an illustrative future use. The input is a source unit accepted
-by the selected compiler. This example makes no assumption that arbitrary
-JavaScript can be compiled to a standalone binary.
+The editor in section 6 can tell us that `increment` takes a number.
+Could a compiler turn the same description into a working replacement?
+Look again at `"run": "fn 1"`. The string identifies a function in one
+running interpreter. It contains no instruction to add the argument,
+change the state or return a sum. Many different functions have the
+same signature. A compiler needs the actual computation.
+
+A compiler takes source or a graph of operations, reports diagnostics
+and produces an **artifact**, the bytes of a program for a chosen
+target. A service lets an editor or a build tool request that work
+through an ordinary call. The result can be inspected or tested
+without granting the compiler permission to replace a running program.
+
+### What can the first compiler client do?
+
+Here is a proposed session. Let `unit` contain the source of a counter
+in a language accepted by the selected compiler. The target in this
+example is WebAssembly (`wasm`), a portable instruction format that
+needs a runtime on the target machine. This is an illustration, not a
+choice of backend or a promise to compile arbitrary JavaScript.
 
 ```js
 const compiler = await use("compiler")
@@ -1603,19 +2100,20 @@ await build.diagnostics()
 await build.inspect()
 ```
 
+`module` creates a local builder. Only `compile` submits the request.
+Diagnostics should identify the relevant parts of the input so the
+editor can show the problem at its source. After a successful build,
+test the artifact in an isolated process. If it passes and the caller
+has installation rights, the next step is familiar.
+
 ```js
 await bench.service("counter", build.artifact)
 ```
 
-Here `module` creates a local builder. Its terminal operation `compile`
-submits a build request. Here `build.artifact` holds the validated program bytes
-in the chosen target format. Use the same installation operation as for
-the JS counter once a runtime for that format is available. A live
-replacement is an explicit mutation. Keep the choice of backend, supported input languages and exact compiler API in
-the compiler ticket. Start with a single bounded example for which an
-independent result is available. When two operations in a computation
-depend on the same node, a graph can express that sharing. A service's
-description IR alone is not an executable representation of a lambda.
+Here `build.artifact` is a `Uint8Array` of program bytes, the binary
+form of the input introduced in section 6. Admission and state
+handoff follow section 9. This is why compiling is useful before the
+whole system can rebuild itself.
 
 ```text
  source or computation graph
@@ -1646,9 +2144,12 @@ bundle and a way to make a controlled transition to it. It also needs
 enough memory and scheduling fairness to keep the machine responsive
 during a build.
 
-The F12 project already built a kernel inside a Linux guest on the
-laptop. One source edit changed 92,414 bytes while leaving the file
-length unchanged. Comparing only sizes would have missed it. A guest
+The earlier project ran a virtual machine on the laptop and used
+Linux inside it to build a kernel. Linux was the guest operating
+system. This showed that the laptop could carry the workload while
+leaving the build tools dependent on Linux. One edit to the source
+changed 92,414 bytes in the output while leaving its length unchanged.
+Comparing only sizes would have missed it. A guest
 build establishes a useful baseline. It does not establish that the
 Glimmung toolchain can build itself or that Chromium was built there.
 
@@ -1662,11 +2163,28 @@ repeat the counter test. Record whether the loader, nucleus, services,
 toolchain and Chromium were rebuilt or taken from earlier artifacts.
 A bootstrap build and complete self-hosting deserve separate evidence.
 
+The project now has a concrete reason to keep the compiler, executable
+loader, supervisor and kernel separate. The next section maps those
+responsibilities to files that can be built and tested independently.
+
 ## 13. Where the code goes
 
-These paths are the proposed Glimmung tree. Create files as the first
-caller appears. A directory in this map does not require a process, a
-library or a framework of its own.
+Suppose the host has sent `increment(1)` and no answer comes back.
+Where would you look? Start at the last event in the trace from
+section 8. The following are **proposed paths in the new repository**.
+
+- No shell evaluation began. Follow the request in `system/http/`
+  and `system/shell/`. Can the native inspector still answer?
+- The registry found the service, but A never took request 7. Check
+  binding and queue state in `nucleus/ipc/endpoint.c`, then the
+  ready and running transitions in `nucleus/execution/`.
+- A took 7. Follow `js/host.js` into the handler and check whether
+  `nucleus/ipc/message.c` accepted a reply from the right instance.
+
+This is how to use the map. Create files as the first caller appears.
+A directory does not require its own process, library or framework.
+The first group covers the transition from firmware to the user
+library. The second contains the programs built on top of it.
 
 ```text
  boot/
@@ -1687,7 +2205,7 @@ library or a framework of its own.
      space.c         address space lifetime
      mapping.c       permissions and borrowing
    execution/
-     process.c       creation, admission and teardown
+     process.c       process creation and teardown
      thread.c        saved state and runnable context
      scheduler.c     accounting and dispatch
      wait.c          readiness, deadlines and wakeups
@@ -1749,7 +2267,11 @@ protocol changes independently of the CPU entry convention.
  book/               lessons over the actual source tree
 ```
 
-### Build and dependency rules
+### Why build separate artifacts?
+
+In section 2 the old message code could reach the entire kernel
+through references between object files. The tests below let us
+detect the same problem before another feature depends on it.
 
 - Build the loader, nucleus, initial user bundle and replaceable service
   packages as distinct artifacts. Keep a manifest that identifies the
@@ -1777,7 +2299,9 @@ If all three require the same operation, inspect the dependency graph.
 
 ## 14. Roadmap and implementation sequence
 
-The seven open tasks in this ticket are outcomes. Each milestone gets
+What is the smallest result that another person can try at each
+stage? A list of source files cannot answer that. Each open task
+in this ticket names an observable outcome. Each milestone gets
 a child ticket with its code changes, decisions, evidence and lessons.
 Split large device or runtime work further when a result can be verified
 on its own. These are dependencies between demonstrations, not a ban on
@@ -1802,8 +2326,8 @@ and collect the Blink port's requirements before freezing the ABI.
 
 ### M1. Bootstrap
 
-**Question.** What evidence survives when the first instruction after
-firmware fails?
+**Question.** How far did the loader and nucleus get before a fault,
+and what evidence of it can we recover?
 
 Build the image layout, loader and smallest nucleus that can record its
 arrival, establish the memory map, install exception handling, calibrate
@@ -1811,13 +2335,22 @@ time and reset. Record the earliest failures independently of USB,
 graphics and JavaScript. This is the place to establish the host build
 command and a repeatable way to select a test image on the F12.
 
+**Prerequisite for the fault test.** Demonstrate the headless
+write, reset and readback from section 3 with a known record first.
+
 **Demonstration.** Cold-boot the laptop, recover an identifiable trace
 of the running build and compare the occupied ranges with the loader's
 record. Trigger a known fault in a test build. Retrieve its instruction
 address after reset and identify the instruction from that build's symbols.
 Check that no page supplied to the allocator overlaps retained memory.
 
-**First lesson.** Draw the memory map at the firmware transition. Predict
+**First lesson.** Begin on paper with a miniature memory map. Suppose
+firmware marks four consecutive frames available to the loader. The
+loader uses the first for the boot record and the next two for the bundle.
+Only the fourth is free for the nucleus. Moving the bundle one frame
+higher changes the answer even though total free memory is unchanged.
+Use that example to derive a test for `boot/bootinfo.h` and the frame
+allocator. Then draw the actual map at the firmware transition. Predict
 which ranges the first allocation cannot use. Give the reader a deliberately
 wrong fixture and show exactly which check catches it.
 
@@ -1831,11 +2364,14 @@ library and the first supervisor. Start with a client and two compiled
 implementations of the counter in the same boot bundle. The name,
 restart policy and counter protocol belong outside privileged code.
 
-**Demonstration.** Run a spinner beside a client. Fault one program,
-exhaust its memory allowance, attempt a reply from the wrong receiver
+**Demonstration.** Run a computation that never voluntarily yields
+beside a client. In separate tests, fault a program, exhaust its
+memory allowance, attempt a reply from the wrong receiver
 and deliver a wake at the edge of sleep. Inspect the trace and reconcile
-page ownership. Switch the counter while requests wait. Repeat the old
-two-client, 100-replacement G2 workload as a historical comparison.
+page ownership. Switch the counter while requests wait. Repeat the
+two-client echo experiment from section 2 with native clients and
+100 replacements. This tests the same delivery rule before HTTP or
+QuickJS exists. It does not reproduce the earlier transport timings.
 Verify values, versions and totals. Introduce a wrong response to prove
 the test can fail. Exercise the two sides of the take boundary separately.
 
@@ -1853,6 +2389,10 @@ HTTP listener, protected development access, inspection, staged upload
 and recovery. Supply a host client that can discover the build, collect
 logs and follow a machine through a reboot. Reuse the actual stack for
 the rest of the operating system.
+
+**Prerequisite for remote control.** Pair an authorized host, verify
+the protected connection and prove that inspection alone grants no
+right to install, hand over or reset. Section 7 describes the sequence.
 
 **Demonstration.** From cold boot with no graphics dependency, retrieve
 the early records and live process list. Remove and reattach the adapter.
@@ -1969,13 +2509,28 @@ demonstration. State the competing alternative and the observation that
 would change the choice. Set numerical acceptance limits from workload
 needs, a measurement or a known error bound before evaluating the result.
 
-## 15. A first afternoon in the repository
+## 15. How to check the evidence yourself
 
-You can try the following exercises now, before writing a loader. They
-use ticket evidence or an existing trusted F12 checkout. Run from the
-directory containing this ticket's `index.md`. The first two use Python
-3. The third was exercised with Node 24.18.0 and the F12 source listed
-below. Replace the path with the root of that checkout.
+Which parts of the account above can you check without an OS build?
+The new repository contains this guide, the three host exercises and
+their recorded output. The OS and the interfaces in the proposed file
+map are future work. If you are reading the PDF alone, you can trace
+the numbers in sections 1, 2 and 9. The files are in the repository.
+
+### Try the exercises with the files you have
+
+In `glimmung-os` find the ticket directory below. The commands are
+relative to that directory, alongside its `index.md`.
+
+```text
+ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/
+```
+
+The first two exercises need only Python 3 and this ticket. For the
+third, replace the path with the root of a trusted earlier F12 checkout.
+It executes that checkout's JavaScript in the host process. We used
+Node 24.18.0. With both checkouts, try the JS example first. With only
+this repository, try the two possible policies for a lost reply first.
 
 ```sh
 python3 -I scripts/01-dependencies.py sources/edges.txt
@@ -2010,7 +2565,10 @@ The suite ran against a later checkout than the reading list. See
 `sources/describetest.txt` for the full revision and result. The two
 files that `03-counter.mjs` loads were unchanged between those revisions.
 
-### Read the old source by question
+### Optional reading in the earlier source tree
+
+You can start M1 without finishing this reading list. Pick a question
+when you want to check a claim or find the original test.
 
 Use the F12 repository at the following revision for this reading list.
 Each short path starts under `book/kern/devloop/`. The source examined
@@ -2064,18 +2622,27 @@ JS exercises the revision was
   `kernel/surface.c:1–12`, and the build inputs in
   `user/browser/engine.sh:1–14` and `user/browser/link.sh:1–34`.
 
-### Measurements and reports
+### Optional run logs and project reports
+
+A **run** identifies a session on the laptop. During one run devloop
+could hand control to a new kernel without powering down. Each such
+handover advanced the **kernel generation** (`kernel/handover.c:96–105`).
+A service like `echo` could change version many times within a single
+generation. Thus `cycle50-gen146` identifies generation 146 of run 50.
+It tells us nothing about which version of `echo` was installed.
 
 The original service replacement log is in F12 ticket `F12-SERVICES`,
 under `ttmp/2026/12/24/`, `sources/06-replace-laptop.txt:1–3`.
-Its workload is `scripts/06-replace.py`. The two hardware comparisons
-are under `notes/hw-runs/`.
+Its workload is `scripts/06-replace.py`. For the earlier microSD boot,
+read `notes/diary/2026-12-25-99-a-start-that-asks-nobody.md` in the
+same repository. The menu and idle measurements in sections 4 and 10
+come from the following files under `notes/hw-runs/`.
 
 ```text
 2026-12-26-cycle50-gen146-how-fast-is-the-desk-2.txt
     lines 143–147, menu latency under competing work
 2026-12-25-cycle49-gen1-power-idle.txt
-    lines 19–24, idle power and the failed timing check
+    lines 1–3 and 19–24, previous warnings and idle power
 ```
 
 The project reports live under `go-go-parc/Projects/2026/12/DD/` at
@@ -2109,13 +2676,18 @@ revision `b440fa66ba1d`. Each title below follows the filename prefix
 
 ## Later
 
+These decisions become useful when the corresponding milestone has
+an implementation to measure. None is a prerequisite for a first boot.
+
 - **Binary encodings and budgets** belong to their first consuming child tickets, where memory and latency can be measured.
 - **Further language runtimes** follow the first JS client and SQL evaluator. Each adds only the import or evaluation operations it can actually provide.
 - **Engine and compiler backend choices** need a pinned build and independent workload comparison in M6 and M7.
 - **Exact hardware protocols and power thresholds** require a device ticket with primary references and laptop evidence.
 - **Other machine ports** wait for a second concrete target. The first implementation teaches the F12 directly.
 
-The next implementation ticket is M1. Start it with a drawing of the
-memory ranges in the boot record and the precise failure record a
-developer should be able to recover. The first finished experiment is
-a boot whose result someone else can verify without seeing the screen.
+Return to the black screen we started with. The first question for
+M1 is whether the nucleus ever received control. Draw the boot record,
+mark the memory holding the evidence and choose the faulting instruction
+for the test. The first success will be a reader able to recover that
+instruction's address and identify the build that ran it, without yet
+needing a working screen.
