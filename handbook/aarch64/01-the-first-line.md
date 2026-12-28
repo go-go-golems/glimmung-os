@@ -10,16 +10,16 @@ the addresses it can use are changing.
 ## What you will see
 
 ```text
-nucleus: build 6cd769bcb027e398
+nucleus: build ec088e2ceeef5177
 nucleus: boot 1, start 1, 1 processors, 2 ms after the loader began
-virt: PL011=0x9000000 DTB block=0x48000000 image=93 bitmap=10
-arm walk: root=0x400c3000 pages=65118 TTBR0=off guard=absent
-nucleus: 64921 of 327680 frames are free, 253 MiB
+virt: PL011=0x9000000 DTB block=0x48000000 image=121 bitmap=10
+arm walk: root=0x400ce000 pages=65149 TTBR0=off guard=absent
+nucleus: 64893 of 327680 frames are free, 253 MiB
 nucleus: end of run
 ```
 
 The build ID, elapsed time and layout can change. These are the lines
-from the [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt).
+from the [recorded run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt).
 
 ## Before you start
 
@@ -46,7 +46,8 @@ address only after turning on translation.
    branch, references relative to the current instruction reach the low
    copy. A pointer filled in by the linker may already point high.
 2. [virt.c](../../arch/aarch64/virt.c) reads the RAM description, PL011
-   serial port and trial name. [prepare](../../arch/aarch64/main.c)
+   serial port, CPU identities, interrupt controller, virtual timer and
+   trial name. [prepare](../../arch/aarch64/main.c)
    writes a version 4 [boot record](../../boot/bootinfo.h) and returns
    its physical address in `x0`. The register now has a different meaning.
 3. [map.c](../../arch/aarch64/map.c) builds both views. The processor
@@ -58,6 +59,10 @@ address only after turning on translation.
    to the record address, validates the header and prints the linked
    build ID. The first line proves we reached shared startup. It says
    nothing yet about whether every page is safe to allocate.
+5. Only the boot CPU clears memory and calls `kernel_main`. In
+   [lab 5](05-two-kernels.md) firmware enters a different routine on CPU 1.
+   There `x0` starts with a slot number. Clearing memory again would
+   erase the live page tables of CPU 0.
 
 ## Try it
 

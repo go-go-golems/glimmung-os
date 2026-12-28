@@ -21,10 +21,11 @@ device. A transport can have no device attached.
 
 ## Building it
 
-The board reader recognizes the UART, memory, PSCI and chosen
-boot arguments. Only the console has a device page today. Inspect that
-mapping with `python3 tools/aarch64/walk.py out/session/hang
-0xffff800009000000` for the recorded PL011 at `0x09000000`. The following extension is still to build.
+The [board reader](../../arch/aarch64/virt.c) recognizes PL011, RAM,
+PSCI, CPUs, GICv3, the virtual timer and the chosen boot arguments.
+The console and selected interrupt controller registers have Device
+mappings. We can exercise interrupts before adding a network driver.
+To reach the first packet, the following work remains.
 
 1. Collect the `reg` and interrupt properties of every `virtio,mmio` node.
    Validate ranges and map registers as device memory. Read the magic,
@@ -41,22 +42,47 @@ mapping with `python3 tools/aarch64/walk.py out/session/hang
 
 ## How long is a millisecond?
 
-In the [first run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/qemu-tcg.txt)
+In the [timer run](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt)
 the counter ran at 62,500,000 ticks per second. A millisecond
 was 62,500 ticks. Read `CNTFRQ_EL0` in each VM and convert durations
-using that frequency. CPU clock speed is a separate quantity. Timer
-interrupts require an interrupt controller in a later lab.
+using that frequency. CPU clock speed is a separate quantity. The
+third timer interrupt in this device tree has three cells, `1 11 4`.
+That describes a private peripheral interrupt (PPI) with relative
+number 11 and a high level trigger. Add 16 for interrupt ID 27.
+
+[irq.c](../../arch/aarch64/irq.c) sets up the distributor, brings the
+local redistributor out of sleep, assigns Group 1 and enables the CPU
+interface. The driver writes the deadline to `CNTV_CVAL_EL0`. With IRQs
+masked the timer asserts but the event count stays zero. On unmask the
+handler reads `ICC_IAR1_EL1`, disables the timer to remove the source,
+records an event and writes `ICC_EOIR1_EL1`. It returns to the same PC.
+
+```text
+timer: pending while masked, count=0
+timer: IRQ 1 deadline=633356 fired=661542 returned
+timer: IRQ 2 deadline=924893 fired=928788 returned
+```
+
+These are counter ticks. The first interrupt was deliberately held.
+The second test rearmed the timer for another 125,000 ticks, or 2 ms.
+Each delivery must occur at or after its deadline and stay quiet for
+another interval. A duplicate fails the trial. There is no scheduler
+yet. Software emulation cannot predict physical interrupt latency.
 
 ## Try it
 
 ```sh
+python3 tools/aarch64/run.py --accel tcg --test timer
+python3 tools/aarch64/walk.py out/session/timer 0xffff800008000000
+python3 tools/aarch64/walk.py out/session/smp 0xffff8000080c0000
 qemu-system-aarch64 -M virt,gic-version=3,dumpdtb=out/board.dtb \
-    -cpu cortex-a72 -accel tcg -smp 1 -m 256M -nodefaults -nic none \
+    -cpu cortex-a72 -accel tcg -smp 2 -m 256M -nodefaults -nic none \
     -display none -monitor none -serial null
 python3 -c 'b=open("out/board.dtb","rb").read(); print(b.count(b"virtio,mmio\0"))'
 ```
 
-Counting strings is a quick observation. A driver must walk the nodes,
+The two translations reach the distributor and the second CPU's
+redistributor. Counting strings is a quick observation. A driver must walk the nodes,
 validate their properties, and read the registers.
 
 ## Questions

@@ -16,4 +16,13 @@ Boot kernel_main at a high address. Check the active TTBR1 tree and
 the bitmap before a trial. The host saves translations as well as the
 events and log. Updated all nine Arm chapters and checked the main
 handbook links. The original four-boot transcript describes the earlier
-fixture. Use sources/nucleus-tcg.txt for the current demonstration.
+fixture. The 15-boot run is in sources/nucleus-tcg.txt.
+
+## 2026-12-28 · Interrupts and two CPUs
+
+Added EL1 integer exception frames, fault trials and an exact breakpoint
+return. Discovered and mapped GICv3, delivered two virtual timer IRQs,
+started CPU 1 with PSCI and checked SGI 1 in both directions. Added a
+second boot keeping the interrupt masked. The Linux reader checks
+both CPUs and shows interrupted and paused state separately. Updated
+the nine companion labs, porting guide and [evidence](sources/irq-tcg.txt).

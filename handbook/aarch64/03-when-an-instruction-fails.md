@@ -2,69 +2,108 @@
 
 [Arm handbook](README.md) · [Main lab 3](../03-when-an-instruction-fails.md) · [Previous](02-which-memory-is-free.md) · [Next](04-a-record-that-survives.md)
 
-How can we prove the processor reached the exception handler and came
-back to exactly the right instruction? Make a function whose first
-instruction raises an exception and whose second one returns.
+Where do you save a processor's registers if its stack just failed?
+We will put the stack pointer inside the guard page, attempt one store,
+then find the instruction and both stack pointers from Linux.
 
 ## What you will see
 
 ```text
-trial breakpoint: pc=0xffffffff800000ec esr=0xf2000047 ERET=ok
+fault: cpu=0 vector=4 pc=0xffffffff8000297c sp=0xffffffffbffefff0 esr=0x96000047
+fault address: 0xffffffffbffefff0
+fault: stopped
 ```
+
+In this capture QEMU later found SP at `0xffffffff8000fea0`. Both values
+are correct. The first belongs to the failed store, the second to the
+code that reported it.
 
 ## What you need to know
 
-[Main lab 3](../03-when-an-instruction-fails.md) saves registers, names
-the failed operation and connects an address to the line that produced
-it. On Arm, start with three registers. `ELR_EL1` holds the return address,
-`SPSR_EL1` the saved processor state and `ESR_EL1` the syndrome that
-describes the exception. A fault address in `FAR_EL1` is meaningful only
-for exceptions that supply a valid address.
+Read [main lab 3](../03-when-an-instruction-fails.md) for the reason to
+keep the failed instruction and a matching build. On Arm a vector is a
+short sequence of instructions. The processor selects a slot according
+to the origin and kind of exception. This kernel runs at EL1 with its
+own stack pointer, a mode called EL1h. Synchronous faults use slot 4.
+Ordinary interrupts use slot 5. The table has 16 slots of 128 bytes.
+
+For a synchronous fault the saved PC is in `ELR_EL1` and the previous
+processor state is in `SPSR_EL1`. The top six bits of the low 32 bits
+of `ESR_EL1` classify it. Here `(0x96000047 >> 26) & 63` gives `0x25`,
+a data abort at the current level. Bit 6 says write. The low six bits
+give 7, a missing final translation. The fault address in `FAR_EL1`
+is valid here. Its value equals the interrupted SP.
 
 ## Building it
 
-The address in `VBAR_EL1` selects a table of 16 slots, 128 bytes each.
-The slots distinguish the origin and kind of exception. A synchronous
-exception in EL1 using SP_EL1 enters slot four at offset `0x200`.
-In this build the vector base is `0xffffffff80000800`. The high slot is
-`0xffffffff80000a00`.
+1. [The high entry](../../arch/aarch64/entry.S) sets `VBAR_EL1` to
+   `vectors` and puts the top of a private 16 KiB exception stack in
+   `TPIDR_EL1`. Each CPU gets its own stack.
+2. [The vector](../../arch/aarch64/traps.S) saves x0 in `TPIDRRO_EL0`,
+   borrows x0 to find that stack and saves the old SP before switching.
+   Its first memory writes already use the new stack. It clears the
+   stack-top register so a nested fault parks instead of overwriting
+   the first frame. Early faults before this setup also park.
+3. [The C handler](../../arch/aarch64/traps.c) keeps one
+   [304-byte snapshot](../../arch/aarch64/traps.h) per CPU. The first
+   31 words hold x0 through x30. The remaining seven hold SP, PC,
+   PSTATE, ESR, FAR, vector and CPU slot. These are 64-bit words.
+   Only interpret FAR for an applicable abort with a valid address.
+4. For the deliberate `brk #0x47` at `lab_brk`, advance the saved PC
+   by four. Restore registers and return with `eret`. The caller checks
+   x0, x12 and the condition flags. IRQs return to the saved PC
+   unchanged. The other synchronous trials record an event and stop.
 
-[entry.S](../../arch/aarch64/entry.S) puts `brk #0x47` at `lab_brk`.
-The handler checks the class in bits 31 through 26, the low 16 bits and
-the saved PC. Only the known site with the expected immediate can
-continue. It adds four to `ELR_EL1`. `eret` restores processor state and
-resumes at `ret`, which returns to C. The handler uses scratch registers
-that this deliberate function call may clobber. An asynchronous handler
-would have to preserve an interrupted computation.
+| Trial | Observed ESR | What to check |
+|---|---|---|
+| `breakpoint` | `0xf2000047` | Returned from `lab_brk` at `0xffffffff80002934` |
+| `otherbrk` | `0xf2000047` | Stopped at a different instruction with the same immediate |
+| `null` | `0x96000044` | Store to `0x10` with low translations off |
+| `constant` | `0x9600004f` | Write denied on the read-only page |
+| `data` | `0x8600000f` | Instruction fetch denied at the data address |
+| `stack` | `0x96000047` | SP and fault address in the guard page |
+| `undefined` | `0x02000000` | An explicit undefined instruction |
 
 ## Try it
 
+Use the full capture from [the setup](README.md#how-to-work-through-a-lab).
+The command obtains the PC from your own build.
+
 ```sh
 python3 tools/aarch64/run.py --accel tcg --test breakpoint
-python3 -c 's=0xf2000047; print(hex(s >> 26), hex(s & 65535))'
-aarch64-linux-gnu-objdump -d out/arm64/lab.elf | grep -A2 '<lab_brk>:'
+python3 tools/aarch64/run.py --accel tcg --test otherbrk
+python3 - <<'PY'
+import json, subprocess
+f = json.load(open("out/session/stack/trap.json"))[0]
+print("SP", hex(f["sp"]), "FAR", hex(f["far"]))
+subprocess.run(["aarch64-linux-gnu-addr2line", "-e", "out/arm64/lab.elf",
+                hex(f["pc"])], check=True)
+PY
+grep ' SP=' out/session/stack/regs.txt
 ```
 
-Check both instructions. The shared dispatcher calls `trial_breakpoint`
-only for this boot. It writes a `trap` event with class `0x3c` on return.
-The serial line is the evidence we keep for this trial. The hang boot
-now starts in a fresh VM and has no breakpoint event.
+For this build the lookup gives `arch/aarch64/traps.S:130`, the store
+through SP. The faulting address in the `data` trial belongs to data.
+Look up `fault_data` in the ELF symbol table for that case.
 
 ## Questions
 
-1. Where would the processor go if we left the return address alone?
-2. Would adding four also be correct after fixing a missing mapping?
+1. Why test a second breakpoint with exactly the same immediate?
+2. Would this frame be sufficient after allowing floating-point code?
 
 ## How we know
 
-The [observed trace](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt)
-and the ELF agree on the trap address. The handler itself checks the ELR.
-See the [Arm Architecture Reference Manual](https://developer.arm.com/documentation/ddi0487/latest/)
-for exception entry, BRK and ERET.
+The [observer](../../tools/aarch64/frames.py) reads `trap.bin` after
+stopping the VM. It checks the saved PC, vector, CPU, exception class,
+stack and relevant address and access bits. A separate register read
+places the paused CPU on its exception stack. In the [offline tests](../../tools/aarch64/test.py)
+altering the write bit, address, vector or old SP breaks the check.
+See the [captured trials](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt).
 
 ## Answers
 
-1. Back to the same breakpoint, repeatedly.
-2. Usually the original load or store should be retried. An unconditional
-   increment could silently skip a write. The real port needs separate
-   handlers for breakpoints, instruction aborts and data aborts.
+1. An immediate alone would let an unrelated instruction continue. The
+   handler also requires the expected class, vector and exact PC.
+2. No. These kernels use `-mgeneral-regs-only`. User execution, nested
+   recovery, FP and SIMD state need a larger design. The current trials
+   exercise EL1h synchronous exceptions and ordinary IRQs.

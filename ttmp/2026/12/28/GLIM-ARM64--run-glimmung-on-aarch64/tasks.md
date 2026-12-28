@@ -10,4 +10,11 @@
 - [ ] Recover a crash across a reset and start a second kernel.
 - [x] Save and translate a stopped guest's high addresses from the host.
 - [x] Check matching chapter numbers, titles, sections and backlinks.
-- [ ] Save general Arm exceptions and look up a faulting source line.
+- [x] Save general Arm exceptions and look up a faulting source line.
+- [x] Read GICv3 and the timer from the QEMU virt device tree.
+- [x] Accept exactly two virtual timer deliveries with a quiet gap.
+- [x] Bring up CPU 1 with PSCI and verify both SGI handlers return.
+- [x] Withhold the reply, require pending state and check both CPUs.
+- [x] Read register snapshots in the offline page and refresh all labs.
+- [ ] Isolate a monitor image and check a fault at its boundary.
+- [ ] Agree on cooperative stop and keep RAM reserved on timeout.

@@ -12,7 +12,7 @@ The [main handbook](../README.md) and
 [project roadmap](../../ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
 remain the source of the milestones. This track exercises M1 and M2.
 The shared nucleus now runs under QEMU TCG. See [the captured
-boots](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt).
+boots](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt).
 The Arm monitor, UEFI application and hardware tests remain open.
 
 ## 1. Two ways to run alongside Linux
@@ -20,12 +20,12 @@ The Arm monitor, UEFI application and hardware tests remain open.
 | Environment | Who controls what | What it can settle |
 |---|---|---|
 | QEMU virt with TCG | QEMU translates guest Arm instructions in a Linux process | Repeatable software tests on x86-64 and Arm Linux |
-| QEMU virt with KVM | Linux runs Arm virtual CPUs with hardware assistance on a capable Arm host. QEMU still presents the virtual board | Same tests on each host, memory ordering and later multi-CPU behavior |
+| QEMU virt with KVM | Linux runs Arm virtual CPUs with hardware assistance on a capable Arm host. QEMU still presents the virtual board | Same tests on each host, memory ordering and two-CPU behavior |
 | Virtual UEFI on virt | An Arm firmware image starts an EFI application inside a VM | Loader handoff, ACPI parsing and reset handling before touching hardware |
 | Native UEFI | The machine starts Glimmung directly. Linux is absent for that boot | Real device discovery, memory ownership and physical power behavior |
 
-Keep a host terminal and editor next to the VM. The guest gets one
-vCPU and 256 MiB. It can hang without taking the editor down. Hardware
+Keep a host terminal and editor next to the VM. The guest gets 256 MiB
+and one or two vCPUs. It can hang without taking the editor down. Hardware
 virtualization cannot turn an x86 kernel into an Arm kernel. The Arm
 guest still sees QEMU's devices. A native side-by-side arrangement in
 which two kernels own different physical resources requires a partitioning
@@ -63,7 +63,7 @@ with the same event sequence as on the F12.
 | [Build](../../tools/build.sh) and [QEMU](../../tools/qemu.sh) | Separate loader, kernels, symbols and run files | Distinct target directories, Arm toolchain, virt, GICv3, AAVMF for the later firmware path |
 | [ELF](../../boot/image.c#L13-L21) | Segment bounds, symbols and load validation | Check the selected target. x86-64 machine 62 and AArch64 183 are different. Reject cross-loading in both directions |
 | [Boot record](../../boot/bootinfo.h) | Physical ranges, exclusions, settings and run identity | New version, architecture tag, CPU identities, console description and counter frequency |
-| [Startup](../../lib/kernel/start.c) | Validate the record and print build identity | Arm bootstrap selects PL011 and high vectors before the shared header check. General exception recovery remains open |
+| [Startup](../../lib/kernel/start.c) | Validate the record and print build identity | PL011 and high vectors before the shared header check. EL1 integer snapshots and a narrow resume policy |
 | [Frames](../../nucleus/memory/frames.c) and [look](../../monitor/look.c) | Ownership rules and bounded reads | Arm checks the live map and the host can translate a dump. A monitor-side C reader is still needed |
 | [Event ring](../../lib/kernel/events.h) | Record order, seals and dense processor slots | CNTVCT and CNTFRQ. Map MPIDR affinities to slots. Stress concurrency on real Arm |
 | [Crash](../../boot/crash.h) and [layout](../../lib/kernel/layout.c) | Build ID, history and refusal of mismatched structures | Version the saved state and include architecture and concrete offsets in layout verification |
@@ -71,8 +71,10 @@ with the same event sequence as on the F12.
 
 ### From a single virtual board to a firmware handoff
 
-[Boot record v4](../../boot/bootinfo.h#L105-L143) names APIC IDs, a
-port number and the x86 calling convention. For the next version, keep
+[Boot record v4](../../boot/bootinfo.h#L105-L143) carries APIC IDs on x86.
+The lab uses dense slots for Arm and keeps affinities in its own board
+record. The console field holds the low virtual-board PL011 physical
+address. For the next version, keep
 a common prefix and use a tagged payload. Define the width, unit and
 lifetime of every field. Give the loader responsibility for producing
 one validated description from either the virtual device tree or Arm
@@ -105,7 +107,8 @@ with 4 KiB pages, 2 MiB blocks and 32-bit physical outputs.
 [The mapper](../../arch/aarch64/map.c) gives text read/execute permission,
 constants read-only permission and data write permission without execute.
 The direct alias of the text is read-only and execute-never. One guard
-page is absent immediately below the stack. PL011 has a Device page.
+page is absent below each normal stack. PL011 and selected GIC pages
+have Device mappings.
 The 2 MiB block containing the DTB stays outside the direct map.
 
 [The C walker](../../arch/aarch64/walk.c) starts with the live root and
@@ -129,41 +132,61 @@ cache maintenance on image replacement. The bitmap scales with the highest
 physical page. Calculate that cost before using it on a sparse platform.
 Do not install this raw VM Image in a physical boot partition.
 
-### Get back to the main fault tests
+### Which main fault tests run now?
 
 | Main exercise | Arm demonstration |
 |---|---|
 | Breakpoint | Recover only from a registered BRK site. The lab already does this |
 | Null, constant, data and stack | Trigger translation, write-permission, execute-permission and guard faults. Check syndrome and symbolized instruction |
 | Divide | AArch64 integer division by zero produces zero. Use an explicit undefined-instruction test for the synchronous fault path |
-| Hang or damaged vectors | Verify a stopped PC externally. Preserve an honest failure when only cooperative stop is available |
-| Neighbour | Keep the monitor's pages out of the nucleus map. Exercise violations only in a disposable guest |
+| Hang | Check a stopped PC externally. Damaged vectors remain untested |
+| Neighbour | Pending. Requires the second image and a distinct map |
 
-Save x0 through x30, the interrupted SP, ELR, SPSR, ESR and valid FAR
-before calling C. Preserve any additional state the kernel permits.
-Compile early code without SIMD. Audit the x86 assembly in
+[Lab 3](03-when-an-instruction-fails.md) saves x0 through x30, the old
+SP, ELR, SPSR, ESR and FAR before calling C. It interprets FAR only when
+valid. TPIDR_EL1 and TPIDRRO_EL0 are reserved for entry. No EL0, nested
+recovery or SIMD state yet. Audit the x86 assembly in
 [the history guard](../../monitor/history/guard.S) before bringing up
 SQLite. Build guarded recovery around the AArch64 calling convention.
 
-## 3. Add interrupts, then a second CPU
+## 3. What two processors can tell us
 
-1. Parse the virtual GIC distributor, redistributors and timer interrupt
-   from the DTB. Start the architected virtual timer on one CPU. Require
-   exactly one interrupt, acknowledgement and return to the interrupted
-   code before enabling periodic delivery.
-2. Use the advertised PSCI conduit. Give CPU 1 a dedicated stack, vector
-   base and startup argument. Verify its affinity, then exchange a message
-   via a software-generated interrupt. Deliberately withhold a reply.
-3. Publish saved registers before the stopped flag. Verify the reader
-   with acquire ordering. Test ring wrap and a producer suspended midway
-   through a record. The current single-CPU seal check cannot settle
-   visibility with concurrent writers.
-4. A masked CPU may ignore a normal SGI. PSCI CPU_OFF is requested by
-   the calling CPU. Never reclaim pages on the strength of a timeout.
-   For the VM use QMP as the independent observer. For a native design
-   test a watchdog or a separately privileged EL2 monitor only after
-   establishing which level firmware grants. Nested virtualization is
-   unnecessary for the current lab.
+The [board reader](../../arch/aarch64/virt.c) accepts a narrow contract.
+It expects the boot CPU first, one or two affinities, PSCI via HVC and
+one contiguous range of GICv3 redistributors with a 128 KiB stride.
+The lab checks the running CPU against the affinity in GICR_TYPER.
+Only the first 4 KiB of the distributor, each redistributor and each
+local interrupt register window are mapped. SGI targets require Aff0
+below 16. This is a trusted QEMU device tree. Other topologies, multiple
+redistributor regions, shared peripheral IRQs and MSI need separate work.
+
+| Trial | Required observation | What this leaves open |
+|---|---|---|
+| [timer](07-the-first-frame.md) | PPI 27 waits behind the mask. Two deadlines yield exactly two IRQs and returns | Preemption and physical latency |
+| [smp](05-two-kernels.md) | CPU_ON starts slot 1. Event 4 belongs to CPU 1, event 5 to CPU 0. The reply comes after the first return | Isolation of the monitor, arbitrary concurrent producers |
+| [masked](06-when-a-kernel-hangs.md) | CPU 1 reports SGI 1 pending. After 10 ms both slots are still empty | Guaranteed remote stop and recovery from uncooperative code |
+
+The host compares stopped registers with separate interrupted snapshots.
+Only one snapshot per CPU is retained. The event ring preserves both
+timer entries. The two producers in the SGI experiment are deliberately
+ordered. Test concurrent writes, wrap and suspension midway through a
+record before using a live ring for recovery.
+
+### Next experiment for an independent monitor
+
+1. Reserve the monitor image, stacks, tables and log before starting
+   the nucleus. Give each image a root and a physical boot record.
+   Remove monitor pages from every nucleus mapping. A neighbour trial
+   must fault while the monitor can still report the failure.
+2. Start the monitor through PSCI. Give it a read-only view of nucleus
+   state. Compare its bounded C page walk against the Linux reader.
+   Have a cooperating CPU publish its saved registers and acknowledge
+   a numbered request with release/acquire ordering.
+3. Repeat with IRQs masked. Keep the previous image and RAM intact if
+   an acknowledgement is missing. A timeout cannot prove quiescence.
+   Use the VM's external stop to inspect failure. A permanent stop on a
+   physical machine needs a separate recovery design with whatever
+   privilege firmware actually grants. CPU_OFF is a self-request.
 
 ## 4. What to learn from Linux
 
@@ -186,6 +209,14 @@ using its sources to explain an observation.
 | [drivers/virtio/virtio_mmio.c](https://github.com/torvalds/linux/blob/v6.12/drivers/virtio/virtio_mmio.c) and [drivers/virtio/virtio_ring.c](https://github.com/torvalds/linux/blob/v6.12/drivers/virtio/virtio_ring.c) | Which memory changes ownership at publication and completion? | Reject malformed buffer lengths and replay indices across wrap |
 | [drivers/acpi/cppc_acpi.c](https://github.com/torvalds/linux/blob/v6.12/drivers/acpi/cppc_acpi.c) and [drivers/cpufreq/cppc_cpufreq.c](https://github.com/torvalds/linux/blob/v6.12/drivers/cpufreq/cppc_cpufreq.c) | Is there a standard ACPI performance interface here? | Compare advertised capabilities and measured counter deltas if present |
 | [drivers/firmware/arm_ffa/driver.c](https://github.com/torvalds/linux/blob/v6.12/drivers/firmware/arm_ffa/driver.c) | Where does the standard FF-A transport end? | Inventory endpoints and compare the downstream driver separately |
+
+For the actual three-cell interrupt specifier, read the
+[timer binding](https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/timer/arm,arch_timer.yaml)
+beside the [GICv3 binding](https://github.com/torvalds/linux/blob/v6.12/Documentation/devicetree/bindings/interrupt-controller/arm,gic-v3.yaml).
+Compare [register offsets](https://github.com/torvalds/linux/blob/v6.12/include/linux/irqchip/arm-gic-v3.h)
+with [irq.c](../../arch/aarch64/irq.c), then [PSCI function IDs](https://github.com/torvalds/linux/blob/v6.12/include/uapi/linux/psci.h)
+with [smp.c](../../arch/aarch64/smp.c). The guest uses its own small
+drivers. These are references for checking ordering and encodings.
 
 Linux's internal driver interfaces, scheduler, memory allocator and device
 model bring their own dependencies. Use the specifications to implement

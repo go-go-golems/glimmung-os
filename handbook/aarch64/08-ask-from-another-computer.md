@@ -29,9 +29,9 @@ requests a stop, waits for confirmation and requests the physical bytes.
 QMP can send events between replies. The reader skips those messages and
 handles partial lines. Only one command is outstanding at a time.
 
-In this build `the_events` is at `0xffffffff80009000`. The observer
+In this build `the_events` is at `0xffffffff80014008`. The observer
 first saves the tables. The [previous walk](05-two-kernels.md) resolves
-the event buffer to `0x40089000`. The hung trial has only three records,
+the event buffer to `0x40094008`. The hung trial has only three records,
 `start`, `frames` and `trial`. The read covers 128 bytes.
 
 ```python
@@ -43,6 +43,15 @@ request(stream, "pmemsave", val=pa, size=size, filename="events.bin")
 The QEMU process writes that file in its private working directory. The
 runner copies results to the requested capture directory after validation.
 This is a powerful local control channel. Keep it private.
+
+For `smp`, the host also requests `info registers` twice through
+`human-monitor-command`. The `cpu-index` argument selects each CPU.
+It checks the reported CPU number, high stack, PC and interrupt mask.
+Then it reads 608 bytes at `last_trap`. The first 304 belong to CPU 0,
+the next 304 to CPU 1. The [decoder](../../tools/aarch64/frames.py)
+compares those slots with events 5 and 4 respectively. The JSON file
+presents contexts in interrupt order, CPU 1 followed by CPU 0. The
+current register reports are in `regs.txt` and `regs-1.txt`.
 
 ## Two waiting times
 
@@ -56,6 +65,8 @@ expired determines which process to inspect.
 ```sh
 python3 tools/aarch64/run.py --accel tcg --test hang --save out/one-hang
 wc -c out/one-hang/hang/events.bin
+python3 tools/aarch64/walk.py out/session/smp last_trap
+grep -E 'CPU#|PSTATE=' out/session/smp/regs*.txt
 cmp out/one-hang/hang/serial.log <(tail -c +9 out/one-hang/hang/log.bin)
 ```
 

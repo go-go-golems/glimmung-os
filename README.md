@@ -17,8 +17,9 @@ have saved a file.
 [The AArch64 handbook](handbook/aarch64/README.md) follows the same nine
 questions on QEMU virt. Boot the [shared nucleus](nucleus/main.c),
 walk its live page tables and check that a missing stack reservation
-stops the boot. Then compare the frame one trial kept with a run that
-returned them all. See the [porting guide](handbook/aarch64/porting.md)
+stops the boot. Recover a fault even when its stack is unusable.
+[Start a second CPU](handbook/aarch64/05-two-kernels.md) and compare
+a successful interrupt with one left pending. See the [porting guide](handbook/aarch64/porting.md)
 for the remaining work before native boot on a laptop or DGX Spark.
 
 ## Try it

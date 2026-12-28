@@ -10,7 +10,14 @@ instruction after the host stops the VM.
 
 ```text
 trial hang: interrupts masked
-PC=0xffffffff80001354 wait_here at arch/aarch64/main.c:88 PSTATE=0x600003c5
+CPU 0 PC=0xffffffff800004c4 wait_here at arch/aarch64/main.c:90 PSTATE=0x600003c5
+```
+
+Now run the same two-CPU launch as in [lab 5](05-two-kernels.md).
+Change only what the recipient does once the interrupt is pending.
+
+```text
+masked: SGI 1 pending on CPU 1, no reply in 10 ms
 ```
 
 ## What you need to know
@@ -38,12 +45,39 @@ pages.
    The host checks membership in that list and tests
    `PSTATE & 0x3cf == 0x3c5` for masked DAIF and EL1h.
 
+### What can the sending CPU know?
+
+In [the masked trial](../../arch/aarch64/smp.c) CPU 1 first reads
+the pending bit for SGI 1 in its GIC redistributor. It publishes
+`HELD` in shared RAM and enters `wait_here` without clearing the IRQ
+mask. CPU 0 requires that publication and listens for another 10 ms
+with IRQs enabled. It sees no reply. Missing the publication fails
+the run. The pending bit rules out simply sending to the wrong CPU.
+
+We can measure this because the receiver cooperates enough to publish
+`HELD`. A truly wedged CPU may publish nothing. Even this one can
+wake from `wfe` and go around its loop again. CPU 0 leaves its memory
+alone. Linux can still pause the entire VM independently.
+
 ## Try it
 
 ```sh
-grep -E 'PC=|PSTATE=' out/session/hang/regs.txt
+python3 tools/aarch64/run.py --accel tcg --test masked
+grep -E 'PC=|PSTATE=' out/session/hang/regs.txt out/session/masked/regs*.txt
+python3 - <<'PY'
+import json
+for mode in ("smp", "masked"):
+    base = "out/session/" + mode + "/"
+    events = json.load(open(base + "events.json"))
+    traps = open(base + "trap.bin", "rb").read()
+    print(mode, [e["cpu"] for e in events if e["kind"] == "trap"],
+          len(traps), any(traps))
+PY
 aarch64-linux-gnu-objdump -d out/arm64/lab.elf | grep -A3 '<wait_here>:'
 ```
+
+Expect `smp [1, 0] 608 True` and `masked [] 608 False`. Both trials
+have space for two 304-byte contexts. In the latter neither was written.
 
 Use your PC with `aarch64-linux-gnu-addr2line -fe out/arm64/lab.elf PC`,
 replacing `PC` with the hexadecimal value prefixed by `0x`. Use the ELF
@@ -56,7 +90,7 @@ from the same build.
 
 ## How we know
 
-The [trace](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt)
+The [trace](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt)
 reports the actual PC as well as the trial event's argument. Compare
 [monitor/nucleus.c](../../monitor/nucleus.c) and
 [the Linux observer](../../tools/aarch64/run.py).

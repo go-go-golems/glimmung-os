@@ -10,8 +10,8 @@ its fourth event was complete? Start with the bytes Linux kept.
 In the saved leak trial the 40 bytes at offset 128 were
 
 ```text
-a8 9d 06 40 00 00 03 00  34 c0 06 00 00 00 00 00
-00 a0 00 40 00 00 00 00  98 fd 00 00 00 00 00 00
+ee 6b 09 40 00 00 03 00  96 36 09 00 00 00 00 00
+00 a0 00 40 00 00 00 00  7c fd 00 00 00 00 00 00
 03 00 00 00 00 00 00 00
 ```
 
@@ -45,8 +45,13 @@ print(seal ^ t ^ a ^ b ^ (k << 48) ^ (cpu << 32), hex(a), b)
 PY
 ```
 
-For the recorded build expect `4 0x4000a000 64920`. The take succeeded.
+For the recorded build expect `4 0x4000a000 64892`. The take succeeded.
 The next event takes another page. The returns begin at event 104.
+
+Try the same offset in `out/session/smp/events.bin`. Event 4 has kind
+6, CPU 1 and a second argument of `0x10001`. That is an interrupt tag
+plus ID 1. Its first argument is the interrupted PC. The seal includes
+the CPU, which matters now that two processors can write events.
 
 ## Questions
 
@@ -57,7 +62,9 @@ The next event takes another page. The returns begin at event 104.
 
 Run `python3 -B tools/aarch64/test.py out/session -v`. The test
 `test_valid_seal_wrong_payload` flips the same bit of the seal and the
-address. The decoder still rejects the wrong allocation.
+address. The decoder still rejects the wrong trial address.
+`test_wrong_irq_with_valid_seal` changes an interrupt number or CPU and
+repairs the seal. The reader still rejects the inconsistent route.
 
 ## Answers
 

@@ -10,7 +10,7 @@ Owners: []
 RelatedFiles: []
 ExternalSources: []
 Summary: Arm guest experiments, observed errors, decisions and retests.
-LastUpdated: 2026-12-28T15:45:00-05:00
+LastUpdated: 2026-12-28T16:39:00-05:00
 WhatFor: Follow the AArch64 lab from the first instruction to a stopped guest.
 WhenToUse: When working on the Arm port or comparing it with the x86 labs.
 ---
@@ -144,3 +144,38 @@ At f3adcbf, 23 TCG boots and 22 offline checks passed. That leaves a
 gap in the claim about stopping a CPU. A reply from a processor that
 agreed to unmask interrupts tells us nothing about one that refuses.
 The next experiment withholds the reply while keeping routing the same.
+
+### Keeping the interrupt pending
+
+In the second boot CPU 1 waited after finding the pending bit. CPU 0
+heard nothing for 10 ms. Both copies of last_trap stayed zero and the
+four event records were start, frames, trial and end. A timeout alone
+would also pass if we had never routed the interrupt. Requiring HELD
+after reading the pending bit makes that mistake observable.
+
+The first diagnostic printed a literal backslash and n before the
+end marker. A substring check accepted the marker. I corrected the
+newline and made the two-CPU check require the marker on its own line.
+
+### Reproducing the final evidence
+
+Clang and LLD 19.1.7, GNU binutils 2.44 and QEMU 10.0.13 on Linux x86-64.
+The Image SHA-256 is
+9d6f02d3db8f21c3949091168d4ad577c2367ede9130b7e307c2a31a61f61ed5.
+ELF build ID prefix ec088e2ceeef5177. The [24 boots](../sources/irq-tcg.txt)
+include 8 refusals before a trial. Linux inspected 12 VMs with QMP.
+The guest returned all 64,893 free frames in the memory trial. The
+missing stack reservation was detected at 0x400f8000. The two CPU
+trial added mappings for the second redistributor and SGI window.
+
+In a clean build both files matched byte for byte. I ran the examples
+in all nine numbered chapters, including addr2line on the interrupted
+PC and the walks through both absent guards. All [24 offline checks](../sources/irq-tests.txt)
+passed. These include valid seals with wrong CPU and IRQ, a one-bit
+change inside the untouched slot and the complete HTML report.
+
+I linked the x86 nucleus and ran the hosted memory and event tests from
+tests/run.sh with ASAN_OPTIONS=detect_leaks=0 under tracing. The event
+stress reader can fall behind and lose overwritten history. The [run](../sources/irq-x86.txt)
+reported zero torn and zero out of order. No full x86 KVM run, Arm KVM,
+physical hardware, user-mode exception state or isolated monitor here.

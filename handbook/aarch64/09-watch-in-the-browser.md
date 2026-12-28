@@ -2,12 +2,20 @@
 
 [Arm handbook](README.md) · [Main lab 9](../09-watch-in-the-browser.md) · [Previous](08-ask-from-another-computer.md)
 
-Which frame did the kernel keep? The guest prints a total. In this lab
-you identify the address, even though the guest never prints it.
+Which processor handled an interrupt? Which memory frame did the kernel
+keep? We can answer both questions by opening a saved run and comparing
+the individual events.
 
 ## What you will see
 
-Open `out/frames.html`. There are two sets of 100 cells. Cell 41 has an
+Open `out/frames.html` and follow `smp` and `masked`. In one boot
+both processors took an interrupt. The other shows no interrupted
+registers. Both show where each processor paused. Expand the event
+lists and compare the CPU column. In `stack` the failed instruction
+and the paused CPU have different PCs. In `timer` two IRQs left only
+one snapshot because the last one replaced the first.
+
+Under `leak` and `tidy` there are two sets of 100 cells. Cell 41 has an
 outline in the first set. In the recorded run its address is `0x40033000`.
 Every cell in the second set has been returned.
 
@@ -22,8 +30,8 @@ difference that the log leaves out?
 ## Building it
 
 [view.py](../../tools/aarch64/view.py) matches the recorded image hash
-to the saved manifest and decodes each binary again. The runner checks
-the sequence numbers, event kinds and CPU. For each trial the observer
+to the saved manifest and decodes each binary again. The decoder checks
+the sequence numbers, event kinds and CPU. For each memory trial it
 adds every taken address to a set, removes each returned address, and
 compares the set size with the free count after every operation.
 
@@ -60,9 +68,11 @@ calculation should have reached the same conclusion independently.
 
 ## How we know
 
-[The recorded comparison](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/nucleus-tcg.txt)
+[The recorded comparison](../../ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/sources/irq-tcg.txt)
 shows the free counts and the recovered address. The saved ring has not
-wrapped. The page uses the three stopped boots of the same image.
+wrapped. The page uses the twelve stopped boots of the same image.
+It verifies the binary trap records and QEMU register output each time
+it renders. Changing the JSON display files cannot change the page.
 
 ## Answers
 
