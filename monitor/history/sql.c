@@ -4,7 +4,7 @@
 #include "../../arch/x86_64/cpu.h"
 #include "../../out/sqlite/sqlite3.h"
 #include "../json.h"
-#include "../net/tcp.h"
+#include "../../lib/net/tcp.h"
 #include "history.h"
 
 enum { MOST_MS = 2000 };

@@ -2,6 +2,7 @@
  * what takes the place of what. Until there is a system to run, the settings say
  * what it shows: demo=NAME. */
 #include "../lib/program/bundle.h"
+#include "init/supervisor.h"
 #include "lib/counter.h"
 #include "lib/program.h"
 
@@ -15,17 +16,18 @@ static void check(int good, const char *what) {
 }
 
 /* ---- starting and ending programs ---- */
-static i64 prepare(const char *name, u64 *entry) {
+i64 prepare(const char *name, u64 most_pages, u64 *entry) {
     const u8 *bundle = (const void *)PROGRAM_BUNDLE;
     const struct bundle_entry *e;
     for (u64 i = 0; (e = bundle_at(bundle, bundle_bytes, i)); i++)
         if (same_text(e->name, name))
-            return process_load(name, bundle + e->offset, e->bytes, 64, entry);
+            return process_load(name, bundle + e->offset, e->bytes,
+                                most_pages, entry);
     return NO_SUCH_HANDLE;
 }
 static i64 begin(const char *name, u64 argument) {
     u64 entry;
-    i64 p = prepare(name, &entry);
+    i64 p = prepare(name, 64, &entry);
     check(p > 0, name);
     if (p > 0) process_start(p, entry, PROGRAM_STACK_TOP - 8, argument);
     return p;
@@ -55,7 +57,7 @@ static i64 ask_counter(i64 at, u32 what, i64 number, i64 *count) {
 static void begin_counter(u64 version, i64 count) {
     u64 entry;
     i64 said;
-    counter.process = prepare("counter", &entry);
+    counter.process = prepare("counter", 64, &entry);
     counter.private = endpoint_create();
     check(counter.process > 0 && counter.private > 0 &&
               grant(counter.process, counter.private, MAY_TAKE) > 0 &&
@@ -79,7 +81,7 @@ static void replace_counter(u64 version) {
 }
 static i64 begin_client(u32 thousands) {
     u64 entry;
-    i64 p = prepare("client", &entry), h = grant(p, public, MAY_SEND);
+    i64 p = prepare("client", 64, &entry), h = grant(p, public, MAY_SEND);
     check(p > 0 && h > 0, "a client could not be prepared");
     process_start(p, entry, PROGRAM_STACK_TOP - 8, (u64)thousands << 32 | (u64)h);
     return p;
@@ -124,7 +126,7 @@ static void show_trouble(void) {
     }
     /* and one that asks for more memory than it may have */
     u64 entry;
-    i64 p = prepare("trouble", &entry), got = 0;
+    i64 p = prepare("trouble", 64, &entry), got = 0;
     for (u64 at = 0; !got; at += PAGE)
         got = memory_add(&(struct memory_order){ p, 0x10000000 + at, PAGE, 0, 0,
                                                  1, 0 });
@@ -200,7 +202,9 @@ static void show_fates(void) {
     endpoint_bind(public, 0);
     check(ask_counter(public, ADD, 1, &count) == EXPIRED, "nobody took it");
     /* I take a request, lose the endpoint, and may still answer once */
-    i64 mine = endpoint_create(), me = send(mine, &q, sizeof q, FOR_EVER, 0);
+    i64 mine = endpoint_create();
+    endpoint_bind(mine, 0);
+    i64 me = send(mine, &q, sizeof q, FOR_EVER, 0);
     struct taken t;
     check(take(mine, &q, sizeof q, &t) == NOT_ALLOWED, "not the receiver");
     check(reply((u64)me, &q, 8) == NO_SUCH_REQUEST, "nobody has taken it");
@@ -233,9 +237,7 @@ i64 program(u64 argument) {
     setting((const char *)PROGRAM_SETTINGS, "demo", demo, sizeof demo);
     for (u32 i = 0; i < COUNT(shows); i++)
         if (same_text(shows[i].name, demo)) shows[i].show();
-    if (same_text(demo, "none"))
-        say("hello. Say demo=replace in the settings, and I show something");
-    else
-        say("%s: %s", demo, failures ? "FAILED" : "good");
+    if (same_text(demo, "none")) supervise(bundle_bytes);
+    say("%s: %s", demo, failures ? "FAILED" : "good");
     return failures;
 }

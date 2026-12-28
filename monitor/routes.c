@@ -11,6 +11,7 @@
 #include "history/sql.h"
 #include "json.h"
 #include "look.h"
+#include "share.h"
 
 enum { UPLOAD = 16 << 20, SETTINGS = PAGE };
 
@@ -215,6 +216,7 @@ static const char *start(const void *file, u64 bytes, const char *lines) {
         wrong = nucleus_start(nucleus, boot, file, bytes, settings, programs,
                               programs_bytes);
         history_run_begins(settings);
+        share_begin(nucleus);
     }
     if (wrong) log("monitor: the nucleus does not run: %s\n", wrong);
     return wrong;

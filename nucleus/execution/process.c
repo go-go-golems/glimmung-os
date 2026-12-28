@@ -219,7 +219,6 @@ _Noreturn void processes_run(void) {
         u64 now = ticks(), next = look_at_waiting(now);
         struct process *p = choose();
         if (p) {
-            quiet = 0;
             if (p != current) {
                 event_by(p->number, EVENT_RUN, 0, 0);
                 if (current) fractions_save(current->fractions);

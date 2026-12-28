@@ -25,7 +25,7 @@ enum call {
     CALL_REVOKE,          /* process, its handle */
     CALL_CLOSE,           /* handle of mine */
 
-    CALL_ENDPOINT_CREATE, /* -> handle */
+    CALL_ENDPOINT_CREATE, /* -> handle. The creator is the first receiver */
     CALL_ENDPOINT_BIND,   /* endpoint, process that may take, or 0: nobody */
     CALL_SEND,    /* endpoint, from, bytes, until, room for the answer: the larger
                    * one of both sizes counts as memory of the client
@@ -54,7 +54,7 @@ enum refusal {
     WRONG_STATE = -11 /* such a process cannot be started or changed any more */
 };
 
-enum { LOG_LINE = 200, MESSAGE = 65536, REQUESTS_EACH = 16, HANDLES_EACH = 32 };
+enum { LOG_LINE = 200, MESSAGE = 65536, REQUESTS_EACH = 64, HANDLES_EACH = 128 };
 #define FOR_EVER (~0ull)
 
 enum right {

@@ -4,8 +4,9 @@
 
 static struct interrupt {
     struct object object;
-    int came;
+    u64 came; /* a bit for each process that has not heard of it yet */
 } interrupts[DEVICES];
+_Static_assert(PROCESSES == 64, "one bit for each");
 
 i64 interrupt_open(struct process *p, u32 i) {
     if (i >= DEVICES) return NO_ROOM;
@@ -16,20 +17,22 @@ i64 interrupt_open(struct process *p, u32 i) {
 void interrupt_came(u32 trap) {
     struct interrupt *i = &interrupts[trap - TRAP_DEVICE];
     alarm_taken(); /* the APIC wants to hear it for every kind */
-    i->came = 1;
-    for (u32 k = 0; k < PROCESSES; k++)
-        if (the_processes[k].in_use &&
-            handle_of(&the_processes[k], &i->object, MAY_TAKE))
-            the_processes[k].news = 1;
+    for (u32 k = 0; k < PROCESSES; k++) {
+        struct process *p = &the_processes[k];
+        if (!p->in_use || !handle_of(p, &i->object, MAY_TAKE)) continue;
+        i->came |= 1ull << k;
+        p->news = 1;
+    }
 }
 
 i64 interrupt_has(struct process *p) {
+    u64 bit = 1ull << (p - the_processes);
     for (u32 i = 0; i < DEVICES; i++) {
-        i64 h = interrupts[i].came
+        i64 h = interrupts[i].came & bit
                     ? handle_of(p, &interrupts[i].object, MAY_TAKE)
                     : 0;
         if (!h) continue;
-        interrupts[i].came = 0;
+        interrupts[i].came &= ~bit;
         return h;
     }
     return 0;

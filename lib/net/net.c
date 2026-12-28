@@ -1,6 +1,6 @@
 /* net.c — see net.h. ARP is RFC 826, IP is RFC 791 and the echo is RFC 792. */
 #include "net.h"
-#include "../usb/ethernet.h"
+#include "frames.h"
 #include "tcp.h"
 
 enum { ETHERNET = 14, IP = 20 }; /* bytes of their headers */
@@ -115,7 +115,9 @@ static void take_ip(const u8 *f, u32 bytes) {
     struct peer from = { .address = get32(ip + 12) };
     memcpy(from.hardware, f + 6, 6);
     if (ip[9] == IP_ECHO) answer_echo(&from, ip + head, all - head);
-    if (ip[9] == IP_TCP) tcp_take(&from, ip + head, all - head);
+    if (ip[9] == IP_TCP && all - head >= 4 &&
+        !frame_for_others(f, bytes, get16(ip + head + 2)))
+        tcp_take(&from, ip + head, all - head);
 }
 
 void net_look(void) {

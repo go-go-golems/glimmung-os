@@ -10,11 +10,12 @@
 #include "history/history.h"
 #include "history/save.h"
 #include "look.h"
-#include "net/http.h"
-#include "net/tcp.h"
+#include "../lib/net/http.h"
+#include "../lib/net/tcp.h"
 #include "nucleus.h"
 #include "pci.h"
 #include "routes.h"
+#include "share.h"
 #include "usb/ethernet.h"
 #include "usb/storage.h"
 
@@ -83,7 +84,11 @@ static void prepare_network(const struct pci_device *controller) {
     for (const char *c = configured("lose", ""); *c >= '0' && *c <= '9'; c++)
         tcp_lose = tcp_lose * 10 + (u32)(*c - '0');
     /* without a key nobody could prove that they may ask */
-    if (!http_start(configured("key", ""), &memory)) wrong = "no memory";
+    u64 room = take_pages(&memory, HTTP_MEMORY / PAGE);
+    if (room)
+        http_start(configured("key", ""), at(&memory, room));
+    else
+        wrong = "no memory";
     if (!*configured("key", "")) wrong = "glimmung.cfg has no key";
     if (!controller->configuration) wrong = "there is no USB controller";
     if (!wrong) {
@@ -106,6 +111,8 @@ _Noreturn void kernel_main(u64 record) {
     if (!routes_start(&boot, &nucleus, &memory))
         refuse("my memory is too small");
 
+    boot.net = share_start(&memory);
+
     /* what we use ourselves, the nucleus has to leave alone */
     struct pci_device controller = { 0 };
     if (pci_find(&boot, &memory, PCI_USB_CONTROLLER, &controller))
@@ -124,6 +131,7 @@ _Noreturn void kernel_main(u64 record) {
         keep_network();
         if (usb) usb_look();
         net_look();
+        share_look();
         tcp_look();
         routes_look();
         relax();

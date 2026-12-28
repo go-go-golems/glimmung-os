@@ -1,3 +1,4 @@
 out/
 reader/private/
 __pycache__/
+.claude/worktrees/

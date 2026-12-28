@@ -5,6 +5,7 @@
  * they are confirmed. The beginning and the end of a connection, SYN and FIN,
  * are counted like bytes, so they are confirmed and repeated like them. */
 #include "tcp.h"
+#include "frames.h"
 #include "../../arch/x86_64/cpu.h"
 
 enum { FIN = 1, SYN = 2, RST = 4, PUSH = 8, ACK = 16 };
@@ -61,7 +62,7 @@ static int lost(void) {
 /* m is a message in net_room() with its data in place */
 static void send(const struct peer *to, u8 *m, u32 port, u32 number,
                  u32 expected, u32 flags, u32 header, u32 bytes) {
-    set16(m, HTTP_PORT);
+    set16(m, http_port);
     set16(m + 2, port);
     set32(m + 4, number);
     set32(m + 8, expected);
@@ -175,6 +176,12 @@ void tcp_answer(u32 connection, const void *head, u32 head_bytes,
     c->answering = 1;
 }
 
+int tcp_is_busy(void) {
+    for (u32 i = 0; i < CONNECTIONS; i++)
+        if (connections[i].state != FREE) return 1;
+    return 0;
+}
+
 int tcp_still_sends(const void *body) {
     for (u32 i = 0; i < CONNECTIONS; i++)
         if (connections[i].state != FREE && connections[i].answering &&
@@ -247,7 +254,7 @@ void tcp_take(const struct peer *from, const u8 *m, u32 bytes) {
     bytes -= header;
     struct connection *c = known(from, port);
 
-    if (get16(m + 2) != HTTP_PORT || (!c && !(flags & SYN))) {
+    if (get16(m + 2) != http_port || (!c && !(flags & SYN))) {
         /* nobody here, or not any more */
         if (!(flags & RST))
             refuse(from, port, get32(m + 8),

@@ -1,10 +1,11 @@
-/* net.h — from Ethernet frames to messages between two computers.
+/* net.h — from Ethernet frames to messages between two computers. The monitor and
+ * the HTTP service of the nucleus's programs are built from these files.
  *
- * The monitor only ever answers. It never has to find out where another
+ * We only ever answers. It never has to find out where another
  * computer is, because the frame that asks says where it came from. So there
  * is no table of neighbours, no router and no name service here. */
 #pragma once
-#include "../../lib/base/base.h"
+#include "../base/base.h"
 
 /* address: four numbers with dots. 0: it is not one */
 int net_start(const char *address);

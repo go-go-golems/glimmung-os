@@ -1,0 +1,457 @@
+/* supervisor.c — see supervisor.h.
+ *
+ * It never waits for a service. What it has asked is written in a list, and when
+ * an answer comes, finished() goes on from there. */
+#include "supervisor.h"
+#include "../../abi/ring.h"
+#include "../../lib/program/bundle.h"
+
+enum { SERVICES = 24, SOURCE = 60 << 10, INFO = 32 << 10, JS_PAGES = 4096 };
+enum { SECOND = 1000 };
+
+/* one process that serves, or is going to */
+struct instance {
+    i64 process, control; /* 0: there is none */
+    char *source, *info;
+    u32 source_bytes, info_bytes;
+};
+static struct service {
+    char name[24]; /* empty: this place is free */
+    i64 public;
+    u32 version, failures;
+    u64 failed_at; /* the first of these failures */
+    struct instance now, next;
+    u64 wanted_by; /* the request to which the end of an installation answers */
+    /* the state that the old one has handed over */
+    char state[INFO];
+    u32 state_bytes;
+    char texts[2][SOURCE + INFO]; /* of now and next */
+    char why[200]; /* why nobody serves */
+} services[SERVICES];
+
+static u64 bundle_bytes;
+static i64 system_;
+static struct client { /* who may ask us */
+    i64 process;
+    u32 number;
+    int may_change;
+} http;
+
+/* ---- answers ---- */
+static char message[MESSAGE];
+
+static void answer(u64 request, const char *text, u32 bytes, const char *more) {
+    if (!request) return;
+    struct text t = { message, sizeof message, 0 };
+    put(&t, "%s", more);
+    bytes = MIN(bytes, (u32)(sizeof message - t.length));
+    memcpy(message + t.length, text, bytes);
+    reply(request, message, t.length + bytes);
+}
+static void refuse(u64 request, const char *why) {
+    answer(request, why, (u32)strlen(why), "-");
+}
+
+/* ---- what we have asked services ---- */
+enum step { LOADED, COMPARED, STOPPED, STARTED, PASSED_ON };
+static struct work {
+    i64 request; /* 0: this place is free */
+    enum step step;
+    struct service *service;
+    u64 for_request; /* PASSED_ON: whose answer it is */
+    int is_json;     /* it has no + in front */
+} work[REQUESTS_EACH];
+
+static int tell(i64 endpoint, enum step step, struct service *s,
+                u64 for_request, const char *line, const char *text, u32 bytes,
+                u32 ms) {
+    struct text t = { message, sizeof message, 0 };
+    put(&t, "%s", line);
+    for (u32 i = 0; i < COUNT(work) && t.length + bytes <= MESSAGE; i++) {
+        if (work[i].request) continue;
+        memcpy(message + t.length, text, bytes);
+        i64 r = send(endpoint, message, t.length + bytes, now() + ms * (u64)MS,
+                     MESSAGE);
+        if (r < 0) return 0;
+        work[i] = (struct work){ r, step, s, for_request, !*line };
+        return 1;
+    }
+    return 0;
+}
+
+/* ---- instances ---- */
+static void end_instance(struct instance *i) {
+    if (i->process) process_stop(i->process), handle_close(i->process);
+    if (i->control) handle_close(i->control);
+    i->process = i->control = 0;
+}
+
+static const char *begin_instance(struct service *s, struct instance *i) {
+    u64 entry;
+    i->process = prepare("js", JS_PAGES, &entry);
+    if (i->process < 0) {
+        i->process = 0;
+        return "there is no JavaScript here, or no memory for it";
+    }
+    i->control = endpoint_create();
+    if (i->control < 0) i->control = 0;
+    if (!i->control || grant(i->process, i->control, MAY_TAKE) < 0 ||
+        grant(i->process, s->public, MAY_TAKE) < 0 ||
+        grant(i->process, system_, MAY_SEND) < 0 ||
+        memory_lend(i->process, PROGRAM_BUNDLE, (void *)PROGRAM_BUNDLE,
+                    ROUND_UP(bundle_bytes, PAGE)) ||
+        endpoint_bind(i->control, i->process) ||
+        process_start(i->process, entry, PROGRAM_STACK_TOP - 8, bundle_bytes))
+        return "it could not be started";
+    return 0;
+}
+
+static void forget(struct service *s) {
+    end_instance(&s->next);
+    end_instance(&s->now);
+    handle_close(s->public);
+    s->name[0] = 0;
+    s->version = s->failures = 0;
+}
+
+/* The new one is not going to serve. The old one goes on, if there is one. */
+static void give_up(struct service *s, const char *why, u32 bytes) {
+    bytes = MIN(bytes, sizeof s->why - 1);
+    char sentence[200];
+    memcpy(sentence, why, bytes);
+    sentence[bytes] = 0;
+    say("service %s: %s", s->name, sentence);
+    end_instance(&s->next);
+    int asked_for = s->wanted_by != 0;
+    answer(s->wanted_by, sentence, bytes, "-");
+    s->wanted_by = 0;
+    if (s->now.process) {
+        endpoint_bind(s->public, s->now.process);
+        return;
+    }
+    memcpy(s->why, sentence, sizeof sentence);
+    if (asked_for && !s->version) forget(s); /* it has never been there */
+}
+static void give_up_text(struct service *s, const char *why) {
+    give_up(s, why, (u32)strlen(why));
+}
+
+static void start_next(struct service *s) {
+    if (!tell(s->next.control, STARTED, s, 0, "start\n",
+              s->state_bytes ? s->state : "null",
+              s->state_bytes ? s->state_bytes : 4, 5 * SECOND))
+        give_up_text(s, "it could not be asked to start");
+}
+static void stop_now(struct service *s) {
+    s->state_bytes = 0;
+    if (!s->now.process) {
+        start_next(s);
+        return;
+    }
+    endpoint_bind(s->public, 0); /* from here on requests wait */
+    if (!tell(s->now.control, STOPPED, s, 0, "stop\n", "", 0, SECOND))
+        start_next(s);
+}
+
+static struct service *find(const char *name) {
+    for (u32 i = 0; i < SERVICES; i++)
+        if (*services[i].name && same_text(services[i].name, name))
+            return &services[i];
+    return 0;
+}
+
+static void install(const char *name, const char *source, u32 bytes,
+                    u64 request) {
+    struct service *s = find(name);
+    if (bytes > SOURCE - 100) {
+        refuse(request, "the source is too long");
+        return;
+    }
+    for (u32 i = 0; i < SERVICES && !s; i++) {
+        if (*services[i].name) continue;
+        s = &services[i];
+        s->public = endpoint_create();
+        if (s->public < 0) break;
+        memcpy(s->name, name, MIN(strlen(name), sizeof s->name - 1));
+    }
+    if (!s || s->public < 0) {
+        refuse(request, "there are too many services");
+        return;
+    }
+    if (s->next.process) {
+        refuse(request, "another version is just being installed");
+        return;
+    }
+    s->wanted_by = request;
+    char *room = s->texts[s->now.source == s->texts[0]];
+    memcpy(room, source, bytes);
+    s->next = (struct instance){ .source = room, .source_bytes = bytes,
+                                 .info = room + SOURCE };
+    const char *wrong = begin_instance(s, &s->next);
+    char line[40];
+    struct text t = { line, sizeof line, 0 };
+    put(&t, "load %s\n", name);
+    if (!wrong && !tell(s->next.control, LOADED, s, 0, line, room, bytes,
+                        10 * SECOND))
+        wrong = "it could not be asked for its description";
+    if (wrong) give_up_text(s, wrong);
+}
+
+/* ---- an answer of a service ---- */
+static void serves_now(struct service *s) {
+    char line[80];
+    struct text t = { line, sizeof line, 0 };
+    endpoint_bind(s->public, s->next.process);
+    end_instance(&s->now);
+    s->now = s->next;
+    s->next = (struct instance){ 0 };
+    s->version++;
+    s->why[0] = 0;
+    put(&t, "%s: version %u serves", s->name, s->version);
+    say("service %s", line);
+    answer(s->wanted_by, line, (u32)t.length, "+");
+    s->wanted_by = 0;
+}
+
+static void finished(i64 request) {
+    static char got[MESSAGE];
+    struct work w = { 0 };
+    i64 n = collect(request, got, sizeof got);
+    for (u32 i = 0; i < COUNT(work); i++)
+        if (work[i].request == request) w = work[i], work[i].request = 0;
+    if (!w.request) return;
+    struct service *s = w.service;
+    int good = n > 0 && got[0] == '+';
+    u32 bytes = n > 0 ? (u32)n - 1 : 0;
+    const char *late = n == UNKNOWN ? "it has not answered in time, or ended"
+                                    : "it does not listen";
+    if (w.step == PASSED_ON) {
+        if (n <= 0)
+            refuse(w.for_request, late);
+        else
+            answer(w.for_request, got, (u32)n, w.is_json ? "+" : "");
+        return;
+    }
+    if (w.step == STOPPED) {
+        /* Without an answer, the new one begins as its description says. */
+        s->state_bytes = good && bytes <= sizeof s->state ? bytes : 0;
+        memcpy(s->state, got + 1, s->state_bytes);
+        if (!good) {
+            say("service %s: the old version did not hand over its state",
+                s->name);
+            end_instance(&s->now);
+        }
+        start_next(s);
+        return;
+    }
+    if (!s->next.process) return; /* it has ended meanwhile */
+    if (!good) {
+        /* The old one has its state still. It goes on where it was. */
+        if (w.step == STARTED && s->now.process)
+            tell(s->now.control, PASSED_ON, s, 0, "start\n", s->state,
+                 s->state_bytes, SECOND);
+        if (n > 0)
+            give_up(s, got + 1, bytes);
+        else
+            give_up_text(s, late);
+        return;
+    }
+    switch (w.step) {
+    case LOADED:
+        if (bytes > INFO) {
+            give_up_text(s, "its description is too long");
+            return;
+        }
+        memcpy(s->next.info, got + 1, bytes);
+        s->next.info_bytes = bytes;
+        if (!s->now.process ||
+            !tell(s->next.control, COMPARED, s, 0, "compare\n", s->now.info,
+                  s->now.info_bytes, 5 * SECOND))
+            stop_now(s);
+        return;
+    case COMPARED: stop_now(s); return;
+    case STARTED: serves_now(s); return;
+    default: return;
+    }
+}
+
+/* ---- a process has ended by itself ---- */
+static void ended(i64 process) {
+    enum { MOST = 3, MINUTE = 60 };
+    struct process_report r;
+    process_ask(process, &r);
+    if (process == http.process) {
+        say("the HTTP service has ended: %u, %lld", r.state, r.result);
+        end(1); /* a machine without it cannot be asked any more */
+    }
+    for (u32 i = 0; i < SERVICES; i++) {
+        struct service *s = &services[i];
+        if (!*s->name) continue;
+        if (process == s->next.process) {
+            give_up_text(s, "it has ended before it could serve");
+            return;
+        }
+        if (process != s->now.process) continue;
+        end_instance(&s->now);
+        if (now() - s->failed_at > MINUTE * 1000ull * MS) s->failures = 0;
+        if (!s->failures++) s->failed_at = now();
+        say("service %s has ended (trap %llu at %llx). Its state is lost",
+            s->name, r.trap, r.at);
+        if (s->failures > MOST || s->next.process) {
+            struct text t = { s->why, sizeof s->why, 0 };
+            put(&t, "it has failed %u times in a minute", s->failures);
+            return;
+        }
+        static char again[SOURCE];
+        u32 bytes = s->now.source_bytes;
+        memcpy(again, s->now.source, bytes);
+        install(s->name, again, bytes, 0);
+        return;
+    }
+    handle_close(process);
+}
+
+/* ---- questions ---- */
+static void put_services(struct text *t) {
+    put(t, "+[");
+    int first = 1;
+    for (u32 i = 0; i < SERVICES; i++) {
+        const struct service *s = &services[i];
+        if (!*s->name) continue;
+        /* "why" is a sentence that may have come from a service */
+        put(t, "%s\n  {\"name\": \"%s\", \"version\": %u, \"serves\": %s, "
+               "\"why\": \"", first ? "" : ",", s->name, s->version,
+            s->now.process ? "true" : "false");
+        for (const char *c = s->why; *c; c++)
+            put(t, "%c", *c < ' ' || *c > '~' || *c == '"' || *c == '\\' ? '\''
+                                                                        : *c);
+        put(t, "\"}");
+        first = 0;
+    }
+    put(t, "\n]\n");
+}
+
+static i64 process_with(u32 number, int *may_change) {
+    *may_change = 1;
+    if (number == http.number) return http.process;
+    for (u32 i = 0; i < SERVICES; i++) {
+        const struct service *s = &services[i];
+        struct process_report r;
+        *may_change = same_text(s->name, "shell");
+        for (int k = 0; *s->name && k < 2; k++) {
+            i64 p = k ? s->next.process : s->now.process;
+            if (p && !process_ask(p, &r) && r.number == number) return p;
+        }
+    }
+    *may_change = 0;
+    return 0;
+}
+
+static void asked(void) {
+    static char question[MESSAGE + 1];
+    struct taken t;
+    i64 n = take(system_, question, MESSAGE, &t);
+    if (n < 0) return;
+    question[n] = 0;
+    /* the first line: a word, and perhaps a name */
+    char *line = question, *name = question, *rest;
+    while (*name && *name != ' ' && *name != '\n') name++;
+    rest = name;
+    if (*name == ' ') *name++ = 0;
+    for (rest = name; *rest && *rest != '\n'; rest++) {}
+    if (*rest) *rest++ = 0;
+    u32 bytes = (u32)(question + n - rest);
+    int may_change;
+    i64 who = process_with(t.client, &may_change);
+
+    if (same_text(line, "list")) {
+        struct text text = { message, sizeof message, 0 };
+        put_services(&text);
+        reply(t.request, message, text.length);
+        return;
+    }
+    if (same_text(line, "install") && may_change) {
+        install(name, rest, bytes, t.request);
+        return;
+    }
+    struct service *s = find(name);
+    if (!s) {
+        refuse(t.request, "there is no such service");
+        return;
+    }
+    if (same_text(line, "source") && may_change)
+        answer(t.request, s->now.source, s->now.source_bytes, "+");
+    else if (!s->now.process)
+        refuse(t.request, *s->why ? s->why : "it does not serve yet");
+    else if (same_text(line, "info"))
+        answer(t.request, s->now.info, s->now.info_bytes, "+");
+    else if (same_text(line, "find")) {
+        char number[24];
+        struct text text = { number, sizeof number, 0 };
+        i64 h = grant(who, s->public, MAY_SEND);
+        put(&text, "%lld", h);
+        if (h > 0)
+            answer(t.request, number, (u32)text.length, "+");
+        else
+            refuse(t.request, "you have too many handles");
+    } else if (same_text(line, "call")) {
+        if (!tell(s->public, PASSED_ON, s, t.request, "", rest, bytes,
+                  10 * SECOND))
+            refuse(t.request, "too much is going on");
+    } else if (same_text(line, "make") || (same_text(line, "eval") &&
+                                           may_change)) {
+        char order[40];
+        struct text text = { order, sizeof order, 0 };
+        int make = *line == 'm';
+        put(&text, make ? "make %s\n" : "eval\n", rest);
+        if (!tell(s->now.control, PASSED_ON, s, t.request, order,
+                  make ? "" : rest, make ? 0 : bytes, 10 * SECOND))
+            refuse(t.request, "too much is going on");
+    } else if (same_text(line, "remove") && may_change) {
+        forget(s);
+        answer(t.request, "removed", 7, "+");
+    } else
+        refuse(t.request, "this is not known here, or not allowed to you");
+}
+
+/* ---- the start ---- */
+static void begin_http(void) {
+    u64 entry;
+    struct process_report r;
+    http.process = prepare("http", 2048, &entry);
+    if (http.process < 0 ||
+        grant(http.process, PROGRAM_NET_INTERRUPT, MAY_TAKE) < 0) {
+        say("there is no network card, so there is no HTTP service");
+        http.process = 0;
+        return;
+    }
+    i64 h = grant(http.process, system_, MAY_SEND);
+    if (memory_lend(http.process, PROGRAM_NET, (void *)PROGRAM_NET,
+                    sizeof(struct net_ring)) ||
+        memory_lend(http.process, PROGRAM_SETTINGS, (void *)PROGRAM_SETTINGS,
+                    PAGE) ||
+        process_start(http.process, entry, PROGRAM_STACK_TOP - 8, (u64)h))
+        say("FAILED: the HTTP service does not start");
+    process_ask(http.process, &r);
+    http.number = r.number;
+}
+
+_Noreturn void supervise(u64 bytes) {
+    static const char prefix[] = "service:";
+    const u8 *bundle = (const void *)PROGRAM_BUNDLE;
+    const struct bundle_entry *e;
+    bundle_bytes = bytes;
+    system_ = endpoint_create();
+    begin_http();
+    for (u64 i = 0; (e = bundle_at(bundle, bytes, i)); i++)
+        if (!memcmp(e->name, prefix, sizeof prefix - 1))
+            install(e->name + sizeof prefix - 1,
+                    (const char *)bundle + e->offset, (u32)e->bytes, 0);
+    for (;;) {
+        struct happening h;
+        if (wait(FOR_EVER, &h)) end(3);
+        if (h.kind == REQUEST_HAS_ENDED) finished(h.which);
+        if (h.kind == CHILD_HAS_ENDED) ended(h.which);
+        if (h.kind == ENDPOINT_HAS) asked();
+    }
+}

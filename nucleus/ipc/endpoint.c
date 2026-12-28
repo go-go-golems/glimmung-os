@@ -177,7 +177,7 @@ i64 endpoint_create(struct process *p) {
     for (u32 i = 0; i < ENDPOINTS; i++) {
         struct endpoint *e = &endpoints[i];
         if (e->object.kind) continue;
-        *e = (struct endpoint){ .object.kind = ENDPOINT };
+        *e = (struct endpoint){ .object.kind = ENDPOINT, .receiver = p };
         i64 h = handle_new(p, &e->object, MAY_SEND | MAY_TAKE | MAY_MANAGE);
         if (h < 0) e->object.kind = NOTHING;
         return h;

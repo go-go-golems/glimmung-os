@@ -1,6 +1,6 @@
 /* routes.h — what can be asked of the monitor. The table in routes.c lists it. */
 #pragma once
-#include "net/http.h"
+#include "../lib/net/http.h"
 #include "nucleus.h"
 
 /* Takes the memory for uploads from r. 0: there is too little. */

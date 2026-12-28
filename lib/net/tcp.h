@@ -8,7 +8,7 @@
 #pragma once
 #include "net.h"
 
-enum { CONNECTIONS = 16, HTTP_PORT = 80 };
+enum { CONNECTIONS = 16 };
 
 void tcp_start(u64 ticks_per_ms);
 /* a message that has arrived */
@@ -19,6 +19,8 @@ void tcp_look(void);
 void tcp_answer(u32 connection, const void *head, u32 head_bytes,
                 const void *body, u32 body_bytes);
 
+/* 1 if there is a connection, so tcp_look() has something to look after */
+int tcp_is_busy(void);
 /* 1 if this piece is a part of an answer that has not arrived yet */
 int tcp_still_sends(const void *body);
 

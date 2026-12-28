@@ -21,6 +21,15 @@
   glim history TO              fetch the history as a file for sqlite3
   glim reset                   restart the machine
 
+These ask the HTTP service of the running system, which is a program there:
+
+  glim services                which there are, and whether they serve
+  glim service NAME FILE       install a service, or another version of it
+  glim remove NAME
+  glim js TEXT                 evaluate TEXT in the shell. It has use(NAME)
+  glim js NAME TEXT            the same inside of a service
+  glim get PATH                such as /services/counter/docs
+
 It asks the machine that tools/qemu.sh has started; RUN names the run. For
 another computer set GLIM to its address. The key is in out/key."""
 import http.client, json, os, subprocess, sys, time, urllib.parse
@@ -29,31 +38,32 @@ os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 PATIENCE = 30  # seconds, for a machine that is just starting, or losses
 
 
-def address():
+def address(web=False):
     if "GLIM" in os.environ:
-        return os.environ["GLIM"]
-    with open(f"out/run/{os.environ.get('RUN', 'main')}/address") as f:
+        return os.environ["GLIM"] + (":8080" if web else "")
+    with open(f"out/run/{os.environ.get('RUN', 'main')}/"
+              f"{'web-' if web else ''}address") as f:
         return f.read().strip()
 
 
-def ask(method, path, body=None, **query):
+def ask(method, path, body=None, web=False, **query):
     """The answer's body and its headers. If the machine is just starting, the
     first message is lost, and the network repeats it only after many seconds.
     So first we ask every second whether somebody is there. The real question
     is sent only once, because it may be an order."""
     if path != "/" and not ask.answered:
-        ask("GET", "/")
+        ask("GET", "/", web=web)
         ask.answered = True
     query = {k: v for k, v in query.items() if v is not None}
     if query:
         path += "?" + urllib.parse.urlencode(query)
-    with open("out/key") as f:
+    with open("out/web-key" if web else "out/key") as f:
         headers = {"Glimmung-Key": f.read().strip()}
     deadline = time.time() + PATIENCE
     patience = 1 if path == "/" else PATIENCE
     while True:
         try:
-            c = http.client.HTTPConnection(address(), timeout=patience)
+            c = http.client.HTTPConnection(address(web), timeout=patience)
             c.request(method, path, body, headers)
             r = c.getresponse()
             data = r.read()
@@ -238,6 +248,21 @@ def main(command="", *words):
     elif command == "history" and files:
         with open(files[0], "wb") as f:
             f.write(ask("GET", "/history.db")[0])
+    elif command == "services":
+        for s in json.loads(ask("GET", "/services", web=True)[0]):
+            print(f"{s['name']:16} version {s['version']}  "
+                  + ("serves" if s["serves"] else s["why"]))
+    elif command == "service" and len(words) == 2:
+        with open(words[1], "rb") as f:
+            print(ask("POST", f"/services/{words[0]}", f.read(),
+                      web=True)[0].decode())
+    elif command == "remove" and words:
+        print(ask("DELETE", f"/services/{words[0]}", web=True)[0].decode())
+    elif command == "js" and words:
+        path = f"/services/{words[0]}/js/eval" if len(words) > 1 else "/js/eval"
+        print(ask("POST", path, words[-1].encode(), web=True)[0].decode())
+    elif command == "get" and words:
+        print(ask("GET", words[0], web=True)[0].decode())
     elif command == "reset":
         print(ask("POST", "/reset")[0].decode(), end="")
     else:

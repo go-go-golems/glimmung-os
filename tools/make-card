@@ -115,7 +115,8 @@ size={DEBUG_SIZE // SECTOR}, type={DEBUG_TYPE}, name="GLIMMUNG DEBUG"
     run("mcopy", "-s", "-i", fat, *files, "::")
     # The monitor answers only to who has this key. tools/glim reads it here.
     run("mcopy", "-i", fat, "-", "::glimmung.cfg",
-        text=f"key={read(here, 'out/key')}\n")
+        text=f"key={read(here, 'out/key')}\n"
+             f"web_key={read(here, 'out/web-key')}\n")
 
     parts = re.findall(r"start= *(\d+), size= *(\d+), .*?uuid=([0-9A-F-]+)",
                        run("sfdisk", "--dump", path))

@@ -39,12 +39,16 @@ rm -f "$run/address"
 case " $* " in *" monitor=on "*)
     port=${PORT:-$(python3 -c 'import socket
 s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')}
+    web=$(python3 -c 'import socket
+s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')
     echo "127.0.0.1:$port" >"$run/address"
+    echo "127.0.0.1:$web" >"$run/web-address"
     echo "key=$(cat out/key)" >>"$run/glimmung.cfg"
+    echo "web_key=$(cat out/web-key)" >>"$run/glimmung.cfg"
     # The filter only has a timer, every 1000 us. The simulator's main loop
     # sleeps while the monitor works, and does not see a new connection until
     # its next timer. Without this one, that takes half a second.
-    net="-netdev user,id=net,restrict=on,hostfwd=tcp:127.0.0.1:$port-:80
+    net="-netdev user,id=net,restrict=on,hostfwd=tcp:127.0.0.1:$port-:80,hostfwd=tcp:127.0.0.1:$web-:8080
         -object filter-buffer,id=awake,netdev=net,interval=1000"
     adapter="-device usb-net,id=adapter,netdev=net,bus=usb.0"
     [ -z "${BEHIND_HUB:-}" ] ||

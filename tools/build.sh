@@ -6,8 +6,11 @@ rm -rf out/obj
 mkdir -p out/obj out/card/EFI/BOOT out/symbols
 
 # Whoever has this key may ask the monitor everything (monitor/net/http.h).
-[ -s out/key ] ||
-    (umask 077; od -An -tx1 -N16 /dev/urandom | tr -d ' \n' >out/key)
+# The other one is for the services of the nucleus's programs.
+for key in key web-key; do
+    [ -s out/$key ] ||
+        (umask 077; od -An -tx1 -N16 /dev/urandom | tr -d ' \n' >out/$key)
+done
 
 warnings="-Wall -Wextra -Werror -Wno-unused-parameter"
 # The path of this folder must not be in the result: the same source gives the
@@ -70,6 +73,7 @@ shared_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c boot/crash.c \
 nucleus_objects=$(compile kernel nucleus/*.c nucleus/*/*.c lib/program/*.c)
 program_objects=$(compile program programs/lib/*.c lib/program/*.c lib/base/base.c)
 monitor_objects="$(compile kernel monitor/*.c monitor/*/*.c monitor/*/*.S \
+    lib/net/*.c \
     boot/image.c boot/symbols.c) $sql/sqlite3.o"
 
 lld-link /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib \
@@ -81,14 +85,23 @@ $link -o out/monitor.elf $shared_objects $monitor_objects
 # init is the first one in the bundle, and the nucleus starts only that one
 mkdir -p out/programs
 bundled=
-for source in programs/init.c $(ls programs/*.c | grep -v '/init.c$'); do
-    name=$(basename "$source" .c)
+link_program() {
+    name=$1
+    shift
     ld.lld -static -T programs/program.ld -z max-page-size=4096 \
-        -o "out/programs/$name.elf" $(compile program "$source") \
-        $program_objects
+        -o "out/programs/$name.elf" "$@" $program_objects
     llvm-objcopy --strip-all "out/programs/$name.elf" "out/obj/$name.elf"
     bundled="$bundled out/obj/$name.elf"
+}
+for source in programs/init.c $(ls programs/*.c | grep -v '/init.c$'); do
+    name=$(basename "$source" .c)
+    more=
+    [ ! -d "programs/$name" ] || more=programs/$name/*.c
+    objects=$(compile program "$source" $more)
+    link_program "$name" $objects
 done
+objects=$(compile program services/http/*.c lib/net/*.c)
+link_program http $objects
 python3 tools/bundle.py out/card/programs.bin $bundled
 # how each file was compiled, for editors and for reader/
 { echo "["; cat out/obj/*.json | sed '$ s/,$//'; echo "]"; } \

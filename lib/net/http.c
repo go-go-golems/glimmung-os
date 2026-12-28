@@ -6,7 +6,8 @@ enum { HEAD = 4096, TEXT = 64 << 10 };
 
 /* what we know of the request on each connection */
 static struct visitor {
-    enum { IN_HEAD, IN_BODY, ANSWERED } state;
+    enum { IN_HEAD, IN_BODY, PUT_OFF, ANSWERED } state;
+    u32 life; /* counts the connections that this place has had */
     u32 got; /* bytes of the part that is arriving */
     char *head, *text;
     u8 *small, *room; /* room: where the body goes */
@@ -16,23 +17,25 @@ static struct visitor {
 } visitors[CONNECTIONS];
 static char the_key[65];
 
-int http_start(const char *key, struct region *r) {
+_Static_assert(HEAD + TEXT + SMALL_BODY <= HTTP_EACH && CONNECTIONS == 16,
+               "http.h says how much memory");
+void http_start(const char *key, void *memory) {
     memcpy(the_key, key, MIN(strlen(key), sizeof the_key - 1));
     for (u32 i = 0; i < CONNECTIONS; i++) {
-        u64 p = take_pages(r, (HEAD + TEXT + SMALL_BODY) / PAGE);
-        if (!p) return 0;
-        visitors[i].head = at(r, p);
+        visitors[i].head = (char *)memory + i * (u64)HTTP_EACH;
         visitors[i].text = visitors[i].head + HEAD;
         visitors[i].small = (u8 *)visitors[i].text + TEXT;
     }
-    return 1;
 }
 
 void http_begin(u32 connection) {
     struct visitor *v = &visitors[connection];
     v->state = IN_HEAD;
     v->got = 0;
+    v->life++;
 }
+
+u32 http_life(u32 connection) { return visitors[connection].life; }
 
 static const char *meaning(u32 status) {
     switch (status) {
@@ -71,6 +74,12 @@ static void begin_answer(struct visitor *v, u32 status) {
                                  .kind = "text/plain; charset=utf-8",
                                  .text = { v->text, TEXT, 0 } };
 }
+
+struct answer *http_answer(u32 connection, u32 life) {
+    struct visitor *v = &visitors[connection];
+    return v->state == PUT_OFF && v->life == life ? &v->answer : 0;
+}
+void http_send(u32 connection) { reply(&visitors[connection]); }
 
 static void turn_away(struct visitor *v, u32 status, const char *why) {
     begin_answer(v, status);
@@ -169,8 +178,12 @@ void http_take(u32 connection, const u8 *bytes, u32 n) {
     if (n && v->room != v->small) route_room_used();
     if (v->got < v->request.bytes) return;
     begin_answer(v, 200);
+    v->request.connection = connection;
     route(&v->request, &v->answer);
-    reply(v);
+    if (v->answer.later)
+        v->state = PUT_OFF;
+    else
+        reply(v);
 }
 
 /* ---- the query: key=value&key=value ---- */
