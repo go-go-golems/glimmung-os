@@ -1,0 +1,4 @@
+after enqueue | keep queued only 1 answered | retry unanswered 1 answered
+after take | keep queued only 0 unknown | retry unanswered 1 answered
+after effect | keep queued only 1 unknown | retry unanswered 2 answered
+after reply | keep queued only 1 answered | retry unanswered 1 answered

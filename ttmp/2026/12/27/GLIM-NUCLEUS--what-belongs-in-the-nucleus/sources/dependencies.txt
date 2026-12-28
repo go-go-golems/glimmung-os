@@ -1,0 +1,19 @@
+excluded child.o
+excluded dispfake.o
+excluded ecfake.o
+excluded gfxfake.o
+excluded gfxfake3d.o
+excluded gfxfakeav1.o
+excluded gfxfakeavc.o
+excluded gfxfakemfc.o
+excluded gfxfakevp9.o
+excluded jsguard.o
+excluded jslib.o
+omit [] objects in edges 152
+message imports from console kmain load loop mm service ucall
+reachable including message 152 mutually reachable 138
+includes graphics guest names net18 service surface xhci18
+omit ['service_name'] objects in edges 152
+message imports from console kmain load loop mm ucall
+reachable including message 152 mutually reachable 138
+includes graphics guest names net18 service surface xhci18
