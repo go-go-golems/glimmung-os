@@ -1,5 +1,6 @@
 /* bundle.c — see bundle.h */
 #include "bundle.h"
+#include "../../arch/cpu.h"
 #include "../../boot/elf.h"
 
 const struct bundle_entry *bundle_at(const void *file, u64 bytes, u64 i) {
@@ -41,8 +42,8 @@ const char *program_check(const void *file, u64 bytes, u64 end, u64 *entry) {
     const struct elf *e = file;
     if (bytes < sizeof *e || memcmp(e->magic, "\177ELF", 4))
         return "this is not an ELF file";
-    if (e->class != 2 || e->order != 1 || e->machine != 62 || e->type != 2)
-        return "this is not a linked program for x86-64";
+    if (e->class != 2 || e->order != 1 || e->machine != ELF_MACHINE || e->type != 2)
+        return "this is not a linked program for " MACHINE_NAME;
     if (e->part_size != sizeof(struct part) || e->parts % 8 ||
         e->parts > bytes ||
         e->part_count * sizeof(struct part) > bytes - e->parts)

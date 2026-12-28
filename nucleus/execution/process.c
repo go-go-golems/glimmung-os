@@ -4,12 +4,10 @@
  * program was doing is in its record. So every way in begins on an empty stack,
  * and every way out is processes_run(). */
 #include "process.h"
-#include "../../arch/x86_64/alarm.h"
-#include "../../arch/x86_64/apic.h"
-#include "../../arch/x86_64/launch.h"
-#include "../../arch/x86_64/cpu.h"
-#include "../../arch/x86_64/paging.h"
-#include "../../arch/x86_64/processor.h"
+#include "../../arch/alarm.h"
+#include "../../arch/cpu.h"
+#include "../../arch/paging.h"
+#include "../../arch/processor.h"
 #include "../../abi/blocks.h"
 #include "../device/device.h"
 #include "../device/interrupt.h"
@@ -32,7 +30,7 @@ static struct processor_local {
     u8 stack[16384] __attribute__((aligned(16)));
 } locals[PROCESSORS];
 static u32 processor_count = 1;
-static u8 index_of[256]; /* by the number of the APIC */
+static u8 index_of[256]; /* by the number in the boot record */
 
 static u32 here(void) {
     u32 number;
@@ -98,11 +96,7 @@ static u64 lowest(const struct process *but) {
 }
 
 void process_starts(struct process *p, u64 entry, u64 stack, u64 argument) {
-    enum { INTERRUPTS_ON = 1 << 9, ALWAYS_1 = 1 << 1 };
-    p->registers = (struct trap){
-        .rip = entry, .cs = PROGRAM_CODE, .flags = INTERRUPTS_ON | ALWAYS_1,
-        .rsp = stack, .ss = PROGRAM_DATA, .rdi = argument,
-    };
+    program_begins(&p->registers, entry, stack, argument);
     memcpy(p->fractions, first_fractions, FRACTIONS);
     u64 low = lowest(p);
     p->account = low == FOR_EVER ? 0 : low;
@@ -133,6 +127,7 @@ static const char *load(struct process *p, const void *file, u64 bytes) {
             if (!page) return "there is too little memory for it";
             if (at < part.in_file)
                 memcpy(page, part.from + at, MIN(PAGE, part.in_file - at));
+            if (part.may_run) code_ready(page, PAGE);
         }
     for (u32 i = 1; i <= PROGRAM_STACK_PAGES; i++)
         if (!space_add(&p->space, PROGRAM_STACK_TOP - i * PAGE,
@@ -194,7 +189,7 @@ void process_end(struct process *p, u32 how, i64 result) {
     }
     handles_close(p);
     if (locals[here()].current == p) {
-        write_cr3(boot->tables); /* its own are about to go */
+        tables_use(boot->tables); /* its own are about to go */
         locals[here()].current = 0;
     }
     if (devices_release(p))
@@ -239,8 +234,7 @@ static u64 look_at_waiting(u64 now) {
     for (u32 i = 0; i < PROCESSES; i++) {
         struct process *p = &the_processes[i];
         if (!p->in_use || p->thread != THREAD_WAITS) continue;
-        if (p->news || p->wait_until <= now) wait_look(p, now);
-        if (p->registers.rax != CALL_WAIT)
+        if ((p->news || p->wait_until <= now) && wait_look(p, now))
             wake(p);
         else
             next = MIN(next, p->wait_until);
@@ -289,7 +283,7 @@ _Noreturn void processes_run(void) {
                 put_aside(l);
                 event_by(p->number, EVENT_RUN, 0, 0);
                 fractions_load(p->fractions);
-                write_cr3(p->space.tables);
+                tables_use(p->space.tables);
                 l->current = p;
             }
             p->on = me + 1;
@@ -303,7 +297,7 @@ _Noreturn void processes_run(void) {
         }
         /* The tables of a program may go while we sleep. */
         put_aside(l);
-        write_cr3(boot->tables);
+        tables_use(boot->tables);
         if (next == FOR_EVER && !quiet && all_quiet()) {
             quiet = 1;
             event(EVENT_END, 0, 0);
@@ -343,16 +337,16 @@ _Noreturn void program_stopped(struct trap *t) {
         call_from(p);
     else if (t->vector < TRAP_ALARM) {
         p->report.trap = t->vector;
-        p->report.at = t->rip;
-        p->report.address = t->vector == TRAP_PAGE_FAULT ? read_cr2() : 0;
-        event_by(p->number, EVENT_TRAP, t->rip, t->vector);
+        p->report.at = trap_at(t);
+        p->report.address = trap_address(t);
+        event_by(p->number, EVENT_TRAP, trap_at(t), t->vector);
         process_end(p, PROCESS_FAILED, 0);
     }
     processes_run();
 }
 
 /* ---- the other processors ---- */
-static _Noreturn void processor_main(u64 me) {
+static void processor_main(u64 me) {
     processor_start(boot->tables, (u32)me);
     processor_with_fractions();
     alarm_start();
@@ -363,20 +357,13 @@ static _Noreturn void processor_main(u64 me) {
 }
 
 void processors_start(const struct boot_info *b) {
-    const struct used_range *code = used_for(b, USE_START_CODE);
     boot = b;
     locals[0].alarm = FOR_EVER;
     index_of[b->processors[0] & 255] = 0;
-    for (u32 i = 1; code && i < b->processor_count && i < PROCESSORS; i++) {
+    for (u32 i = 1; i < b->processor_count && i < PROCESSORS; i++) {
         index_of[b->processors[i] & 255] = (u8)i;
-        const struct launch l = {
-            .tables = b->firmware_tables,
-            .stack = (u64)(locals[i].stack + sizeof locals[i].stack),
-            .entry = (u64)processor_main,
-            .argument = i,
-        };
-        if (!processor_launch(b->processors[i], code->start, &l,
-                              b->ticks_per_ms))
+        if (!processor_begin(b, i, (u64)(locals[i].stack + sizeof locals[i].stack),
+                             processor_main))
             log("nucleus: processor %u does not answer\n", b->processors[i]);
         else
             processor_count = i + 1;

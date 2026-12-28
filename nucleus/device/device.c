@@ -1,7 +1,7 @@
 /* device.c — see device.h */
 #include "device.h"
-#include "../../arch/x86_64/cpu.h"
-#include "../../arch/x86_64/paging.h"
+#include "../../arch/cpu.h"
+#include "../../arch/paging.h"
 #include "../../lib/kernel/log.h"
 #include "interrupt.h"
 #include "iommu.h"

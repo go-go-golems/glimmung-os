@@ -1,9 +1,11 @@
-/* QEMU virt, GICv3, non-secure Group 1. No external peripherals yet. */
-#include "arm.h"
-#include "irq.h"
-#include "../../lib/kernel/events.h"
-#include "../../lib/kernel/log.h"
-#include "../../lib/kernel/start.h"
+/* gic.c — see gic.h and alarm.h. The registers are from Arm's "GIC Architecture
+ * Specification", version 3. Every interrupt of ours is in non-secure group 1.
+ * Devices have none yet. */
+#include "gic.h"
+#include "alarm.h"
+#include "board.h"
+#include "cpu.h"
+#include "processor.h"
 
 #define READ(reg, out) __asm__ volatile("mrs %0," #reg : "=r"(out))
 #define WRITE(reg, val) \
@@ -44,8 +46,8 @@ static u64 redistributor(void) {
     return 0;
 }
 
-int gic_start(u32 cpu) {
-    if (cpu == 0 && !distributor()) return 0;
+int gic_start(u32 processor) {
+    if (processor == 0 && !distributor()) return 0;
     u64 rd = redistributor();
     if (!rd) return 0;
     REG(rd, 0x14) &= ~2u;  /* clear ProcessorSleep */
@@ -73,20 +75,15 @@ int gic_start(u32 cpu) {
     return 1;
 }
 
-static u32 messages[2];
-
-u32 received(u32 slot) {
-    return __atomic_load_n(&messages[slot], __ATOMIC_ACQUIRE);
-}
-
 int signal_pending(void) {
     u64 rd = redistributor();
     return rd && (REG(rd + SGI_OFFSET, 0x200) & (1u << MAIL));
 }
 
-void signal_cpu(u32 slot) {
-    /* Aff3, Aff2, INTID, Aff1, TargetList. The two virt CPUs use RS=0. */
-    u64 id = board.mpidr[slot];
+void signal_cpu(u32 processor) {
+    /* Aff3, Aff2, INTID, Aff1, TargetList. QEMU numbers its
+     * first 16 processors so that RS is 0. */
+    u64 id = board.mpidr[processor];
     u64 route = ((id & 0xff00000000ull) << 16) | ((id & 0xff0000) << 16) |
                 ((u64)MAIL << 24) | ((id & 0xff00) << 8) |
                 (1ull << (id & 15));
@@ -94,62 +91,48 @@ void signal_cpu(u32 slot) {
     WRITE(icc_sgi1r_el1, route);
 }
 
-static u32 delivered;
-static u64 fired[2];
+void send_interrupt(u32 processor, u32 trap) {
+    if (trap == TRAP_LOOK) signal_cpu(processor);
+}
 
-void handle_irq(struct trap *frame) {
+/* ---- taking one ---- */
+static u32 served[PROCESSORS];
+void (*interrupt_watcher)(const struct trap *t, u32 id);
+
+u64 gic_take(const struct trap *t) {
     u64 id;
     READ(icc_iar1_el1, id);
-    if (id >= 1020 && id <= 1023) return; /* spurious, no EOI */
-    if (id == board.ppi) {
-        WRITE(cntv_ctl_el0, 0); /* remove the level before deactivating */
-        u32 n = __atomic_load_n(&delivered, __ATOMIC_RELAXED);
-        if (n < COUNT(fired)) fired[n] = ticks();
-        __atomic_store_n(&delivered, n + 1, __ATOMIC_RELEASE);
-    } else if (id == MAIL) {
-        __atomic_fetch_add(&messages[frame->cpu], 1, __ATOMIC_RELEASE);
-    } else {
-        WRITE(icc_eoir1_el1, id);
-        refuse("unexpected interrupt");
-    }
-    event(EVENT_TRAP, frame->pc, IRQ_TAG | id);
+    if (id >= 1020 && id <= 1023) return TRAP_SPURIOUS; /* nothing to finish */
+    /* The timer asks as long as its time is over. It must be quiet before the
+     * interrupt is finished, or the same one comes again. */
+    if (id == board.ppi) WRITE(cntv_ctl_el0, 0);
+    served[t->cpu] = (u32)id;
+    if (interrupt_watcher) interrupt_watcher(t, (u32)id);
+    return id == board.ppi ? TRAP_ALARM : id == MAIL ? TRAP_LOOK : TRAP_UNKNOWN;
+}
+
+/* ---- the alarm ---- */
+int alarm_start(void) {
+    alarm_at(~0ull);
+    return gic_start(this_processor());
+}
+void alarm_at(u64 when) {
+    if (when != ~0ull) WRITE(cntv_cval_el0, when);
+    WRITE(cntv_ctl_el0, when != ~0ull);
+}
+void alarm_taken(void) {
     __asm__ volatile("dsb sy" ::: "memory");
-    WRITE(icc_eoir1_el1, id);
+    WRITE(icc_eoir1_el1, served[this_processor()]);
 }
-
-static u32 count(void) {
-    return __atomic_load_n(&delivered, __ATOMIC_ACQUIRE);
-}
-
-void trial_timer(void) {
-    if (!gic_start(0)) refuse("GIC startup");
-    u64 hz = counter_hz(), delay = hz / 500;
-    log("gic: distributor=0x%llx redistributors=0x%llx PPI=%u Hz=%llu\n",
-        board.gicd, board.gicr, board.ppi, hz);
-    for (u32 i = 0; i < 2; i++) {
-        u64 deadline = ticks() + delay, until = deadline + hz;
-        WRITE(cntv_cval_el0, deadline);
-        WRITE(cntv_ctl_el0, 1);
-        if (!i) {
-            /* Let the timer assert while the CPU masks IRQs. */
-            for (;;) {
-                u64 ctl;
-                READ(cntv_ctl_el0, ctl);
-                if (ctl & 4) break;
-                if (ticks() >= until) refuse("timer did not assert");
-            }
-            if (count()) refuse("IRQ while masked");
-            log("timer: pending while masked, count=0\n");
-        }
-        irq_on();
-        while (count() == i)
-            if (ticks() >= until) refuse("missing timer IRQ");
-        u64 quiet = ticks() + delay;
-        while (ticks() < quiet) {}
-        irq_off();
-        if (count() != i + 1 || fired[i] < deadline)
-            refuse("early or repeated timer IRQ");
-        log("timer: IRQ %u deadline=%llu fired=%llu returned\n",
-            i + 1, deadline, fired[i]);
-    }
+void sleep_until_interrupt(void) {
+    u64 alarm;
+    READ(cntv_ctl_el0, alarm);
+    /* With one processor and no alarm, nothing will ever happen again. Whoever
+     * looks on may read our memory (stop_here). */
+    if (board.cpus == 1 && !alarm)
+        __atomic_store_n(&terminal, 1, __ATOMIC_RELEASE);
+    /* WFI ends for an interrupt even if it is masked. So none is missed. */
+    __asm__ volatile("dsb sy; wfi" ::: "memory");
+    interrupts_on();
+    interrupts_off();
 }

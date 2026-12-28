@@ -3,6 +3,7 @@
 #include "../../boot/bootinfo.h"
 #include "apic.h"
 #include "cpu.h"
+#include "processor.h"
 
 extern const u8 launch_code[], launch_32[], launch_64[], launch_code_end[];
 extern const u8 parked[];
@@ -78,4 +79,13 @@ int processor_launch(u32 processor, u64 page, const struct launch *l,
 int processor_park(u32 processor, u64 page, u64 tables, u64 ticks_per_ms) {
     const struct launch l = { .tables = tables, .entry = (u64)parked };
     return processor_launch(processor, page, &l, ticks_per_ms);
+}
+
+int processor_begin(const struct boot_info *boot, u32 i, u64 stack,
+                    void (*main)(u64)) {
+    const struct used_range *code = used_for(boot, USE_START_CODE);
+    const struct launch l = { .tables = boot->firmware_tables, .stack = stack,
+                              .entry = (u64)main, .argument = i };
+    return code && processor_launch(boot->processors[i], code->start, &l,
+                                    boot->ticks_per_ms);
 }

@@ -1,19 +1,10 @@
 /* program.c — see program.h */
 #include "program.h"
+#include "../../arch/call.h"
 #include "../../lib/program/bundle.h"
 
-static i64 call5(enum call number, u64 a, u64 b, u64 c, u64 d, u64 e) {
-    i64 result = number;
-    register u64 r10 __asm__("r10") = d;
-    register u64 r8 __asm__("r8") = e;
-    __asm__ volatile("int $0x80"
-                     : "+a"(result)
-                     : "D"(a), "S"(b), "d"(c), "r"(r10), "r"(r8)
-                     : "memory");
-    return result;
-}
 i64 call(enum call number, u64 a, u64 b, u64 c, u64 d) {
-    return call5(number, a, b, c, d, 0);
+    return call_nucleus(number, a, b, c, d, 0);
 }
 
 void say(const char *format, ...) {
@@ -67,7 +58,7 @@ i64 endpoint_bind(i64 endpoint, i64 process) {
     return call(CALL_ENDPOINT_BIND, (u64)endpoint, (u64)process, 0, 0);
 }
 i64 send(i64 endpoint, const void *from, u64 bytes, u64 until, u64 room) {
-    return call5(CALL_SEND, (u64)endpoint, (u64)from, bytes, until, room);
+    return call_nucleus(CALL_SEND, (u64)endpoint, (u64)from, bytes, until, room);
 }
 i64 collect(i64 request, void *to, u64 room) {
     return call(CALL_COLLECT, (u64)request, (u64)to, room, 0);

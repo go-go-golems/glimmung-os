@@ -103,7 +103,7 @@ struct boot_info {
     u32 used_count, kept_device_count;
     struct kept_device kept_devices[8];
 
-    /* Local APIC numbers on x86, dense slots on the Arm lab. The one
+    /* the local APIC numbers of the processors this kernel may use. The one
      * that executes its first instruction is the first of them. */
     u32 processor_count, unused1;
     u32 processors[64];
@@ -111,8 +111,7 @@ struct boot_info {
     /* Two sets of page tables. Both show the kernel what is described above.
      * The first instruction runs with firmware_tables, which also map the low
      * addresses to themselves, as the firmware's functions need it. The kernel
-     * then changes to tables, where low addresses are not mapped at all.
-     * Arm enters kernel_main with only TTBR1 active and no EFI services. */
+     * then changes to tables, where low addresses are not mapped at all. */
     u64 tables, firmware_tables;
     /* EFI_RUNTIME_SERVICES, or 0: this kernel must not call the firmware */
     u64 firmware_services;
@@ -121,7 +120,7 @@ struct boot_info {
      * firmware has not said where they are */
     u64 pci;
 
-    u32 serial_port, unused2; /* x86 port or virt PL011 base, 0 if absent */
+    u32 serial_port, unused2; /* 0: do not use it */
 
     u64 ticks_per_ms; /* of the processor's time stamp counter */
     u64 loader_started, loader_finished;
@@ -150,5 +149,4 @@ static inline const struct used_range *used_for(const struct boot_info *boot,
 }
 
 /* The kernel's first instruction runs with interrupts off, in 64-bit mode, on
- * the stack below STACK_TOP. The record's physical address is in RDI on
- * x86-64 and x0 on Arm at entry to the shared kernel_main. */
+ * the stack below STACK_TOP, with the record's physical address in RDI. */

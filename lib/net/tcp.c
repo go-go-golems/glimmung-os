@@ -6,7 +6,7 @@
  * are counted like bytes, so they are confirmed and repeated like them. */
 #include "tcp.h"
 #include "frames.h"
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 
 enum { FIN = 1, SYN = 2, RST = 4, PUSH = 8, ACK = 16 };
 enum {

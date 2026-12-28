@@ -3,18 +3,22 @@
 OUTPUT_ARCH(aarch64)
 ENTRY(_start)
 SECTIONS {
-  __load = DEFINED(peer) ? 0x4fe01000 : 0x40080000;
-  . = DEFINED(peer) ? 0xffffffffa0000000 : 0xffffffff80000000;
+  __load = DEFINED(is_monitor) ? 0x4fe01000 : 0x40080000;
+  . = DEFINED(is_monitor) ? 0xffffffffa0000000 : 0xffffffff80000000;
   .text : AT(__load) { KEEP(*(.text.boot)) *(.text .text.*) }
+  ASSERT(_start == ADDR(.text), "the header of the file has to be its beginning")
   . = ALIGN(4096);
   __ro = .;
   .note.gnu.build-id : AT(__load + ADDR(.note.gnu.build-id) - _start) {
     build_id_note = .;
     KEEP(*(.note.gnu.build-id))
   }
-  .rodata : AT(__load + ADDR(.rodata) - _start) { *(.rodata .rodata.*) }
-  .got : { *(.got .got.*) }
-  ASSERT(SIZEOF(.got) == 0, "bootstrap must use PC-relative addresses")
+  .rodata : AT(__load + ADDR(.rodata) - _start) {
+    *(.rodata .rodata.*)
+    /* Addresses of functions that a kernel may lack. They are those of the
+     * high view, so the bootstrap must not use them: build.py checks that. */
+    *(.got .got.*)
+  }
   . = ALIGN(4096);
   __rw = .;
   .data : AT(__load + ADDR(.data) - _start) { *(.data .data.*) }
@@ -30,7 +34,7 @@ SECTIONS {
   }
   .stack (NOLOAD) : {
     __stack_bottom = .;
-    . += DEFINED(peer) ? 0 : 65536;
+    . += DEFINED(is_monitor) ? 0 : 65536;
     __stack1_top = .;
     . += 65536;
     __stack_top = .;

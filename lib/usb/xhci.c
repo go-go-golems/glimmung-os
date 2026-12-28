@@ -3,7 +3,7 @@
  * The order of the steps, and the waiting times that are not in the
  * specification, are from devloop, where they have worked on the laptop. */
 #include "xhci.h"
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 
 enum { SLOTS = 64, ENDPOINTS = 32 };
 

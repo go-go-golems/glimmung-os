@@ -1,15 +1,23 @@
+/* psci.h — the "Power State Coordination Interface": how a kernel asks what is
+ * below it, a firmware or a simulator, to start a processor or to restart the
+ * machine. The conduit is HVC, which tree.c demands. */
 #pragma once
-#include "arm.h"
+#include "../../lib/base/base.h"
 
-static inline int cpu_on(u64 id, u64 entry, u64 arg) {
-    /* PSCI 64-bit CPU_ON via the HVC conduit required by read_virt. */
-    register u64 fn __asm__("x0") = 0xc4000003;
-    register u64 target __asm__("x1") = id;
-    register u64 pc __asm__("x2") = entry;
-    register u64 context __asm__("x3") = arg;
+static inline int psci(u64 what, u64 a, u64 b, u64 c) {
+    register u64 x0 __asm__("x0") = what;
+    register u64 x1 __asm__("x1") = a;
+    register u64 x2 __asm__("x2") = b;
+    register u64 x3 __asm__("x3") = c;
     __asm__ volatile("dsb sy; hvc #0"
-        : "+r"(fn), "+r"(target), "+r"(pc), "+r"(context)
-        :: "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11", "x12",
-           "x13", "x14", "x15", "x16", "x17", "cc", "memory");
-    return (int)fn;
+                     : "+r"(x0), "+r"(x1), "+r"(x2), "+r"(x3)
+                     :: "x4", "x5", "x6", "x7", "x8", "x9", "x10", "x11",
+                        "x12", "x13", "x14", "x15", "x16", "x17", "cc",
+                        "memory");
+    return (int)x0;
+}
+/* CPU_ON: it begins at this physical address, with argument in x0 and without
+ * page tables. 0: it does. */
+static inline int cpu_on(u64 affinity, u64 entry, u64 argument) {
+    return psci(0xc4000003, affinity, entry, argument);
 }

@@ -2,7 +2,7 @@
  * the firmware's memory for settings, where it survives the restart. The loader
  * finds it at the next start. Both print it with the same function. */
 #pragma once
-#include "../arch/x86_64/traps.h"
+#include "../arch/traps.h"
 
 #define CRASH_MAGIC 0x48535243474d4c47ull /* "GLMGCRSH" */
 enum {
@@ -26,8 +26,10 @@ struct crash {
 
     char last_words[200]; /* the end of the log before the crash */
 };
-/* a firmware has little room, and some have a limit for one variable */
-_Static_assert(sizeof(struct crash) <= 512, "the record stays small");
+/* A firmware has little room, and some have a limit for one variable. Without the
+ * registers, whose number depends on the processor: */
+_Static_assert(sizeof(struct crash) - sizeof(struct trap) <= 336,
+               "the record stays small");
 
 void crash_seal(struct crash *c);           /* sets the checksum */
 int crash_is_whole(const struct crash *c);  /* 1 if the checksum fits */

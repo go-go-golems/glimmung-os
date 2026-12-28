@@ -3,6 +3,9 @@
  * accepts no device, block, stack or arbitrary direct-map translations. */
 #include "look.h"
 #include "symbols.h"
+#include "../../arch/aarch64/paging.h"
+
+enum { TABLES = 11 }; /* boot/virt/tables.h */
 
 const void *inspect_page(u64 root, u64 va) {
     u64 pool = LOAD + (N_tables - IMAGE_BASE);
@@ -18,11 +21,15 @@ const void *inspect_page(u64 root, u64 va) {
         u64 e = table[(va >> shift) & 511];
         if ((e & 3) != 3) return 0;
         if (shift > 12) {
-            pa = e & ~3ull;
+            pa = e & ENTRY_ADDRESS;
             continue;
         }
         pa = LOAD + (va - IMAGE_BASE);
-        if ((e & 0x0000fffffffff000ull) != (pa & ~4095ull)) return 0;
+        /* We read it through the caches, so the nucleus has to do that, too.
+         * Otherwise each could see something different. */
+        u64 kind = PTE_USED | PTE_SHARED | PTE_MEMORY;
+        if ((e & ENTRY_ADDRESS) != (pa & ~4095ull) || (e & kind) != kind)
+            return 0;
         return (const void *)(DIRECT + pa);
     }
     return 0;

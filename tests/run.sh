@@ -53,7 +53,8 @@ test_none() { with_nucleus none "nucleus.elf is missing"; }
 test_memory() {
     clang -std=gnu11 -g -Wall -Wextra -Werror -Wno-unused-parameter \
         -fsanitize=address,undefined -o "$out/memory" tests/memory.c \
-        boot/image.c nucleus/memory/frames.c lib/base/base.c \
+        boot/image.c nucleus/memory/frames.c nucleus/x86_64/agree.c \
+        lib/base/base.c \
         lib/kernel/events.c && "$out/memory"
 }
 # four threads write events, one reads them
@@ -70,12 +71,12 @@ test_frames() {
 }
 
 # planted TRIAL TEXT FILE: a report in FILE says TEXT, and tools/where finds the
-# line of nucleus/trials.c with "planted: TRIAL"
+# line of nucleus/x86_64/trials.c with "planted: TRIAL"
 planted() {
     grep -F "$2" "$3" || return 1
-    line=$(grep -n "planted: $1 " nucleus/trials.c | cut -d: -f1)
+    line=$(grep -n "planted: $1 " nucleus/x86_64/trials.c | cut -d: -f1)
     tools/where "$3" | tee "out/run/test-$name/where.txt" |
-        grep "nucleus/trials.c:$line\$"
+        grep "nucleus/x86_64/trials.c:$line\$"
 }
 # fails TRIAL TEXT: the nucleus reports it, just before the restart
 fails() {
@@ -103,7 +104,7 @@ test_repeat() {
 test_record() {
     clang -std=gnu11 -g -Wall -Wextra -Werror \
         -fsanitize=address,undefined -o "$out/record" tests/crash.c \
-        boot/crash.c lib/base/base.c && "$out/record"
+        boot/crash.c arch/x86_64/traps_text.c lib/base/base.c && "$out/record"
 }
 # this trap is not a mistake: the program goes on
 test_breakpoint() { boots "and on it goes" trial=breakpoint; }
@@ -222,9 +223,9 @@ serves() {
     trap 'kill $machine 2>/dev/null; wait $machine' EXIT
 }
 glim() { RUN=test-$name tools/glim "$@"; }
-# the line of nucleus/trials.c with "planted: TRIAL", as glim prints it
+# the line of nucleus/x86_64/trials.c with "planted: TRIAL", as glim prints it
 line_of() {
-    echo "nucleus/trials.c:$(grep -n "planted: $1 " nucleus/trials.c |
+    echo "nucleus/x86_64/trials.c:$(grep -n "planted: $1 " nucleus/x86_64/trials.c |
         cut -d: -f1)"
 }
 

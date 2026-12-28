@@ -1,29 +1,15 @@
 /* base.c — see base.h. It is compiled into the loader, into each kernel and
  * into the tests on the workstation. */
 #include "base.h"
+#include "../../arch/bytes.h"
 
-/* x86 has an instruction for each of these two, and moves many bytes
- * at once with it. */
 void *memset(void *to, int byte, size_t n) {
-#if defined(__aarch64__)
-    u8 *t = to;
-    for (size_t i = 0; i < n; i++) t[i] = (u8)byte;
-#else
-    void *t = to;
-    __asm__ volatile("rep stosb" : "+D"(t), "+c"(n) : "a"(byte) : "memory");
-#endif
+    fill_bytes(to, (u8)byte, n);
     return to;
 }
 
 void *memcpy(void *to, const void *from, size_t n) {
-#if defined(__aarch64__)
-    u8 *t = to;
-    const u8 *s = from;
-    for (size_t i = 0; i < n; i++) t[i] = s[i];
-#else
-    void *t = to;
-    __asm__ volatile("rep movsb" : "+D"(t), "+S"(from), "+c"(n)::"memory");
-#endif
+    copy_bytes(to, from, n);
     return to;
 }
 

@@ -63,6 +63,14 @@ void traps_save_to(u32 i, struct trap *t, u64 stack) {
     tss[i].stack_from_user[0] = (u64)(t + 1);
 }
 
+void program_begins(struct trap *t, u64 entry, u64 stack, u64 argument) {
+    enum { INTERRUPTS_ON = 1 << 9, ALWAYS_1 = 1 << 1 };
+    *t = (struct trap){
+        .rip = entry, .cs = PROGRAM_CODE, .flags = INTERRUPTS_ON | ALWAYS_1,
+        .rsp = stack, .ss = PROGRAM_DATA, .rdi = argument,
+    };
+}
+
 void traps_start(u32 me) {
     struct task_state *t = &tss[me];
     u64 *own = gdt[me];

@@ -1,7 +1,7 @@
 /* stop.c — see stop.h. The order of the writes matters, because the reader is
  * another processor: first the registers, then the word that they are there. */
 #include "stop.h"
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 
 struct stop the_stop;
 static const struct boot_info *boot;

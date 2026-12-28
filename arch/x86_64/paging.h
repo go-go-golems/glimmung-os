@@ -20,3 +20,21 @@ enum { TABLE_ENTRIES = 512, LARGE_PAGE = 1 << 21 };
 /* by how many bits an address is shifted to get the index into the first and
  * into the last table */
 enum { FIRST_SHIFT = 39, LARGE_SHIFT = 21, LAST_SHIFT = 12, SHIFT_STEP = 9 };
+
+/* A right is the bit that stands for it, so there is nothing to translate. */
+#define LENT (1ull << 9) /* the processor leaves this one to us */
+enum { ONE_ROOT = 1 };
+static inline u64 page_entry(u64 physical, u64 rights) {
+    return physical | rights | PRESENT;
+}
+/* The last entry decides about the rights. Only whether programs may come here at
+ * all has to be allowed in each: user is MAP_USER or 0. */
+static inline u64 table_entry(u64 physical, u64 user) {
+    return physical | user | MAP_WRITE | PRESENT;
+}
+static inline u64 entry_rights(u64 entry) {
+    return entry & PRESENT ? entry & ~ENTRY_ADDRESS : 0;
+}
+static inline int entry_is_large(u64 entry) { return (entry & LARGE) != 0; }
+/* it looks for a missing entry again at each use */
+static inline void tables_changed(void) {}

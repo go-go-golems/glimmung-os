@@ -37,6 +37,17 @@ void processor_start(u64 tables, u32 i) {
     traps_start(i);
 }
 
+void tables_use(u64 tables) { write_cr3(tables); }
+
+_Noreturn void call_on(void *stack, void (*function)(void)) {
+    __asm__ volatile("mov %0, %%rsp\n\t"
+                     "xor %%ebp, %%ebp\n\t"
+                     "call *%1"
+                     ::"r"(stack), "r"(function)
+                     : "memory");
+    __builtin_unreachable();
+}
+
 void processor_with_fractions(void) {
     write_cr4(CR4_WIDE_ENTRIES | CR4_MACHINE_CHECK | CR4_SSE);
     const u16 float_control = 0x037f;

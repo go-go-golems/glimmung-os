@@ -1,6 +1,6 @@
 /* interrupt.c — see interrupt.h */
 #include "interrupt.h"
-#include "../../arch/x86_64/alarm.h"
+#include "../../arch/alarm.h"
 
 static struct interrupt {
     struct object object;
@@ -23,7 +23,7 @@ static void tell(struct interrupt *i) {
     }
 }
 void interrupt_came(u32 trap) {
-    alarm_taken(); /* the APIC wants to hear it for every kind */
+    alarm_taken(); /* the processor wants to hear it for every kind */
     tell(&interrupts[trap - TRAP_DEVICE]);
 }
 

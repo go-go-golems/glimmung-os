@@ -5,9 +5,9 @@
  * walked that somebody else maintains, and the record, the text and the stack
  * have their places from the beginning. */
 #include "faults.h"
-#include "../../arch/x86_64/alarm.h"
-#include "../../arch/x86_64/cpu.h"
-#include "../../arch/x86_64/processor.h"
+#include "../../arch/alarm.h"
+#include "../../arch/cpu.h"
+#include "../../arch/processor.h"
 #include "../../boot/crash.h"
 #include "../../boot/uefi/efi.h"
 #include "build_id.h"
@@ -23,26 +23,23 @@ static __attribute__((aligned(16))) u8 stack[16384];
 
 void faults_start(const struct boot_info *b) { boot = b; }
 
-/* Every function begins by saving the register RBP and then points it at the
- * place where it was saved. So the saved values form a chain through the
+/* Every function begins by saving one register, RBP or x29, and then points it at
+ * the place where it was saved. So the saved values form a chain through the
  * callers, and beside each lies the address to return to. */
 static void find_callers(struct crash *c) {
     const struct trap *t = &c->registers;
     const u64 bottom = STACK_TOP - STACK_PAGES * PAGE;
     int n = 0;
-    /* A function that failed at its first instruction has not saved RBP yet.
-     * The address to return to is still the last thing on the stack. */
-    if (t->vector == TRAP_PAGE_FAULT && t->error & PAGE_RUN &&
-        t->rsp >= bottom && t->rsp < STACK_TOP)
-        c->callers[n++] = *(const u64 *)t->rsp;
-    u64 rbp = t->rbp;
+    /* a function that failed at its first instruction has saved nothing yet */
+    u64 back = trap_return(t, bottom, STACK_TOP), frame = trap_frame(t);
+    if (back) c->callers[n++] = back;
     /* a damaged chain must not lead us out of the stack */
-    while (n < CRASH_CALLERS && rbp % 8 == 0 && rbp >= bottom &&
-           rbp <= STACK_TOP - 16) {
-        const u64 *saved = (const u64 *)rbp;
+    while (n < CRASH_CALLERS && frame % 8 == 0 && frame >= bottom &&
+           frame <= STACK_TOP - 16) {
+        const u64 *saved = (const u64 *)frame;
         c->callers[n++] = saved[1];
-        if (saved[0] <= rbp) break;
-        rbp = saved[0];
+        if (saved[0] <= frame) break;
+        frame = saved[0];
     }
 }
 
@@ -92,9 +89,9 @@ void trap(struct trap *t) {
         interrupt_while_idle((u32)t->vector);
         return;
     }
-    event(EVENT_TRAP, t->rip, t->vector);
+    event(EVENT_TRAP, trap_at(t), t->vector);
     if (t->vector == TRAP_BREAKPOINT) {
-        log("%s: breakpoint before %llx\n", kernel_name, t->rip);
+        log("%s: breakpoint before %llx\n", kernel_name, trap_at(t));
         return;
     }
     if (fault_catcher && fault_catcher(t)) return;
@@ -103,7 +100,7 @@ void trap(struct trap *t) {
      * call the firmware, the machine is not ours to restart. */
     if (crashed++) {
         log("%s: trap %llu at %llx during the report of a crash\n",
-            kernel_name, t->vector, t->rip);
+            kernel_name, t->vector, trap_at(t));
         if (!boot->firmware_services) stop_here();
         processor_reset();
     }
@@ -114,7 +111,7 @@ void trap(struct trap *t) {
         .boot_number = boot->boot_number,
         .milliseconds = (ticks() - boot->loader_started) / boot->ticks_per_ms,
         .registers = *t,
-        .fault_address = read_cr2(),
+        .fault_address = trap_address(t),
     };
     memcpy(the_crash.kernel, kernel_name, MIN(strlen(kernel_name), 7));
     memcpy(the_crash.build, build_id(), sizeof the_crash.build);
@@ -122,15 +119,10 @@ void trap(struct trap *t) {
     find_last_words(&the_crash);
     crash_seal(&the_crash);
 
-    static char line[1200];
+    static char line[1600];
     struct text text = { line, sizeof line, 0 };
     crash_text(&text, &the_crash, kernel_name);
     log_text(line, text.length);
     /* the present stack may be the thing that is broken, or full */
-    __asm__ volatile("mov %0, %%rsp\n\t"
-                     "xor %%ebp, %%ebp\n\t"
-                     "call *%1"
-                     ::"r"(stack + sizeof stack), "r"(store_and_restart)
-                     : "memory");
-    __builtin_unreachable();
+    call_on(stack + sizeof stack, store_and_restart);
 }

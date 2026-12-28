@@ -1,6 +1,6 @@
 /* faults.h — what happens when one of a kernel's own instructions fails: it
  * writes a record of the crash, stores it with the firmware's help and restarts
- * the machine. It provides trap() for arch/x86_64/traps.h. */
+ * the machine. It provides trap() for arch/traps.h. */
 #pragma once
 #include "../../boot/bootinfo.h"
 #include "../../boot/crash.h"

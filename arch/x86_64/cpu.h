@@ -80,12 +80,29 @@ static inline u64 ticks_and_processor(u32 *processor) {
     return (u64)high << 32 | low;
 }
 
+static inline void interrupts_off(void) { __asm__ volatile("cli"); }
+static inline void everybody_sees(void) {
+    __asm__ volatile("mfence" ::: "memory");
+}
+static inline void to_memory(const void *address) {
+    __asm__ volatile("clflush (%0)" ::"r"(address) : "memory");
+}
+/* this processor notices by itself when code changes */
+static inline void code_ready(const void *from, u64 bytes) {
+    (void)from, (void)bytes;
+}
+
 static inline void relax(void) { __asm__ volatile("pause"); }
 /* the boot record says how many ticks a millisecond has */
 static inline void wait_ticks(u64 n) {
     for (u64 start = ticks(); ticks() - start < n;) relax();
 }
 
+#define FIRMWARE_CALL __attribute__((ms_abi)) /* Microsoft's convention */
+
 _Noreturn static inline void stop_here(void) {
     for (;;) __asm__ volatile("cli; hlt");
 }
+
+enum { ELF_MACHINE = 62 };
+#define MACHINE_NAME "x86-64"

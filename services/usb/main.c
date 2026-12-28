@@ -7,7 +7,7 @@
  * ring are in shared memory. So if this program ends, the next one goes on
  * where it was. */
 #include "../../abi/blocks.h"
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 #include "../../lib/usb/blocks.h"
 #include "../../lib/usb/ethernet.h"
 #include "../../lib/usb/storage.h"

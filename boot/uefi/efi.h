@@ -4,9 +4,10 @@
  *
  * Functions we never call are void pointers: only their place counts. */
 #pragma once
+#include "../../arch/cpu.h"
 #include "../../lib/base/base.h"
 
-#define EFI __attribute__((ms_abi))
+#define EFI FIRMWARE_CALL
 typedef unsigned short wide; /* the firmware's text has 16 bits a character */
 typedef u64 efi_status;
 #define EFI_FAILED(n) (1ull << 63 | (n))

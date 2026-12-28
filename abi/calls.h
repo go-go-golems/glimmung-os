@@ -1,8 +1,9 @@
 /* calls.h — what a program can ask of the nucleus. Both are compiled with this.
  *
- * A program puts the number of the call into RAX and up to five values into
- * RDI, RSI, RDX, R10 and R8, and executes "int $0x80". RAX then has the result:
- * below 0 it is a refusal. All other registers stay as they were.
+ * A program puts the number of the call and up to five values into registers, and
+ * executes an instruction for it. arch/x86_64/call.h and arch/aarch64/call.h say
+ * which. Then one register has the result: below 0 it is a refusal. All others
+ * stay as they were.
  *
  * A handle is a number that means something only for the program that has it.
  * Times are nanoseconds since the machine was started, and always a point in

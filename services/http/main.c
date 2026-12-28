@@ -4,7 +4,7 @@
 #include "../../lib/net/http.h"
 #include "../../lib/net/net.h"
 #include "../../lib/net/tcp.h"
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 #include "../../programs/lib/program.h"
 
 static i64 system_; /* the endpoint of init */

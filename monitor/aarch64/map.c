@@ -1,7 +1,10 @@
 /* Only the first block of external RAM is visible. That is where the
  * nucleus ELF, log, events, trap slots and translation pool all live. */
-#include "../../arch/aarch64/partition.h"
-#include "../../arch/aarch64/tables.h"
+#include "../../boot/virt/partition.h"
+#include "../../boot/virt/tables.h"
+
+extern u8 __ro[], __rw[], __stack_bottom[], __stack_top[];
+u64 prepare_monitor(u64 record);
 
 #define BASE 0xffffffffa0000000ull
 #define TOP  0xffffffffb0000000ull
@@ -23,6 +26,5 @@ u64 prepare_monitor(u64 record) {
     for (u64 p = (u64)__stack_bottom; p < (u64)__stack_top; p += PAGE)
         *slot(TOP - ((u64)__stack_top - p), 12) = p | NORMAL | PXN | 3;
     r->boot.tables = (u64)tables;
-    use_tables();
     return record;
 }

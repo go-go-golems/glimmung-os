@@ -1,6 +1,9 @@
 /* Only the raw loader writes the second kernel's physical memory. */
 #include "partition.h"
-#include "psci.h"
+#include "../../arch/aarch64/cpu.h"
+#include "../../arch/aarch64/psci.h"
+
+void forget_cached(const void *from, const void *to);
 
 _Static_assert(sizeof(struct peer_record) <= PAGE, "record exceeds page");
 
@@ -37,10 +40,14 @@ int start_peer(const struct boot_info *first, const struct board *b) {
     };
     struct probe *probe = (void *)PRIVATE;
     *probe = (struct probe){ .mark = MARK };
+    /* We write past the caches, and it will read through them. */
+    forget_cached(probe, probe + 1);
+    forget_cached(r, r + 1);
     if (cpu_on(r->affinity, PEER_LOAD, PEER_RECORD)) return 0;
     /* Still in the physical bootstrap. Drop this access on the high jump. */
     u64 until = ticks() + 3000 * first->ticks_per_ms;
-    while (!__atomic_load_n(&probe->ready, __ATOMIC_ACQUIRE))
+    /* It sends this word to memory (to_memory), because we do not see caches. */
+    while (!*(volatile u64 *)&probe->ready)
         if (ticks() >= until) return 0;
     return 1;
 }

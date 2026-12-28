@@ -1,7 +1,8 @@
 /* calls.c — the calls of abi/calls.h. Every value comes from a program and may
  * be anything. */
-#include "../../arch/x86_64/cpu.h"
-#include "../../arch/x86_64/paging.h"
+#include "../../arch/call.h"
+#include "../../arch/cpu.h"
+#include "../../arch/paging.h"
 #include "../../lib/kernel/log.h"
 #include "../device/device.h"
 #include "../device/interrupt.h"
@@ -68,6 +69,7 @@ static i64 add_memory(struct process *p, u64 order_at) {
             !space_read(&p->space, m.from + at, page,
                         MIN(PAGE, m.from_bytes - at)))
             return BAD_ADDRESS;
+        if (m.may_run) code_ready(page, PAGE);
     }
     return 0;
 }
@@ -174,8 +176,7 @@ static struct process *ended_child(const struct process *p) {
     return 0;
 }
 
-/* As long as it waits, RAX still has the number of the call. */
-void wait_look(struct process *p, u64 now) {
+int wait_look(struct process *p, u64 now) {
     struct happening h = { 0 };
     struct process *child;
     p->news = 0;
@@ -189,23 +190,25 @@ void wait_look(struct process *p, u64 now) {
     else if ((h.which = interrupt_has(p)))
         h.kind = INTERRUPT_CAME;
     else if (p->wait_until > now)
-        return;
-    p->registers.rax =
-        space_write(&p->space, p->wait_to, &h, sizeof h) ? 0 : (u64)BAD_ADDRESS;
+        return 0;
+    call_answer(&p->registers,
+                space_write(&p->space, p->wait_to, &h, sizeof h) ? 0
+                                                                 : BAD_ADDRESS);
+    return 1;
 }
 
 void call_from(struct process *p) {
     struct trap *t = &p->registers;
-    u64 a = t->rdi, b = t->rsi, c = t->rdx, d = t->r10, now = ticks();
+    u64 number = call_number(t), a = call_value(t, 0), b = call_value(t, 1),
+        c = call_value(t, 2), d = call_value(t, 3), now = ticks();
     struct endpoint *e;
     i64 result = NO_SUCH_CALL;
-    switch (t->rax) {
+    switch (number) {
     case CALL_END: process_end(p, PROCESS_ENDED, (i64)a); return;
     case CALL_WAIT:
         p->wait_until = clock_ticks(a);
         p->wait_to = b;
-        wait_look(p, now);
-        if (t->rax == CALL_WAIT) p->thread = THREAD_WAITS;
+        if (!wait_look(p, now)) p->thread = THREAD_WAITS;
         return;
     case CALL_LOG: result = log_line(p, a, b); break;
     case CALL_CLOCK:
@@ -218,21 +221,22 @@ void call_from(struct process *p) {
     case CALL_PROCESS_STOP:
     case CALL_REVOKE:
     case CALL_MEMORY_LEND:
-    case CALL_GRANT: result = with_child(p, t->rax, (i64)a, b, c, d); break;
+    case CALL_GRANT: result = with_child(p, number, (i64)a, b, c, d); break;
     case CALL_MEMORY_KEEP:
     case CALL_DEVICE_OPEN:
     case CALL_SIGNAL_CREATE:
     case CALL_SIGNAL:
     case CALL_DEVICE_REGISTERS:
     case CALL_DEVICE_INTERRUPT:
-    case CALL_DEVICE_MEMORY: result = for_devices(p, t->rax, a, b, c); break;
+    case CALL_DEVICE_MEMORY: result = for_devices(p, number, a, b, c); break;
     case CALL_MEMORY_MORE: result = more_memory(p, a, b); break;
     case CALL_CLOSE: result = handle_close(p, (i64)a); break;
     case CALL_ENDPOINT_CREATE: result = endpoint_create(p); break;
     case CALL_ENDPOINT_BIND: result = bind(p, (i64)a, (i64)b); break;
     case CALL_SEND:
         e = endpoint_of(p, (i64)a, MAY_SEND, &result);
-        if (e) result = request_send(p, e, b, c, clock_ticks(d), t->r8);
+        if (e) result = request_send(p, e, b, c, clock_ticks(d),
+                                     call_value(t, 4));
         break;
     case CALL_TAKE:
         e = endpoint_of(p, (i64)a, MAY_TAKE, &result);
@@ -241,5 +245,5 @@ void call_from(struct process *p) {
     case CALL_COLLECT: result = request_collect(p, a, b, c); break;
     case CALL_REPLY: result = request_reply(p, a, b, c); break;
     }
-    t->rax = (u64)result;
+    call_answer(t, result);
 }

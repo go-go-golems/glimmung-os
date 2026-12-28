@@ -6,7 +6,8 @@
  * waits for is written here, so that somebody else can read it. */
 #pragma once
 #include "../../abi/calls.h"
-#include "../../arch/x86_64/traps.h"
+#include "../../arch/processor.h"
+#include "../../arch/traps.h"
 #include "../memory/space.h"
 
 /* Things that a handle can mean. They live as long as there is one. */
@@ -26,7 +27,7 @@ struct process {
     /* The processor writes here itself when the program is interrupted. */
     struct trap registers __attribute__((aligned(16)));
     u64 stack, unused_stack; /* of the processor that it runs on (traps.S) */
-    u8 fractions[512]; /* those of SSE, while another process runs */
+    u8 fractions[FRACTIONS]; /* while another process runs */
     struct object object;
     enum thread_state thread;
     int in_use;
@@ -92,5 +93,6 @@ void endpoint_unused(struct object *o);
 
 /* ---- calls.c ---- */
 void call_from(struct process *p);
-/* If something has happened that it waits for, it is ready again. */
-void wait_look(struct process *p, u64 now);
+/* If something has happened that it waits for, it gets the answer to its call, and
+ * the result is 1. */
+int wait_look(struct process *p, u64 now);

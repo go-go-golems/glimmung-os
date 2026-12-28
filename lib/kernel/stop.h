@@ -5,7 +5,7 @@
  * non-maskable interrupt, which arrives even in a loop with interrupts off. The
  * processor writes down its registers, says so, and waits until wanted is 0. */
 #pragma once
-#include "../../arch/x86_64/traps.h"
+#include "../../arch/traps.h"
 #include "../../boot/bootinfo.h"
 
 enum processor_state {

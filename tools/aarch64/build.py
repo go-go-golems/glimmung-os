@@ -7,6 +7,7 @@ from pathlib import Path
 import shutil
 import subprocess as sp
 import tempfile
+from concurrent.futures import ThreadPoolExecutor
 
 ROOT = Path(__file__).resolve().parents[2]
 
@@ -36,7 +37,7 @@ def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
         objects.append(obj)
     elf = tmp / "monitor.elf"
     sp.run([ld, "-static", "--build-id=sha1", "--gc-sections",
-            "--defsym=peer=1", "-T", "arch/aarch64/link.ld", *objects,
+            "--defsym=is_monitor=1", "-T", "arch/aarch64/kernel.ld", *objects,
             *shared, "-o", elf], check=True)
     sp.run([prefix + "objcopy", "-O", "binary", elf, tmp / "Monitor"],
            check=True)
@@ -45,7 +46,7 @@ def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
                if len(x := line.split()) == 3}
     names = ("_start", "__load", "__image_size", "__ro", "__rw",
              "__stack_bottom", "tables", "the_log", "saved", "question",
-             "vectors", "emergency", "monitor_main", "expected",
+             "vectors", "exception_stacks", "monitor_main", "expected",
              "build_id_note")
     result = {name: symbols[name] for name in names}
     sized = sp.check_output([prefix + "nm", "-S", elf], text=True)
@@ -55,46 +56,109 @@ def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
     return result
 
 
+def flags_for(what):
+    """The same for everything, and what a kernel or a program needs."""
+    common = ["--target=aarch64-none-elf", "-std=gnu11", "-O2", "-g",
+              "-ffreestanding", "-fno-pic", "-mcmodel=small", "-fno-builtin",
+              "-fno-stack-protector", "-mno-outline-atomics", "-fshort-wchar",
+              "-ffunction-sections", "-fdata-sections",
+              "-fno-omit-frame-pointer", "-fno-optimize-sibling-calls",
+              "-fno-asynchronous-unwind-tables",
+              "-Wall", "-Wextra", "-Werror", "-Wno-unused-parameter",
+              "-fdebug-compilation-dir=.", f"-ffile-prefix-map={ROOT}=.",
+              "-I."]
+    # Kernels leave the registers for fractions alone, and run without page tables
+    # at first. Then every address has to be a multiple of the size.
+    return common + (["-mgeneral-regs-only", "-mstrict-align"]
+                     if what == "kernel" else [])
+
+
+def compile_all(units, what, tmp, cc):
+    """{source: object}, some at once. A kernel and a program get different objects
+    of the same source."""
+    flags = flags_for(what)
+    def one(unit):
+        obj = tmp / (what + "-" + str(unit).replace("/", "-") + ".o")
+        sp.run([cc, *flags, "-c", unit, "-o", obj], check=True)
+        return unit, obj
+    with ThreadPoolExecutor(int(os.environ.get("JOBS", "4"))) as pool:
+        return dict(pool.map(one, units))
+
+
+def find(*patterns):
+    return [str(p) for pattern in patterns for p in sorted(Path().glob(pattern))]
+
+
+def check_early(objects, prefix):
+    """These run at physical addresses, before the page tables. An address that the
+    linker writes into the file is one of the high view, and would be wrong."""
+    for unit, obj in objects:
+        section = ""
+        for line in sp.check_output([prefix + "readelf", "-r", obj],
+                                    text=True).splitlines():
+            if line.startswith("Relocation section"):
+                section = line.split("'")[1]
+            elif ("_GOT_" in line or "_ABS64" in line and
+                  ".debug" not in section and ".eh_frame" not in section):
+                raise SystemExit(f"{unit} uses an absolute address too early: "
+                                 f"{section} {line}")
+
+
+def build_programs(tmp, cc, ld, prefix):
+    """The programs that show what the nucleus can do, in one file. init is the
+    first. The larger ones (JavaScript, HTTP, USB) are not built for Arm yet."""
+    lib = find("programs/lib/*.c", "lib/program/*.c", "lib/base/base.c")
+    names = ["init", "client", "counter", "trouble"]
+    own = {n: [f"programs/{n}.c", *find(f"programs/{n}/*.c")] for n in names}
+    made = compile_all(lib + sum(own.values(), []), "program", tmp, cc)
+    files = []
+    for name in names:
+        elf = tmp / f"{name}.elf"
+        sp.run([ld, "-static", "--gc-sections", "-T", "programs/program.ld",
+                "-z", "max-page-size=4096", "-o", elf,
+                *(made[u] for u in own[name] + lib)], check=True)
+        sp.run([prefix + "objcopy", "--strip-all", elf], check=True)
+        files.append(elf)
+    sp.run(["python3", "tools/bundle.py", tmp / "programs.bin", *files],
+           check=True)
+
+
 def main():
     os.chdir(ROOT)
-    prefix = os.environ.get("CROSS_COMPILE", "aarch64-linux-gnu-")
+    # Ubuntu names a server here, and addr2line would ask it about our kernels, for
+    # seconds at every call (as in tools/where).
+    os.environ.pop("DEBUGINFOD_URLS", None)
+    prefix = os.environ.get("CROSS_COMPILE", "llvm-")
     cc = os.environ.get("CC", "clang")
     ld = os.environ.get("LD", "ld.lld")
-    tools = ["nm", "objcopy", "addr2line"]
+    tools = ["nm", "objcopy", "addr2line", "readelf"]
     for tool in [cc, ld] + [prefix + name for name in tools]:
         if not shutil.which(tool):
             raise SystemExit(f"Missing {tool}. See handbook/aarch64.")
     arm = Path("arch/aarch64")
     with tempfile.TemporaryDirectory() as tmp:
         t = Path(tmp)
-        flags = ["--target=aarch64-none-elf", "-O2", "-ffreestanding",
-                 "-fno-pic", "-mcmodel=small", "-fno-builtin",
-                 "-fno-stack-protector", "-mgeneral-regs-only",
-                 "-mno-outline-atomics", "-mstrict-align",
-                 "-ffunction-sections", "-fdata-sections",
-                 "-fno-unwind-tables", "-Wall", "-Wextra", "-Werror",
-                 "-gdwarf-4", "-gline-tables-only", "-fdebug-compilation-dir=.",
-                 "-I."]
-        units = [arm / u for u in ("entry.S", "main.c", "virt.c",
-                                    "map.c", "walk.c", "irq.c", "traps.c",
-                                    "traps.S", "smp.c", "partition.c")]
-        units += [Path(u) for u in (
-            "lib/base/base.c", "lib/kernel/events.c", "lib/kernel/log.c",
-            "lib/kernel/start.c", "lib/kernel/build_id.c", "nucleus/main.c",
-            "nucleus/trials.c", "nucleus/memory/frames.c",
-            "nucleus/memory/balance.c")]
-        objects, shared = [], []
-        for unit in units:
-            obj = t / (str(unit).replace("/", "-") + ".o")
-            extra = ["-g"] if unit.name == "traps.S" else []
-            sp.run([cc, *flags, *extra, "-c", unit, "-o", obj], check=True)
-            objects.append(obj)
-            if (unit.name == "traps.S" or
-                    unit.parts[0] == "lib" and unit.name != "events.c"):
-                shared.append(obj)
+        flags = flags_for("kernel")
+        # both kernels: the processor and what each kernel does first
+        both = [u for u in find("arch/aarch64/*.[cS]", "lib/kernel/*.c",
+                                "lib/base/base.c", "boot/crash.c",
+                                "boot/virt/tables.S")
+                if u != "lib/kernel/layout.c"]
+        # the nucleus: everything but what is only for the other processor
+        units = both + [u for u in find(
+            "nucleus/*.c", "nucleus/*/*.[cS]", "lib/program/*.c",
+            "boot/virt/*.[cS]")
+            if not u.startswith("nucleus/x86_64/") and u not in both]
+        made = compile_all(units, "kernel", t, cc)
+        objects = list(made.values())
+        shared = [made[u] for u in both]
+        check_early([(u, o) for u, o in made.items()
+                     if u.startswith("boot/virt/") and u.endswith(".c")
+                     and u != "boot/virt/launch.c"], prefix)
+        build_programs(t, cc, ld, prefix)
         elf = t / "lab.elf"
         sp.run([ld, "-static", "--build-id=sha1", "--gc-sections", "-T",
-                arm / "link.ld", *objects, "-o", elf], check=True)
+                arm / "kernel.ld", *objects, "-o", elf], check=True)
         nm = sp.check_output([prefix + "nm", "-n", elf], text=True)
         syms = {x[2]: int(x[0], 16) for l in nm.splitlines()
                 if len(x := l.split()) == 3}
@@ -102,35 +166,42 @@ def main():
                 "kernel_start", "frames_agree", "tables", "__stack_bottom",
                 "__ro", "__rw", "the_events", "lab_brk", "the_log",
                 "wait_here", "trial_hang", "trial_leak", "trial_tidy"]
-        keep += ["last_trap", "trial_timer", "readonly", "vectors",
+        keep += ["last_trap", "readonly", "vectors",
                  "exception_stacks", "__stack1_top", "secondary_entry",
-                 "secondary_main", "trial_smp", "trial_masked"]
+                 "trial_smp", "trial_masked"]
         keep += ["terminal", "handoff", "trial_memory", "build_id_note"]
         for name in ("neighbour", "null", "constant", "stack", "undefined",
                      "data", "otherbrk"):
             keep += ["fault_" + name, "trial_" + name]
+        keep += ["trial_timer"]
         sp.run([prefix + "objcopy", "-O", "binary", elf, t / "Image"],
                check=True)
         out = ROOT / "out/arm64"
         out.mkdir(exist_ok=True, parents=True)
         meta = {"symbols": {s: syms[s] for s in keep}}
         sized = sp.check_output([prefix + "nm", "-S", elf], text=True)
-        span = next(int(row[1], 16) for line in sized.splitlines()
-                    if len(row := line.split()) == 4 and row[-1] == "wait_here")
+        # where a processor stands that waits for ever, or has nothing to do
         locations = {}
-        for off in range(0, span, 4):
-            pc = hex(syms["wait_here"] + off)
-            source = sp.check_output([prefix + "addr2line", "-e", elf, pc],
-                                     text=True).strip()
-            if "main.c:" not in source:
-                raise SystemExit("missing source line for " + pc)
-            locations[pc] = str(arm / source.split("/")[-1])
+        for name in ("wait_here", "sleep_until_interrupt"):
+            span = next(int(row[1], 16) for line in sized.splitlines()
+                        if len(row := line.split()) == 4 and row[-1] == name)
+            pcs = [hex(syms[name] + off) for off in range(0, span, 4)]
+            lines = sp.check_output([prefix + "addr2line", "-e", elf, *pcs],
+                                    text=True).splitlines()
+            for pc, line in zip(pcs, lines):
+                locations[pc] = f"{name} at {line.split()[0].removeprefix('./')}"
         meta["symbols"]["wait_sites"] = locations
         meta["monitor"] = build_monitor(t, cc, ld, flags, prefix,
                                         syms, shared)
-        for name in ["Image", "lab.elf", "Monitor", "monitor.elf"]:
+        for name in ["Image", "lab.elf", "Monitor", "monitor.elf",
+                     "programs.bin"]:
             meta[name] = digest(t / name)
             shutil.copyfile(t / name, out / name)
+        # tools/where finds the names for a log by the number of its build
+        off = syms["build_id_note"] - syms["_start"] + 16
+        identity = (t / "Image").read_bytes()[off:off + 8].hex()
+        (ROOT / "out/symbols").mkdir(exist_ok=True)
+        shutil.copyfile(elf, ROOT / f"out/symbols/{identity}.elf")
         (out / "manifest.json").write_text(json.dumps(meta, indent=2) + "\n")
         print("Built", out / "Image", meta["Image"])
 

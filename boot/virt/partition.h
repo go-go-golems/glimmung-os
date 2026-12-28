@@ -1,7 +1,7 @@
 /* Boot-time division of a two-CPU virt board. The first and last pages
  * of the reserved block hold a test word and a private boot record. */
 #pragma once
-#include "arm.h"
+#include "../../arch/aarch64/board.h"
 
 enum { PRIVATE = RAM_END - BLOCK, PEER_LOAD = PRIVATE + PAGE,
        PEER_RECORD = RAM_END - PAGE };

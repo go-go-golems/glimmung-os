@@ -1,6 +1,6 @@
 /* system.c — what SQLite asks an operating system for: files, the time, chance
  * and rest. The files are in lib/store/files.c. */
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 #include "../../lib/store/files.h"
 #include "store.h"
 

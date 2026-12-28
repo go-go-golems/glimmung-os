@@ -1,8 +1,12 @@
 /* Check the hardware's root against the linked image and the bitmap.
  * A bad table address never becomes a pointer, even if it names RAM. */
-#include "arm.h"
-#include "../../nucleus/memory/frames.h"
+#include "../memory/frames.h"
+#include "../../arch/aarch64/board.h"
 #include "../../lib/kernel/log.h"
+
+extern u8 __ro[], __rw[], __stack_bottom[], __stack1_top[], __stack_top[];
+enum { TABLES = 11 }; /* boot/virt/tables.h */
+extern u64 tables[TABLES][512];
 
 struct walk {
     const struct frames *frames;
@@ -134,7 +138,11 @@ int frames_agree(const struct frames *f, const struct boot_info *boot,
             return wrong(&w, "bitmap marked free", RAM + i * PAGE);
     for (u64 p = board.dt_block; p < board.dt_block + BLOCK; p += PAGE)
         if (!frame_is_taken(f, p)) return wrong(&w, "DTB marked free", p);
-    if (f->free != direct - image - bitmap)
+    u64 bundle = ROUND_UP(boot->bundle_bytes, PAGE) / PAGE;
+    for (u64 i = 0; i < bundle; i++)
+        if (!frame_is_taken(f, boot->bundle + i * PAGE))
+            return wrong(&w, "program marked free", boot->bundle + i * PAGE);
+    if (f->free != direct - image - bitmap - bundle)
         return wrong(&w, "wrong free count", f->free);
     log("virt: PL011=0x%llx DTB block=0x%llx image=%llu bitmap=%llu\n",
         board.uart, board.dt_block, image, bitmap);

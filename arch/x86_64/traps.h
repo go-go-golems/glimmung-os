@@ -39,6 +39,31 @@ struct trap {
     u64 rip, cs, flags, rsp, ss;
 };
 
+static inline u64 trap_at(const struct trap *t) { return t->rip; }
+static inline u64 trap_stack(const struct trap *t) { return t->rsp; }
+/* where the last function has saved its caller's RBP, and beside it the address
+ * to return to */
+static inline u64 trap_frame(const struct trap *t) { return t->rbp; }
+/* At once: the next fault of a page writes another address there. */
+static inline u64 trap_address(const struct trap *t) {
+    u64 v;
+    __asm__ volatile("mov %%cr2, %0" : "=r"(v));
+    return t->vector == TRAP_PAGE_FAULT || t->vector == TRAP_DOUBLE_FAULT ? v
+                                                                          : 0;
+}
+/* It failed at the first instruction of a function that is not there. Then the
+ * address to return to is not saved in the chain yet, but here. Or 0. */
+static inline u64 trap_return(const struct trap *t, u64 bottom, u64 top) {
+    return t->vector == TRAP_PAGE_FAULT && t->error & PAGE_RUN &&
+                   t->rsp >= bottom && t->rsp < top
+               ? *(const u64 *)t->rsp
+               : 0;
+}
+/* "page fault at …: writing to …", without an end of line */
+void trap_text(struct text *out, const struct trap *t, u64 address);
+/* all registers, in lines that begin with who */
+void trap_registers(struct text *out, const struct trap *t, const char *who);
+
 /* The kernel provides this one. If it returns, the interrupted program goes on
  * with the registers in *t. */
 void trap(struct trap *t);
@@ -60,6 +85,8 @@ void traps_save_to(u32 i, struct trap *t, u64 stack);
 _Noreturn void program_stopped(struct trap *t) __attribute__((weak));
 /* An interrupt of a device, also while no program runs. */
 void interrupt_while_idle(u32 trap) __attribute__((weak));
+/* The registers of a program before its first instruction. */
+void program_begins(struct trap *t, u64 entry, u64 stack, u64 argument);
 /* Goes on with the program that has these registers. */
 _Noreturn void program_goes_on(const struct trap *t);
 

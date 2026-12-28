@@ -1,4 +1,5 @@
 /* trouble.c — a program that behaves badly in the way that its argument says. */
+#include "../arch/forbidden.h"
 #include "lib/program.h"
 
 i64 program(u64 argument) {
@@ -9,9 +10,9 @@ i64 program(u64 argument) {
     case 'n': *p = 1; break;                             /* null */
     case 'k': return (i64)*(volatile u64 *)0xffff800000001000; /* nucleus */
     case 'c': *(volatile u32 *)(u64)program = 0; break;  /* its own code */
-    case 'i': __asm__ volatile("cli"); break; /* stop all interrupts */
-    case 'o': __asm__ volatile("out %al, $0x80"); break; /* a device */
-    case 's': __asm__ volatile("mov $16, %rsp; push %rax; push %rax; push %rax");
+    case 'i': forbidden_interrupts(); break; /* stop all interrupts */
+    case 'o': forbidden_device(); break; /* a device */
+    case 's': forbidden_stack();
     }
     return 0;
 }

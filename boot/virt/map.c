@@ -2,6 +2,9 @@
  * This function runs at the load address before enabling translation. */
 #include "tables.h"
 
+extern u8 __ro[], __rw[], __stack_bottom[], __stack1_top[], __stack_top[];
+u64 make_tables(void);
+
 /* Negative trials alter one entry before the first translation. Never
  * touch a live descriptor or change a mapping needed by the observer. */
 static void damage(void) {
@@ -49,6 +52,5 @@ u64 make_tables(void) {
         *slot(va, 12) = p | NORMAL | PXN | 3;
     }
     damage();
-    use_tables();
     return (u64)tables;
 }

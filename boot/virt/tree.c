@@ -1,6 +1,6 @@
 /* Minimal reader for QEMU's trusted virt DTB only. No support for buses,
  * address translation, overlays, arbitrary boards, or reserved-memory. */
-#include "arm.h"
+#include "../../arch/aarch64/board.h"
 
 static u32 big(const u8 *p) {
     return (u32)p[0] << 24 | (u32)p[1] << 16 | (u32)p[2] << 8 | p[3];
@@ -17,16 +17,20 @@ static int supported(const struct board *b) {
     u64 region = b->gicr & ~(u64)(BLOCK - 1);
     return b->hvc && b->ram == RAM && b->bytes == RAM_END - RAM &&
            b->uart && b->uart < RAM && !(b->uart % PAGE) &&
-           b->cpus && b->cpus <= 2 && b->mpidr[0] == affinity() &&
-           (b->cpus == 1 || b->mpidr[1] != b->mpidr[0]) &&
+           b->cpus && b->mpidr[0] == affinity() &&
            b->ppi >= 16 && b->ppi < 32 && b->gicd && b->gicd < RAM &&
            !(b->gicd % PAGE) && !(b->gicr % PAGE) &&
            b->gicd >= region && b->gicd < b->gicr &&
            b->gicr + b->cpus * RD_SIZE <= region + BLOCK &&
            b->redist_bytes >= b->cpus * RD_SIZE &&
-           b->uart / BLOCK != region / BLOCK;
+           b->uart / BLOCK != region / BLOCK &&
+           /* the programs, if there are any, are a file of their own */
+           (!b->bundle || (b->bundle >= RAM + BLOCK && !(b->bundle % PAGE) &&
+                           b->bundle < b->bundle_end &&
+                           b->bundle_end <= b->dt_block));
 }
 
+int read_virt(const u8 *dt, struct board *board);
 int read_virt(const u8 *dt, struct board *board) {
     if ((u64)dt < 0x40000000 || (u64)dt > 0x50000000 - 40 ||
         big(dt) != 0xd00dfeed || big(dt + 20) < 17) return 0;
@@ -64,7 +68,7 @@ int read_virt(const u8 *dt, struct board *board) {
             pos = ROUND_UP(pos + 1, 4);
         } else if (tok == 2) {
             if (depth == 3 && cpus && cpu) {
-                if (board->cpus == 2 || (id & ~0xff00ffffffull)) return 0;
+                if (board->cpus == PROCESSORS || (id & ~0xff00ffffffull)) return 0;
                 board->mpidr[board->cpus++] = id;
             }
             if (depth == 2 && gic && size >= PAGE) {
@@ -115,10 +119,16 @@ int read_virt(const u8 *dt, struct board *board) {
                 if (KEY("device_type")) memory = matches(p, len, "memory");
                 if (psci && KEY("method")) board->hvc = matches(p, len, "hvc");
                 if (chosen && KEY("bootargs")) {
-                    if (len < 7 || len > sizeof board->trial + 6 ||
-                        memcmp(p, "trial=", 6) || p[len - 1]) return 0;
-                    memcpy(board->trial, p + 6, len - 6);
+                    if (!len || len > sizeof board->settings || p[len - 1])
+                        return 0;
+                    memcpy(board->settings, p, len);
                 }
+                /* 4 or 8 bytes, depending on the version of QEMU */
+                u64 number = len == 4 ? big(p) : len == 8 ? pair(p) : 0;
+                if (chosen && KEY("linux,initrd-start"))
+                    board->bundle = number;
+                if (chosen && KEY("linux,initrd-end"))
+                    board->bundle_end = number;
             } else if (depth == 3 && cpus) {
                 if (KEY("device_type")) cpu = matches(p, len, "cpu");
                 if (KEY("reg") && len == 4 && cpu_cells == 1) id = big(p);

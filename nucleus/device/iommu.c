@@ -2,7 +2,7 @@
  * Technology for Directed I/O". The order of the steps is devloop's
  * (kernel/iommu.c at 945fc73), where it has worked on the laptop. */
 #include "iommu.h"
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 #include "../memory/frames.h"
 
 enum { /* chapter 11 */
@@ -30,7 +30,7 @@ static void set64(u32 at, u64 v) { *(volatile u64 *)(unit + at) = v; }
  * tables (bit 0 of MORE). Then each change has to go to memory. */
 static void set_entry(u64 *entry, u64 v) {
     *(volatile u64 *)entry = v;
-    if (flush_needed) __asm__ volatile("clflush (%0)" ::"r"(entry) : "memory");
+    if (flush_needed) to_memory(entry);
 }
 static u64 *seen(u64 physical) { return (u64 *)(DIRECT + physical); }
 static u64 table(void) {
@@ -75,7 +75,7 @@ static int forget_all(void) {
     order(PAGES | ALL | FINISH, 0);
     order(INTERRUPTS, 0); /* all of them; it also lets them arrive (6.5.5) */
     order(SAY | WRITE_IT | IN_ORDER | (u64)++asked << 32, (u64)answer - DIRECT);
-    __asm__ volatile("mfence" ::: "memory");
+    everybody_sees();
     set64(QUEUE_TAIL, (u64)tail << 4);
     for (u32 i = 0; i < 10000000; i++, relax())
         if (*answer == asked) return 1;

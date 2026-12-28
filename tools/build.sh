@@ -95,13 +95,15 @@ compile() {
 
 # in lines of their own, so that an error ends this script
 loader_objects=$(compile loader boot/uefi/main.c boot/acpi.c boot/image.c \
-    boot/crash.c lib/base/base.c)
+    boot/crash.c arch/x86_64/traps_text.c lib/base/base.c)
 shared_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c boot/crash.c \
     lib/base/base.c lib/kernel/*.c)
-nucleus_objects=$(compile kernel nucleus/*.c nucleus/*/*.c lib/program/*.c)
+# everything of the nucleus but what is only for another processor
+nucleus_objects=$(compile kernel \
+    $(ls nucleus/*.c nucleus/*/*.c | grep -v ^nucleus/aarch64/) lib/program/*.c)
 program_objects=$(compile program programs/lib/*.c lib/program/*.c lib/base/base.c)
 runtime_objects=$(compile runtime runtimes/quickjs/*.c)
-monitor_objects="$(compile kernel monitor/*.c monitor/*/*.c monitor/*/*.S \
+monitor_objects="$(compile kernel monitor/*.c monitor/history/*.[cS] monitor/page/*.S \
     lib/net/*.c lib/usb/*.c lib/store/*.c \
     boot/image.c boot/symbols.c) $sql/sqlite3.o"
 
