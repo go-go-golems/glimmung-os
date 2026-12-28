@@ -20,7 +20,7 @@ static int cpu_on(void) {
     return (int)fn;
 }
 
-enum { STARTING, READY, DONE, INIT_FAILED, NO_PENDING, NO_HANDLER };
+enum { STARTING, READY, DONE, HELD, INIT_FAILED, NO_PENDING, NO_HANDLER };
 static u32 phase;
 
 static void publish(u32 value) {
@@ -43,6 +43,7 @@ _Noreturn void secondary_main(void) {
     while (!signal_pending())
         if (ticks() >= limit) finish(NO_PENDING);
     if (received(1)) finish(NO_PENDING);
+    if (same_text(board.trial, "masked")) finish(HELD);
 
     irq_on();
     while (!received(1))
@@ -58,7 +59,7 @@ static void await_phase(u32 goal) {
     for (;;) {
         u32 observed = state();
         if (observed == goal && (goal != DONE || received(0))) return;
-        if (observed > DONE || ticks() >= limit) {
+        if ((observed > READY && observed != goal) || ticks() >= limit) {
             irq_off();
             log("smp: phase=%u expected=%u\n", observed, goal);
             refuse("secondary startup or interrupt failed");
@@ -66,7 +67,7 @@ static void await_phase(u32 goal) {
     }
 }
 
-void trial_smp(void) {
+static void launch(void) {
     if (board.cpus != 2 || (board.mpidr[0] & 255) >= 16 ||
         (board.mpidr[1] & 255) >= 16) refuse("need two SGI targets");
     if (!gic_start(0)) refuse("GIC startup");
@@ -76,9 +77,23 @@ void trial_smp(void) {
     await_phase(READY);
     irq_on();
     signal_cpu(1);
+}
+
+void trial_smp(void) {
+    launch();
     await_phase(DONE);
     irq_off();
     if (received(0) != 1 || received(1) != 1) refuse("duplicate SGI");
     log("smp: SGI %u pending while masked on CPU 1\n", MAIL);
     log("smp: CPU 0 -> 1 -> 0, both handlers returned\n");
+}
+
+void trial_masked(void) {
+    launch();
+    await_phase(HELD);  /* CPU 1 saw a pending SGI and kept DAIF.I set. */
+    u64 until = ticks() + counter_hz() / 100;
+    while (ticks() < until) {}
+    irq_off();
+    if (received(0) || received(1)) refuse("unexpected delivery");
+    log("masked: SGI %u pending on CPU 1, no reply in 10 ms\n", MAIL);
 }

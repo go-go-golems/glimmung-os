@@ -92,7 +92,8 @@ __attribute__((noinline)) _Noreturn void wait_here(void) {
 
 _Noreturn void stop_here(void) {
     if (same_text(board.trial, "leak") || same_text(board.trial, "tidy") ||
-        same_text(board.trial, "timer") || same_text(board.trial, "smp"))
+        same_text(board.trial, "timer") || same_text(board.trial, "smp") ||
+        same_text(board.trial, "masked"))
         wait_here();
     __asm__ volatile("dsb sy; movz x0,#0x8400,lsl #16; movk x0,#8; hvc #0"
                      ::: "x0", "x1", "x2", "x3", "memory");

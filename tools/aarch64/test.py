@@ -9,7 +9,7 @@ import unittest
 from frames import FAULTS, FRAME, check_fault, check_irq
 from hostcheck import parse
 from run import MODES, check_stopped, decode, outstanding, read_meta
-from run import verify_serial
+from run import read_traps, verify_serial
 from walk import DIRECT, PAGE, TOP, check_span, physical, translate
 
 SAVED = Path("out/session")
@@ -133,6 +133,19 @@ class Evidence(unittest.TestCase):
                     bad[cpu * FRAME.size + field * 8] ^= bit
                     with self.assertRaises(ValueError):
                         check_irq(bad, cpu, event, self.symbols)
+
+    def test_masked(self):
+        folder = SAVED / "masked"
+        rows = decode((folder / "events.bin").read_bytes(),
+                      self.symbols, "masked")
+        self.assertEqual([e["kind"] for e in rows],
+                         ["start", "frames", "trial", "end"])
+        blob = bytearray((folder / "trap.bin").read_bytes())
+        args = (rows, "masked", self.symbols, b"")
+        self.assertEqual(read_traps(blob, *args), [])
+        blob[FRAME.size] ^= 1
+        with self.assertRaisesRegex(ValueError, "trap while masked"):
+            read_traps(blob, *args)
 
     def test_wrong_irq_with_valid_seal(self):
         # Change CPU or INTID in the first trap and recompute the seal.

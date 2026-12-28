@@ -32,6 +32,7 @@ extern struct board board;
 u64 make_tables(void);
 void use_tables(void);
 void trial_smp(void);
+void trial_masked(void);
 
 /* The lab accepts one contiguous region of GICv3 redistributors. */
 enum { RD_SIZE = 0x20000, SGI_OFFSET = 0x10000 };

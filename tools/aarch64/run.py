@@ -50,7 +50,9 @@ def read_meta():
     return meta
 
 
-COUNT = {"timer": 6, "smp": 6, "hang": 3, "leak": 203, "tidy": 204,
+TWO_CPUS = ("smp", "masked")
+COUNT = {"timer": 6, "smp": 6, "masked": 4,
+         "hang": 3, "leak": 203, "tidy": 204,
          **{mode: 4 for mode in FAULTS}}
 REFUSALS = {
     "missing": "live frame marked free", "badtable": "outside table storage",
@@ -69,7 +71,7 @@ def expected_free(s):
 
 
 def verify_serial(text, mode, s):
-    cpus = 2 if mode == "smp" else 1
+    cpus = 2 if mode in TWO_CPUS else 1
     check("nucleus: build " in text and
           f"nucleus: boot 1, start 1, {cpus} processor" in text,
           "missing shared startup")
@@ -85,10 +87,13 @@ def verify_serial(text, mode, s):
     free = expected_free(s)
     root = physical(s, "tables")
     pages = (END - RAM - BLOCK + s["__image_size"]) // PAGE + 4
-    if mode == "smp":
+    if mode in TWO_CPUS:
+        check("nucleus: end of run\n" in text.splitlines(keepends=True),
+              "incomplete trial")
         pages += 2  # the second RD and SGI frames
-        check("PSCI CPU_ON target=0x1 status=0" in text and
-              "SGI 1 pending while masked on CPU 1" in text and
+        check("PSCI CPU_ON target=0x1 status=0" in text, "CPU_ON failed")
+    if mode == "smp":
+        check("SGI 1 pending while masked on CPU 1" in text and
               "CPU 0 -> 1 -> 0, both handlers returned" in text,
               "incomplete interprocessor exchange")
     check(f"root={root:#x} pages={pages} TTBR0=off guard=absent" in text
@@ -120,6 +125,7 @@ def verify_serial(text, mode, s):
         "leak": f"trial leak: {free - 1} frames are free",
         "tidy": f"trial tidy: {free} frames are free",
         "hang": "trial hang: interrupts masked",
+        "masked": "masked: SGI 1 pending on CPU 1, no reply in 10 ms",
         "smp": "nucleus: end of run",
         "normal": "nucleus: end of run",
     }
@@ -136,6 +142,8 @@ def decode(raw, s, mode="hang"):
         kinds.append(6)
     elif mode in ("timer", "smp"):
         kinds += [6, 6, 7]
+    elif mode == "masked":
+        kinds.append(7)
     elif mode != "hang":
         kinds += [3] * 100 + [4] * (count - 104) + [7]
     out = []
@@ -151,7 +159,7 @@ def decode(raw, s, mode="hang"):
         previous = ticks
         out.append(dict(number=number, ticks=ticks, a=a, b=b,
                         kind=NAMES[kind], cpu=cpu))
-    cpus = 2 if mode == "smp" else 1
+    cpus = 2 if mode in TWO_CPUS else 1
     values = [(cpus, 0), (expected_free(s), HIGH), (s["trial_" + mode], 0)]
     check([(r["a"], r["b"]) for r in out[:3]] == values, "bad event payload")
     if mode in FAULTS:
@@ -163,8 +171,25 @@ def decode(raw, s, mode="hang"):
             check(r["b"] == 0x10000 + irq, "bad interrupt ID")
             check(s["_start"] <= r["a"] < s["__ro"] and r["a"] % 4 == 0,
                   "bad interrupted PC")
+    if mode in TWO_CPUS or mode == "timer":
         check(out[-1]["a"] == out[-1]["b"] == 0, "bad end event")
     return out
+
+
+def read_traps(blob, records, mode, s, serial):
+    """Return saved contexts in interrupt order, one per active slot."""
+    if mode == "masked":
+        check(blob == bytes(2 * FRAME.size), "trap while masked")
+        return []
+    if mode == "smp":
+        return [check_irq(blob, i, records[4 - i], s) for i in (1, 0)]
+    if mode == "timer":
+        fired = re.findall(rb"fired=(\d+)", serial)
+        check(len(fired) == 2 and all(int(t) <= row["ticks"] for t, row in
+                                     zip(fired, records[3:5])),
+              "early IRQ event")
+        return [check_irq(blob, 0, records[4], s)]
+    return [check_fault(blob, mode, s)]
 
 
 def outstanding(events, s, mode):
@@ -256,7 +281,7 @@ def inspect(work, s, serial, timeout, proc, mode):
     check(not state["running"] and state["status"] == "paused",
           f"could not pause VM: {state}")
     print("QMP stopped guest; reading log and events by physical address")
-    cpus = 2 if mode == "smp" else 1
+    cpus = 2 if mode in TWO_CPUS else 1
     for cpu in range(cpus):
         args = {"command-line": "info registers", "cpu-index": cpu}
         regs = request(stream, "human-monitor-command", **args)
@@ -282,24 +307,18 @@ def inspect(work, s, serial, timeout, proc, mode):
           "guest memory log differs from UART")
     records = decode((work / "events.bin").read_bytes(), s, mode)
     (work / "events.json").write_text(json.dumps(records, indent=2) + "\n")
-    if mode in FAULTS or mode in ("timer", "smp"):
+    if mode in FAULTS or mode in TWO_CPUS or mode == "timer":
         length = cpus * FRAME.size
         pa = check_span(pages, s, "last_trap", length)
         request(stream, "pmemsave", val=pa, size=length,
                 filename="trap.bin")
-        blob = (work / "trap.bin").read_bytes()
-        if mode == "smp":
-            snap = [check_irq(blob, i, records[4 - i], s) for i in (0, 1)]
-        elif mode == "timer":
-            snap = check_irq(blob, 0, records[4], s)
-            fired = re.findall(rb"fired=(\d+)", serial)
-            check(all(int(t) <= row["ticks"] for t, row in
-                      zip(fired, records[3:5])), "early IRQ event")
-        else:
-            snap = check_fault(blob, mode, s)
-        (work / "trap.json").write_text(json.dumps(snap, indent=2) + "\n")
-        for f in (snap if mode == "smp" else [snap]):
+        frames = read_traps((work / "trap.bin").read_bytes(), records, mode,
+                            s, serial)
+        (work / "trap.json").write_text(json.dumps(frames, indent=2) + "\n")
+        for f in frames:
             print("Interrupted CPU {cpu} PC={pc:#x} SP={sp:#x}".format(**f))
+        if mode == "masked":
+            print("Both exception slots untouched")
     elif mode == "hang":
         for r in records:
             print("  {number} {kind:6s} cpu={cpu} "
@@ -318,7 +337,7 @@ def trial(mode, accel, meta, timeout, dest):
         uart = work / "serial.log"
         err = work / "qemu.log"
         observe = mode in COUNT
-        cpus = 2 if mode == "smp" else 1
+        cpus = 2 if mode in TWO_CPUS else 1
         args = [QEMU, "-machine", "virt,gic-version=3", "-accel", accel,
                 "-cpu", "host" if accel == "kvm" else "cortex-a72",
                 "-m", "256M", "-smp", str(cpus), "-display", "none",

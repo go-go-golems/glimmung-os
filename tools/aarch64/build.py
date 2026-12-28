@@ -61,7 +61,7 @@ def main():
                 "wait_here", "trial_hang", "trial_leak", "trial_tidy"]
         keep += ["last_trap", "trial_timer", "readonly", "vectors",
                  "exception_stacks", "__stack1_top", "secondary_entry",
-                 "secondary_main", "trial_smp"]
+                 "secondary_main", "trial_smp", "trial_masked"]
         for name in ("null", "constant", "stack", "undefined", "data",
                      "otherbrk"):
             keep += ["fault_" + name, "trial_" + name]
