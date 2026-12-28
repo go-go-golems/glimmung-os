@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 268" width="790" height="268" role="img">
+<title>571 frames are in use although the firmware allows us to take them</title>
+<style>
+  text { font: 13px ui-monospace, "DejaVu Sans Mono", monospace; fill: #1c2624 }
+  .t { font: 13px system-ui, sans-serif }
+  .h { font: 600 13px system-ui, sans-serif }
+  .q { font: 12px system-ui, sans-serif; fill: #5f6c68 }
+  .m { text-anchor: middle }
+  .e { text-anchor: end }
+  .b { fill: #f2f5f3; stroke: #c3cec8 }
+  .n { fill: none; stroke: #c3cec8 }
+  .on { fill: #d5e8e6; stroke: #176b73 }
+  .warm { fill: #f6e6d3; stroke: #a35c12 }
+  .a { fill: none; stroke: #176b73; stroke-width: 1.5; marker-end: url(#tip) }
+  .w { fill: none; stroke: #a35c12; stroke-width: 1.5; stroke-dasharray: 5 4;
+       marker-end: url(#warm) }
+  .tip { fill: #176b73 }
+  .wtip { fill: #a35c12 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #d8dfdc }
+    .q { fill: #8f9c98 }
+    .b { fill: #1a2122; stroke: #3b484a }
+    .n { stroke: #3b484a }
+    .on { fill: #1d3f42; stroke: #7cbcc0 }
+    .warm { fill: #40311f; stroke: #dba65e }
+    .a { stroke: #7cbcc0 }
+    .w { stroke: #dba65e }
+    .tip { fill: #7cbcc0 }
+    .wtip { fill: #dba65e }
+  }
+</style>
+<defs>
+  <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker>
+  <marker id="warm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="wtip" d="M0 0 8 4 0 8z"/></marker>
+</defs>
+<text x="20" y="26" class="h">121,284 frames that the firmware allows us to use</text>
+<rect x="20" y="38" width="724" height="30" class="on"/>
+<text x="382" y="58" class="t m">120,713 free</text>
+<rect x="744" y="38" width="26" height="30" class="warm"/>
+<path d="M744 68L20 112" class="n"/>
+<path d="M770 68L770 112" class="n"/>
+<rect x="20" y="112" width="92" height="34" class="warm"/>
+<text x="66.0" y="134" class="t m">kernel</text>
+<text x="66.0" y="164" class="q m">20</text>
+<rect x="112" y="112" width="92" height="34" class="warm"/>
+<text x="158.0" y="134" class="t m">stack</text>
+<text x="158.0" y="164" class="q m">16</text>
+<rect x="204" y="112" width="316" height="34" class="warm"/>
+<text x="362.0" y="134" class="t m">room for page tables</text>
+<text x="362.0" y="164" class="q m">512</text>
+<rect x="520" y="112" width="152" height="34" class="warm"/>
+<text x="596.0" y="134" class="t m">record, map, settings</text>
+<text x="596.0" y="164" class="q m">18</text>
+<rect x="672" y="112" width="62" height="34" class="warm"/>
+<text x="703.0" y="134" class="t m">list</text>
+<text x="703.0" y="164" class="q m">4</text>
+<rect x="734" y="112" width="36" height="34" class="warm"/>
+<text x="752.0" y="134" class="t m">0</text>
+<text x="752.0" y="164" class="q m">1</text>
+<path d="M20 176V184H672V176" class="n"/>
+<text x="346" y="202" class="q m">566: only the loader knows about these</text>
+<path d="M676 176V184H770V176" class="n"/>
+<text x="722" y="202" class="q m">5: our own</text>
+<text x="20" y="234" class="t">The firmware calls all of this usable. If the loader forgets one entry of its list, those frames look free.</text>
+<text x="20" y="253" class="q">The widths in the lower row are not to scale.</text>
+</svg>

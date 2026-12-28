@@ -138,6 +138,11 @@ The places of the extra stacks are in one more structure from the old days, the
 We fill in the three addresses and otherwise leave it
 empty.
 
+This is the whole way of a trap, with the addresses of our example. On the right
+is what happens if the stack is full:
+
+![From the instruction to our function, what is on the stack then, and why a double fault needs a stack of its own.](pictures/03-a-trap.svg)
+
 ## Building it
 
 **Given** by `tools/lab 3 FOLDER`: the headers, the tests and `tools/where`,

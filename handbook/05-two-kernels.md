@@ -43,6 +43,8 @@ There are things that the monitor cannot protect itself from. A device can
 write to any memory if the nucleus tells it to. And the processors share one
 power switch: a triple fault on any of them restarts the whole machine.
 
+![Both kernels are linked for the same address. Each processor uses the page tables of its own kernel.](pictures/05-two-kernels.svg)
+
 ### One nucleus, whoever starts it
 
 It is tempting to build a special nucleus for development. Then you would test
@@ -109,6 +111,24 @@ code needs. This was read from the machine afterwards:
 9c138: 0000000018f92000         its boot record
 9c140: 0000000000000000 00cf9b000000ffff
        00cf93000000ffff 00af9b000000ffff
+```
+
+```mermaid The start of processor 1. What it needs lies in one page below 1 MiB, code and values.
+sequenceDiagram
+    participant M as Monitor (processor 0)
+    participant P as Page at 9c000
+    participant X as Processor 1
+    M->>P: copy the code of launch.S
+    M->>P: write the nucleus's tables, stack, entry, boot record
+    M->>X: INIT
+    Note over X: forgets everything, waits
+    M->>X: start at page 9c
+    P->>X: 16-bit code, then 32, then 64
+    P->>X: the nucleus's tables, stack, boot record, entry
+    Note over X: now it uses the nucleus's<br/>page tables and stack
+    X->>P: "I have read everything"
+    Note over M: may use the page again
+    Note over X: jumps to ffffffff80000000
 ```
 
 The monitor sends INIT to processor 1 and then *start at page 9c*. The processor

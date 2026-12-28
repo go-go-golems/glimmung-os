@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 860 446" width="860" height="446" role="img">
+<title>Two kernels are linked for the same address and lie in different places</title>
+<style>
+  text { font: 13px ui-monospace, "DejaVu Sans Mono", monospace; fill: #1c2624 }
+  .t { font: 13px system-ui, sans-serif }
+  .h { font: 600 13px system-ui, sans-serif }
+  .q { font: 12px system-ui, sans-serif; fill: #5f6c68 }
+  .m { text-anchor: middle }
+  .e { text-anchor: end }
+  .b { fill: #f2f5f3; stroke: #c3cec8 }
+  .n { fill: none; stroke: #c3cec8 }
+  .on { fill: #d5e8e6; stroke: #176b73 }
+  .warm { fill: #f6e6d3; stroke: #a35c12 }
+  .a { fill: none; stroke: #176b73; stroke-width: 1.5; marker-end: url(#tip) }
+  .w { fill: none; stroke: #a35c12; stroke-width: 1.5; stroke-dasharray: 5 4;
+       marker-end: url(#warm) }
+  .tip { fill: #176b73 }
+  .wtip { fill: #a35c12 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #d8dfdc }
+    .q { fill: #8f9c98 }
+    .b { fill: #1a2122; stroke: #3b484a }
+    .n { stroke: #3b484a }
+    .on { fill: #1d3f42; stroke: #7cbcc0 }
+    .warm { fill: #40311f; stroke: #dba65e }
+    .a { stroke: #7cbcc0 }
+    .w { stroke: #dba65e }
+    .tip { fill: #7cbcc0 }
+    .wtip { fill: #dba65e }
+  }
+</style>
+<defs>
+  <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker>
+  <marker id="warm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="wtip" d="M0 0 8 4 0 8z"/></marker>
+</defs>
+<text x="110" y="26" class="h m">the monitor’s addresses</text>
+<text x="430" y="26" class="h m">physical memory</text>
+<text x="750" y="26" class="h m">the nucleus’s addresses</text>
+<text x="110" y="43" class="q m">processor 0, tables of its own</text>
+<text x="750" y="43" class="q m">processor 1, tables of its own</text>
+<rect x="330" y="60" width="200" height="320" class="b"/>
+<rect x="330" y="84" width="200" height="44" class="warm"/>
+<text x="430" y="104" class="t m">the monitor</text>
+<text x="430" y="120" class="q m">image, stack, tables</text>
+<rect x="330" y="176" width="200" height="44" class="on"/>
+<text x="430" y="196" class="t m">the nucleus</text>
+<text x="430" y="212" class="q m">image, stack, tables</text>
+<rect x="330" y="330" width="200" height="24" class="n"/>
+<text x="430" y="347" class="q m">one page for the start code</text>
+<rect x="20" y="84" width="180" height="34" class="warm"/>
+<text x="110" y="105" class="t m">the monitor</text>
+<text x="20" y="78">ffffffff80000000</text>
+<rect x="660" y="176" width="180" height="34" class="on"/>
+<text x="750" y="197" class="t m">the nucleus</text>
+<text x="660" y="170">ffffffff80000000</text>
+<path d="M200 101H327" class="w"/>
+<path d="M660 193H533" class="a"/>
+<rect x="20" y="240" width="180" height="96" class="b"/>
+<text x="110" y="280" class="t m">all of memory</text>
+<text x="110" y="297" class="q m">at DIRECT</text>
+<text x="20" y="234">ffff800000000000</text>
+<path d="M200 262C270 262 270 204 327 204" class="w"/>
+<text x="212" y="300" class="q">reads the</text>
+<text x="212" y="316" class="q">nucleus’s log</text>
+<text x="212" y="332" class="q">and registers</text>
+<text x="20" y="412" class="t">The same virtual address leads to different memory, because each processor uses the tables of its kernel.</text>
+<text x="20" y="431" class="t">In the nucleus’s boot record, all of the monitor’s memory is listed as used. Which kernel lies higher is chance.</text>
+</svg>

@@ -82,6 +82,8 @@ That is 566. Four more frames hold the nucleus's own list of free frames, and
 the frame at address 0 is never handed out, because 0 means "none". Together
 571. The numbers fit.
 
+![The frames that the firmware allows us to use, and the 571 of them that are in use.](pictures/02-who-uses-memory.svg)
+
 ### One bit for each frame
 
 How do we remember which frames are free? The simplest structure is a row of

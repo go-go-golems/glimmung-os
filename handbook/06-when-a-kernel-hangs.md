@@ -48,15 +48,23 @@ The monitor and the nucleus's processors have to come to an agreement, using
 nothing but memory. `the_stop` in the nucleus has a word `wanted`, and for each
 processor a state and room for its registers:
 
-```text
- monitor                                processor of the nucleus
- wanted = 1
- NMI                 ---------------->  trap 2
-                                        write the registers
- wait until state = STOPPED  <--------  state = STOPPED
- read whatever is interesting           wait until wanted = 0
- wanted = 0          ---------------->  state = RUNNING
-                                        return to the interrupted instruction
+```mermaid How the monitor holds a processor and lets it go.
+sequenceDiagram
+    participant M as Monitor
+    participant W as the_stop, in memory
+    participant X as Processor of the nucleus
+    Note over X: hangs in a loop,<br/>ignores interrupts
+    M->>W: wanted = 1
+    M->>X: NMI
+    Note over X: trap 2, on a stack of its own
+    X->>W: write the registers
+    X->>W: state = STOPPED
+    W-->>M: state is STOPPED
+    W-->>M: read the registers
+    Note over X: waits until wanted is 0
+    M->>W: wanted = 0
+    X->>W: state = RUNNING
+    Note over X: returns to the interrupted instruction
 ```
 
 The order on each side matters. If the processor wrote its state first, the
@@ -91,6 +99,20 @@ INIT and start for processor 1
 The machine restarted at the first attempt. Between the two lines, processor 1
 was still running, and its instructions were being overwritten while it executed
 them. Shortly afterwards its page tables were zeros.
+
+In a picture, with time going down:
+
+```mermaid The wrong order. The processor executes memory that is being overwritten.
+sequenceDiagram
+    participant M as Monitor
+    participant R as Memory of the nucleus
+    participant X as Processor 1
+    X->>R: executes the old nucleus
+    M->>R: load the new nucleus here
+    X->>R: executes half old, half new bytes
+    Note over X: page tables are zeros: triple fault
+    Note over M,X: the whole machine restarts
+```
 
 The right order is:
 

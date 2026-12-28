@@ -102,6 +102,27 @@ The loader does three things with the record, and their order matters:
 If the power fails between two of these steps, the record is reported twice.
 With another order it could be lost.
 
+```mermaid The way of a record from the crash to the card. Memory is lost at the restart, the firmware's variables are not.
+sequenceDiagram
+    participant N as Nucleus
+    participant F as Firmware
+    participant L as Loader
+    participant C as Card
+    Note over N: trap 14
+    Note over N: fill in the record, print it
+    Note over N: change to another stack,<br/>and to the firmware's page tables
+    N->>F: SetVariable: GlimmungCrash, 504 bytes
+    N->>F: ResetSystem
+    Note over N,F: the machine restarts
+    F->>L: efi_main()
+    L->>F: is there a GlimmungCrash?
+    F-->>L: 504 bytes
+    Note over L: 1. print it
+    L->>C: 2. append it to crashes.txt
+    L->>F: 3. erase the variable
+    L->>N: start, with the number of crashes
+```
+
 ### A crash at every start
 
 Suppose that the kernel crashes in its first second, always. Then the machine
