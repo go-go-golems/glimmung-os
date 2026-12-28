@@ -15,6 +15,7 @@ import sys
 import tempfile
 import time
 
+from frames import FRAME, FAULTS, check_fault
 from walk import PAGE, BLOCK, RAM, END, TOP, check_span, physical, translate
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -49,7 +50,8 @@ def read_meta():
     return meta
 
 
-COUNT = {"hang": 3, "leak": 203, "tidy": 204}
+COUNT = {"hang": 3, "leak": 203, "tidy": 204,
+         **{mode: 4 for mode in FAULTS}}
 REFUSALS = {
     "missing": "live frame marked free", "badtable": "outside table storage",
     "badcycle": "table visited twice", "badblock": "wrong physical address",
@@ -84,6 +86,12 @@ def verify_serial(text, mode, s):
     check(f"root={root:#x} pages={pages} TTBR0=off guard=absent" in text
           and f"{free} of {HIGH} frames are free" in text
           and "I stop here." not in text, "bad walker or allocator result")
+    if mode in FAULTS:
+        pc = s["fault_" + mode]
+        check(f"fault: cpu=0 vector=4 pc={pc:#x}" in text
+              and "fault: stopped" in text and "end of run" not in text,
+              "unexpected fault report")
+        return
     required = {
         "memory": (f"trial memory: {free} of {free} frames kept what was "
                    f"written, {free} are free again"),
@@ -103,7 +111,9 @@ def decode(raw, s, mode="hang"):
     check(len(raw) == 8 + count * EVENT.size and
           struct.unpack_from("<Q", raw)[0] == count, "bad length or count")
     kinds = [1, 2, 5]
-    if mode != "hang":
+    if mode in FAULTS:
+        kinds.append(6)
+    elif mode != "hang":
         kinds += [3] * 100 + [4] * (count - 104) + [7]
     out = []
     previous = 0
@@ -119,6 +129,9 @@ def decode(raw, s, mode="hang"):
                         kind=NAMES[kind], cpu=cpu))
     values = [(1, 0), (expected_free(s), HIGH), (s["trial_" + mode], 0)]
     check([(r["a"], r["b"]) for r in out[:3]] == values, "bad event payload")
+    if mode in FAULTS:
+        check((out[3]["a"], out[3]["b"]) ==
+              (s["fault_" + mode], FAULTS[mode]), "bad fault event")
     return out
 
 
@@ -224,7 +237,14 @@ def inspect(work, s, serial, timeout, proc, mode):
           "guest memory log differs from UART")
     records = decode((work / "events.bin").read_bytes(), s, mode)
     (work / "events.json").write_text(json.dumps(records, indent=2) + "\n")
-    if mode == "hang":
+    if mode in FAULTS:
+        pa = check_span(pages, s, "last_trap", FRAME.size)
+        request(stream, "pmemsave", val=pa, size=FRAME.size,
+                filename="trap.bin")
+        snap = check_fault((work / "trap.bin").read_bytes(), mode, s)
+        (work / "trap.json").write_text(json.dumps(snap, indent=2) + "\n")
+        print(f"Interrupted PC={snap['pc']:#x} SP={snap['sp']:#x}")
+    elif mode == "hang":
         for r in records:
             print("  {number} {kind:6s} cpu={cpu} "
                   "a={a:#x} b={b:#x}".format(**r))
@@ -259,6 +279,8 @@ def trial(mode, accel, meta, timeout, dest):
         try:
             goal = (b"trial hang: interrupts masked\n" if mode == "hang"
                     else b"nucleus: end of run\n")
+            if mode in FAULTS:
+                goal = b"fault: stopped\n"
             while True:
                 serial = uart.read_bytes() if uart.exists() else b""
                 if goal in serial:

@@ -36,7 +36,8 @@ def main():
                  "-gdwarf-4", "-gline-tables-only", "-fdebug-compilation-dir=.",
                  "-I."]
         units = [arm / u for u in ("entry.S", "main.c", "virt.c",
-                                    "map.c", "walk.c")]
+                                    "map.c", "walk.c", "traps.c",
+                                    "traps.S")]
         units += [Path(u) for u in (
             "lib/base/base.c", "lib/kernel/events.c", "lib/kernel/log.c",
             "lib/kernel/start.c", "lib/kernel/build_id.c", "nucleus/main.c",
@@ -45,7 +46,7 @@ def main():
         objects = []
         for unit in units:
             obj = t / (str(unit).replace("/", "-") + ".o")
-            extra = ["-g0"] if unit.suffix == ".S" else []
+            extra = ["-g"] if unit.name == "traps.S" else []
             sp.run([cc, *flags, *extra, "-c", unit, "-o", obj], check=True)
             objects.append(obj)
         elf = t / "lab.elf"
@@ -58,6 +59,10 @@ def main():
                 "kernel_start", "frames_agree", "tables", "__stack_bottom",
                 "__ro", "__rw", "the_events", "lab_brk", "the_log",
                 "wait_here", "trial_hang", "trial_leak", "trial_tidy"]
+        keep += ["last_trap", "readonly", "vectors", "exception_stacks"]
+        for name in ("null", "constant", "stack", "undefined", "data",
+                     "otherbrk"):
+            keep += ["fault_" + name, "trial_" + name]
         sp.run([prefix + "objcopy", "-O", "binary", elf, t / "Image"],
                check=True)
         out = ROOT / "out/arm64"

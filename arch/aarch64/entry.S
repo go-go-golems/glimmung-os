@@ -16,6 +16,7 @@ enter:
     cmp     x1, #4
     b.ne    park
     msr     spsel, #1
+    msr     tpidr_el1, xzr
     adrp    x1, __stack_top
     add     x1, x1, :lo12:__stack_top
     mov     sp, x1
@@ -53,42 +54,12 @@ high:
     tlbi    vmalle1
     dsb     sy
     isb
+    adrp    x1, exception_stacks
+    add     x1, x1, :lo12:exception_stacks
+    add     x1, x1, #16384
+    msr     tpidr_el1, x1
+    isb
     bl      kernel_main         // x0 is still the physical record
 park:
     wfe
     b       park
-
-/* This one *function call* may clobber x0-x3. It is not a general handler. */
-.global lab_brk
-lab_brk:
-    brk     #0x47
-    ret
-
-sync:
-    mrs     x0, esr_el1
-    lsr     w1, w0, #26
-    cmp     w1, #0x3c
-    b.ne    park
-    uxth    w1, w0
-    cmp     w1, #0x47
-    b.ne    park
-    mrs     x2, elr_el1
-    adr     x3, lab_brk
-    cmp     x2, x3
-    b.ne    park
-    add     x2, x2, #4
-    msr     elr_el1, x2
-    eret
-
-.balign 2048
-vectors:
-    .rept 4
-    b park
-    .balign 128
-    .endr
-    b sync                      // synchronous, current EL, SP_EL1
-    .balign 128
-    .rept 11
-    b park
-    .balign 128
-    .endr

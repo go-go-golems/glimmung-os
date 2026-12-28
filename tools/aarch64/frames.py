@@ -1,0 +1,47 @@
+"""Read the interrupted context. The current PC can be in wait_here."""
+import struct
+
+from walk import TOP, PAGE
+
+FRAME = struct.Struct("<38Q")
+FAULTS = {"null": 0x25, "stack": 0x25, "constant": 0x25,
+          "data": 0x21, "undefined": 0, "otherbrk": 0x3c}
+
+
+def unpack_frame(blob, cpu):
+    if len(blob) < (cpu + 1) * FRAME.size:
+        raise ValueError("short exception frame")
+    words = FRAME.unpack_from(blob, cpu * FRAME.size)
+    sp, pc, pstate, esr, far, vector, slot = words[31:]
+    if slot != cpu or pstate & 0xf != 5:
+        raise ValueError("unexpected CPU or exception level")
+    return dict(x=words[:31], sp=sp, pc=pc, pstate=pstate, esr=esr,
+                far=far, vector=vector, cpu=slot)
+
+
+def check_fault(blob, mode, symbols):
+    f = unpack_frame(blob, 0)
+    pc = symbols["fault_" + mode]
+    ec = FAULTS[mode]
+    if (f["vector"] != 4 or f["pc"] != pc or
+            (f["esr"] >> 26) & 63 != ec):
+        raise ValueError("wrong fault site, vector or class")
+    if mode == "stack":
+        if f["sp"] != TOP - 16 * PAGE - 16:
+            raise ValueError("missing interrupted stack pointer")
+    elif not TOP - 16 * PAGE <= f["sp"] < TOP:
+        raise ValueError("outside interrupted stack")
+    targets = {"constant": symbols["readonly"], "stack": f["sp"],
+               "null": 0x10, "data": pc}
+    if mode in targets:
+        if (f["far"] != targets[mode] or f["x"][0] != targets[mode] or
+                f["esr"] & (1 << 10)):
+            raise ValueError("wrong fault address or x0")
+        if ec == 0x25 and not f["esr"] & (1 << 6):
+            raise ValueError("expected a write")
+        code = 12 if mode in ("constant", "data") else 4
+        if f["esr"] & 60 != code:
+            raise ValueError("wrong fault status")
+    if mode == "otherbrk" and f["esr"] & 65535 != 0x47:
+        raise ValueError("wrong breakpoint")
+    return f

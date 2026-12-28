@@ -84,7 +84,7 @@ void serial_write(const char *s, size_t n) {
     }
 }
 
-__attribute__((noinline)) static _Noreturn void wait_here(void) {
+__attribute__((noinline)) _Noreturn void wait_here(void) {
     for (;;) __asm__ volatile("dsb sy; wfe" ::: "memory");
 }
 
@@ -100,14 +100,6 @@ _Noreturn void trial_hang(void) {
     __asm__ volatile("msr daifset, #15" ::: "memory");
     log("trial hang: interrupts masked\n");
     wait_here();
-}
-
-void trial_breakpoint(void) {
-    extern u64 lab_brk(void);
-    u64 esr = lab_brk();
-    event(EVENT_TRAP, (u64)lab_brk, (u32)esr >> 26);
-    log("trial breakpoint: pc=0x%llx esr=0x%llx ERET=ok\n",
-        (u64)lab_brk, esr);
 }
 
 void trial_double(void) {
