@@ -190,7 +190,7 @@ u64 place_kernel(struct region *r, const struct image *image,
                  const struct boot_info *draft) {
     u64 begin = r->next, copied_to = image_copy(image, r), stack = r->next;
     if (!copied_to || !take_pages(r, STACK_PAGES)) return 0;
-    u64 record = copy(r, 0, 0, sizeof *draft), bundle = 0;
+    u64 record = copy(r, 0, 0, sizeof *draft);
     if (!record) return 0;
     struct boot_info *boot = at(r, record);
     *boot = *draft;
@@ -203,15 +203,20 @@ u64 place_kernel(struct region *r, const struct image *image,
     if (!boot->map || !boot->settings) return 0;
     u64 record_end = r->next;
     if (draft->bundle_bytes) {
-        bundle = boot->bundle = copy(r, draft->bundle, draft->bundle_bytes, 0);
-        if (!bundle) return 0;
+        boot->bundle = copy(r, draft->bundle, draft->bundle_bytes, 0);
+        if (!boot->bundle) return 0;
+    }
+    if (draft->next_kernel_bytes) {
+        boot->next_kernel =
+            copy(r, draft->next_kernel, draft->next_kernel_bytes, 0);
+        if (!boot->next_kernel) return 0;
     }
     u64 tables = r->next;
     if (!build_tables(r, boot, image, copied_to, stack) ||
         !use(boot, USE_IMAGE, begin, stack) ||
         !use(boot, USE_STACK, stack, record) ||
         !use(boot, USE_RECORD, record, record_end) ||
-        (bundle && !use(boot, USE_BUNDLE, bundle, tables)) ||
+        (record_end != tables && !use(boot, USE_BUNDLE, record_end, tables)) ||
         !use(boot, USE_TABLES, tables, r->next))
         return 0;
     return record;

@@ -15,6 +15,14 @@ enum event_kind { /*         a                        b */
     EVENT_TRIAL,     /*      its function             */
     EVENT_TRAP,      /*      the instruction          the trap's number */
     EVENT_END,
+    /* programs; "process" is the one that it is about */
+    EVENT_BEGIN,     /*      its creator, 0: nucleus  pages that it may have */
+    EVENT_OVER,      /*      how, see process_report  its result */
+    EVENT_RUN,       /* it gets the processor */
+    EVENT_SEND,      /*      the request              bytes */
+    EVENT_TOOK,      /*      the request              the client */
+    EVENT_REPLY,     /*      the request              bytes */
+    EVENT_FATE,      /*      the request              1: somebody had taken it */
     EVENT_KINDS
 };
 extern const char *const event_names[EVENT_KINDS];
@@ -24,7 +32,7 @@ struct event {
     u64 ticks;
     u64 a, b;
     u16 kind, processor;
-    u32 unused;
+    u32 process; /* 0: the kernel itself */
 };
 
 /* The number of this event, 1 for the first one of a kernel's life. The seal is
@@ -35,7 +43,8 @@ struct event {
  * old event over a new one. */
 static inline u64 event_number(const struct event *e) {
     return e->seal ^ e->ticks ^ e->a ^ e->b ^
-           ((u64)e->kind << 48 | (u64)e->processor << 32);
+           ((u64)e->kind << 48 | (u64)e->processor << 32 |
+            e->process);
 }
 
 enum { EVENTS = 4096 };
@@ -47,3 +56,4 @@ extern struct events the_events;
 
 /* Several processors may call it at the same time, also from an interrupt. */
 void event(enum event_kind kind, u64 a, u64 b);
+void event_by(u32 process, enum event_kind kind, u64 a, u64 b);

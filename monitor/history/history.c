@@ -17,7 +17,8 @@ static const char tables[] =
     " boot int, start int, build text, settings text, began text, started int,"
     " ended int, why text, report text, lost int);"
     "create table if not exists %s.events(run int, seq int, ns int,"
-    " cpu int, event text, a int, b int, primary key(run, seq)) without rowid;"
+    " cpu int, process int, event text, a int, b int, primary key(run, seq))"
+    " without rowid;"
     "create table if not exists %s.places(run int, ns int,"
     " processor int, depth int, address int, name text,"
     " primary key(run, ns, processor, depth)) without rowid;"
@@ -157,7 +158,7 @@ static void open_database(void) {
     db = new;
     if (!do_with("pragma max_page_count=%llu", file.room / PAGE) ||
         !history_make_tables("main") || !history_make_differences("main") ||
-        sqlite3_prepare_v3(db, "insert into main.events values(?,?,?,?,?,?,?)",
+        sqlite3_prepare_v3(db, "insert into main.events values(?,?,?,?,?,?,?,?)",
                            -1, SQLITE_PREPARE_PERSISTENT, &insert, 0) ||
         live_start(db, nucleus) || sql_start(db, boot->ticks_per_ms))
         db = 0;
@@ -257,14 +258,15 @@ static void write_events(sqlite3 *d) {
     for (u64 i = 0; i < news_count; i++) {
         const struct event *e = &news[i];
         const i64 values[] = { (i64)run.number, (i64)event_number(e),
-                               (i64)history_ns(e->ticks), e->processor };
-        for (int k = 0; k < 4; k++)
+                               (i64)history_ns(e->ticks), e->processor,
+                               e->process };
+        for (int k = 0; k < 5; k++)
             sqlite3_bind_int64(insert, k + 1, values[k]);
-        sqlite3_bind_text(insert, 5,
+        sqlite3_bind_text(insert, 6,
                           event_names[e->kind < EVENT_KINDS ? e->kind : 0], -1,
                           SQLITE_STATIC);
-        sqlite3_bind_int64(insert, 6, (i64)e->a);
-        sqlite3_bind_int64(insert, 7, (i64)e->b);
+        sqlite3_bind_int64(insert, 7, (i64)e->a);
+        sqlite3_bind_int64(insert, 8, (i64)e->b);
         sqlite3_step(insert);
         if (sqlite3_reset(insert)) run.missed++;
     }

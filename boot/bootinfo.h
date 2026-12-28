@@ -8,7 +8,7 @@
 #include "../lib/base/base.h"
 
 #define BOOT_MAGIC 0x544f4f424d494c47ull /* "GLIMBOOT" */
-enum { BOOT_VERSION = 4 };
+enum { BOOT_VERSION = 5 };
 
 /* ---- how a kernel sees memory ----
  *
@@ -126,9 +126,11 @@ struct boot_info {
     u64 loader_started, loader_finished;
     u64 clock; /* seconds since 1970 when the loader began, or 0: unknown */
 
-    /* glimmung.cfg as text, and the file bundle */
+    /* glimmung.cfg as text, and the programs (lib/program/bundle.h) */
     u64 settings, settings_bytes;
     u64 bundle, bundle_bytes;
+    /* only for a kernel that starts another one: its file */
+    u64 next_kernel, next_kernel_bytes;
 };
 
 /* The first of the used ranges with this use, or 0 */

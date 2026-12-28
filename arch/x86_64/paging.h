@@ -9,6 +9,7 @@
 
 #define PRESENT (1ull << 0)
 #define MAP_WRITE (1ull << 1)
+#define MAP_USER (1ull << 2) /* programs may use it, too */
 /* a device's registers: every access goes there at once, and in order */
 #define MAP_DEVICE (3ull << 3)
 #define LARGE (1ull << 7)

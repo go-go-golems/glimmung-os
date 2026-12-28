@@ -25,7 +25,7 @@ static struct boot_info facts_for_it(const struct boot_info *ours) {
         b.processors[i] = ours->processors[i + 1];
     b.firmware_services = 0;
     b.serial_port = 0;
-    b.bundle = b.bundle_bytes = 0;
+    b.next_kernel = b.next_kernel_bytes = 0;
     return b;
 }
 
@@ -62,7 +62,8 @@ static u64 read_events(const void *from, u64 offset, void *to, u64 bytes) {
 }
 
 const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
-                          const void *file, u64 bytes, const char *settings) {
+                          const void *file, u64 bytes, const char *settings,
+                          const void *programs, u64 programs_bytes) {
     const struct used_range *room = used_for(ours, USE_NEXT_KERNEL),
                             *code = used_for(ours, USE_START_CODE);
     *n = (struct nucleus){ .starts = n->starts, .events = { .read = read_events, .from = n } };
@@ -73,6 +74,8 @@ const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
     draft.start_number = ++n->starts;
     draft.settings = (u64)settings - DIRECT;
     draft.settings_bytes = strlen(settings);
+    draft.bundle = (u64)programs - DIRECT;
+    draft.bundle_bytes = programs_bytes;
     u64 record = place_kernel(&r, &n->image, &draft);
     if (!record) return "its room is too small";
     n->boot = (const void *)(DIRECT + record);

@@ -1,0 +1,111 @@
+/* space.c — see space.h */
+#include "space.h"
+#include "../../arch/x86_64/paging.h"
+#include "frames.h"
+
+enum { HALF = TABLE_ENTRIES / 2 };
+/* The processor leaves some bits of an entry to us. This one: the frame belongs
+ * to somebody else. */
+enum { LENT = 1 << 9 };
+static const u64 *kernel_tables;
+
+static u64 *seen(u64 physical) { return (u64 *)(DIRECT + physical); }
+
+void spaces_start(u64 kernel) { kernel_tables = seen(kernel); }
+
+static u64 take(struct space *s) {
+    u64 frame = s->pages < s->most ? frame_take(&the_frames) : 0;
+    if (!frame) return 0;
+    s->pages++;
+    memset(seen(frame), 0, PAGE);
+    return frame;
+}
+
+int space_start(struct space *s, u32 most) {
+    *s = (struct space){ .most = most };
+    s->tables = take(s);
+    if (!s->tables) return 0;
+    memcpy(seen(s->tables) + HALF, kernel_tables + HALF, HALF * sizeof(u64));
+    return 1;
+}
+
+/* The entry for this address in the last table, or 0. With add, missing tables
+ * are made. */
+static u64 *entry_of(struct space *s, u64 address, int add) {
+    if (address >= SPACE_END) return 0;
+    u64 *table = seen(s->tables);
+    for (int shift = FIRST_SHIFT; shift > LAST_SHIFT; shift -= SHIFT_STEP) {
+        u64 *entry = &table[address >> shift & (TABLE_ENTRIES - 1)];
+        if (!*entry) {
+            u64 next = add ? take(s) : 0;
+            if (!next) return 0;
+            /* all rights: the last entry decides */
+            *entry = next | MAP_USER | MAP_WRITE | PRESENT;
+        }
+        table = seen(*entry & ENTRY_ADDRESS);
+    }
+    return &table[address >> LAST_SHIFT & (TABLE_ENTRIES - 1)];
+}
+
+void *space_add(struct space *s, u64 address, u64 rights) {
+    u64 *entry = address % PAGE ? 0 : entry_of(s, address, 1);
+    u64 frame = entry && !*entry ? take(s) : 0;
+    if (!frame) return 0;
+    *entry = frame | rights | MAP_USER | PRESENT;
+    return seen(frame);
+}
+
+int space_lend(struct space *s, u64 address, u64 physical, u64 bytes) {
+    for (u64 at = 0; at < bytes; at += PAGE) {
+        u64 *entry = entry_of(s, address + at, 1);
+        if (!entry || *entry) return 0;
+        *entry = (physical + at) | LENT | MAP_NO_RUN | MAP_USER | PRESENT;
+    }
+    return 1;
+}
+
+u64 space_borrow(struct space *s) { return take(s); }
+void space_return(struct space *s, u64 frame) {
+    s->pages--;
+    frame_give(&the_frames, frame);
+}
+
+static void give_back(u64 table, int shift, u32 entries) {
+    for (u32 i = 0; i < entries; i++) {
+        u64 entry = seen(table)[i];
+        if (!(entry & PRESENT)) continue;
+        if (shift > LAST_SHIFT)
+            give_back(entry & ENTRY_ADDRESS, shift - SHIFT_STEP, TABLE_ENTRIES);
+        else if (!(entry & LENT))
+            frame_give(&the_frames, entry & ENTRY_ADDRESS);
+    }
+    frame_give(&the_frames, table);
+}
+
+void space_end(struct space *s) {
+    if (s->tables) give_back(s->tables, FIRST_SHIFT, HALF);
+    *s = (struct space){ 0 };
+}
+
+static int copy(const struct space *s, u64 address, u8 *memory, u64 bytes,
+                u64 needs) {
+    if (address >= SPACE_END || bytes > SPACE_END - address) return 0;
+    while (bytes) {
+        const u64 *entry = entry_of((struct space *)s, address, 0);
+        if (!entry || (*entry & needs) != needs) return 0;
+        u64 n = MIN(bytes, PAGE - address % PAGE);
+        u8 *there = (u8 *)seen(*entry & ENTRY_ADDRESS) + address % PAGE;
+        if (needs & MAP_WRITE)
+            memcpy(there, memory, n);
+        else
+            memcpy(memory, there, n);
+        address += n, memory += n, bytes -= n;
+    }
+    return 1;
+}
+int space_read(const struct space *s, u64 from, void *to, u64 bytes) {
+    return copy(s, from, to, bytes, PRESENT | MAP_USER);
+}
+int space_write(const struct space *s, u64 to, const void *from, u64 bytes) {
+    return copy(s, to, (u8 *)from, bytes, PRESENT | MAP_USER | MAP_WRITE);
+}

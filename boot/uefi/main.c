@@ -263,14 +263,18 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
         say("loader: %s, %llu bytes: %s\n", name, file.bytes, wrong);
         give_up("there is no kernel to start");
     }
+    struct file programs = read_kernel(root, L"programs.bin", "programs.bin");
+    draft.bundle = (u64)programs.start;
+    draft.bundle_bytes = programs.bytes;
     if (monitor) {
         struct file nucleus = read_kernel(root, L"nucleus.elf", "nucleus.elf");
-        draft.bundle = (u64)nucleus.start;
-        draft.bundle_bytes = nucleus.bytes;
+        draft.next_kernel = (u64)nucleus.start;
+        draft.next_kernel_bytes = nucleus.bytes;
         use(&draft, pages(NEXT_KERNEL / PAGE, ANYWHERE), NEXT_KERNEL / PAGE,
             USE_NEXT_KERNEL);
     } else /* what is left over belongs to the nucleus like all other memory */
-        memory = (image.pages + 1024) * PAGE;
+        memory = (image.pages + 1024) * PAGE +
+                 ROUND_UP(programs.bytes, PAGE);
     use(&draft, pages(START_PAGES, LOW_END), START_PAGES, USE_START_CODE);
 
     /* Everything that the kernel gets lies together. From here on, allocating

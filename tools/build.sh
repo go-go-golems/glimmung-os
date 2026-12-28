@@ -10,8 +10,10 @@ mkdir -p out/obj out/card/EFI/BOOT out/symbols
     (umask 077; od -An -tx1 -N16 /dev/urandom | tr -d ' \n' >out/key)
 
 warnings="-Wall -Wextra -Werror -Wno-unused-parameter"
+# The path of this folder must not be in the result: the same source gives the
+# same file everywhere, with the same build number.
 common="-std=c11 -O2 -g -ffreestanding -fno-stack-protector -mno-red-zone
-    -fshort-wchar $warnings"
+    -fshort-wchar -ffile-prefix-map=$PWD=. $warnings"
 # the loader is a Windows program, as the firmware wants it
 loader="--target=x86_64-pc-windows-msvc -mno-stack-arg-probe $common"
 # No SSE: a kernel that never touches those registers need not save them. The
@@ -44,6 +46,10 @@ if ! cat vendor/sqlite/*.txt vendor/sqlite/include/* vendor/sqlite/SHA256SUMS |
         sha1sum >$sql/made-from
 fi
 
+# Programs run at another level and at low addresses.
+program="--target=x86_64-unknown-elf -fno-pic -mno-sse -mno-mmx
+    -fno-omit-frame-pointer -fno-optimize-sibling-calls -fno-builtin $common"
+
 # compile KIND SOURCE...: prints the names of the object files
 compile() {
     kind=$1
@@ -61,7 +67,8 @@ loader_objects=$(compile loader boot/uefi/main.c boot/acpi.c boot/image.c \
     boot/crash.c lib/base/base.c)
 shared_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c boot/crash.c \
     lib/base/base.c lib/kernel/*.c)
-nucleus_objects=$(compile kernel nucleus/*.c nucleus/memory/*.c)
+nucleus_objects=$(compile kernel nucleus/*.c nucleus/*/*.c lib/program/*.c)
+program_objects=$(compile program programs/lib/*.c lib/program/*.c lib/base/base.c)
 monitor_objects="$(compile kernel monitor/*.c monitor/*/*.c monitor/*/*.S \
     boot/image.c boot/symbols.c) $sql/sqlite3.o"
 
@@ -71,6 +78,18 @@ link="ld.lld -static -T arch/x86_64/kernel.ld --build-id=sha1
     -z max-page-size=4096"
 $link -o out/nucleus.elf $shared_objects $nucleus_objects
 $link -o out/monitor.elf $shared_objects $monitor_objects
+# init is the first one in the bundle, and the nucleus starts only that one
+mkdir -p out/programs
+bundled=
+for source in programs/init.c $(ls programs/*.c | grep -v '/init.c$'); do
+    name=$(basename "$source" .c)
+    ld.lld -static -T programs/program.ld -z max-page-size=4096 \
+        -o "out/programs/$name.elf" $(compile program "$source") \
+        $program_objects
+    llvm-objcopy --strip-all "out/programs/$name.elf" "out/obj/$name.elf"
+    bundled="$bundled out/obj/$name.elf"
+done
+python3 tools/bundle.py out/card/programs.bin $bundled
 # how each file was compiled, for editors and for reader/
 { echo "["; cat out/obj/*.json | sed '$ s/,$//'; echo "]"; } \
     >out/compile_commands.json

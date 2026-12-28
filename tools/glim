@@ -200,7 +200,14 @@ def main(command="", *words):
             time.sleep(0.2)
     elif command == "start":
         with open(files[0] if files else "out/nucleus.elf", "rb") as f:
-            show(json.loads(ask("POST", "/nucleus", f.read(), set=lines)[0]))
+            body, border = f.read(), None
+        if not files:  # and the programs of the same build
+            body += bytes(-len(body) % 4096)
+            border = len(body)
+            with open("out/card/programs.bin", "rb") as f:
+                body += f.read()
+        show(json.loads(ask("POST", "/nucleus", body, set=lines,
+                            programs=border)[0]))
     elif command == "again":
         show(json.loads(ask("POST", "/nucleus", set=lines)[0]))
     elif command == "file" and files:

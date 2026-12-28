@@ -21,11 +21,13 @@ static __attribute__((aligned(16))) u8 stacks[OWN_STACKS][OWN_STACK];
 static struct task_state tss;
 
 /* ---- the segments (section 3.4.5) ---- */
-static u64 gdt[5] = {
+static u64 gdt[7] = {
     0,
     CODE_SEGMENT, /* 64 bits, for the kernel */
     0x00cf92000000ffffull, /* data */
-    /* two words for the task state segment, filled in below */
+    0, 0, /* two words for the task state segment, filled in below */
+    0x00cff2000000ffffull, /* data for programs */
+    0x00affa000000ffffull, /* code for programs */
 };
 
 /* ---- the 256 functions (section 7.14.1) ---- */
@@ -41,7 +43,9 @@ struct gate trap_gate(u32 trap, u64 entries) {
                      : trap == TRAP_NMI           ? NMI_STACK
                      : trap == TRAP_MACHINE_CHECK ? 3
                                                   : 0,
-        .kind = 0x8e, /* present; other interrupts wait meanwhile */
+        /* present; other interrupts wait meanwhile. Only one of them may be
+         * caused by a program with an instruction for it. */
+        .kind = trap == TRAP_CALL ? 0xee : 0x8e,
         .address_middle = (u16)(function >> 16),
         .address_high = (u32)(function >> 32),
     };
@@ -51,6 +55,8 @@ struct __attribute__((packed)) table_pointer {
     u16 last_byte;
     u64 address;
 };
+
+void traps_save_to(struct trap *t) { tss.stack_from_user[0] = (u64)(t + 1); }
 
 void traps_start(void) {
     for (int i = 0; i < OWN_STACKS; i++)

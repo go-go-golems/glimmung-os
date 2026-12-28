@@ -3,6 +3,8 @@
  * (https://sqlite.org/vtab.html). If it runs meanwhile, the first and the last
  * row are from different moments. */
 #include "../../boot/symbols.h"
+#include "../../nucleus/execution/process.h"
+#include "../../nucleus/ipc/endpoint.h"
 #include "../../nucleus/memory/frames.h"
 #include "../../out/sqlite/sqlite3.h"
 #include "../look.h"
@@ -138,6 +140,69 @@ static void frame_column(struct place *p, sqlite3_context *c, int column) {
         put_text(c, use ? use : taken ? "given out" : "free");
 }
 
+/* ---- processes and requests ----
+ *
+ * Both are arrays in the nucleus. A place that is not in use gives a row of
+ * nulls, so ask with "where number is not null". */
+static u64 count_processes(struct place *p) { return PROCESSES; }
+static u64 count_requests(struct place *p) { return REQUESTS; }
+
+static int read_row(const char *array, u64 n, void *to, u64 bytes) {
+    u64 at = symbol_address(&nucleus->image, array);
+    return at && look(nucleus->boot->tables, at + n * bytes, to, bytes) ==
+                     bytes;
+}
+/* the number of the process at this address in the nucleus */
+static void put_process(sqlite3_context *c, const struct process *at) {
+    u32 number;
+    if (at && look(nucleus->boot->tables,
+                   (u64)at + offsetof(struct process, number), &number,
+                   sizeof number) == sizeof number)
+        sqlite3_result_int64(c, number);
+    else
+        sqlite3_result_null(c);
+}
+
+static void process_column(struct place *p, sqlite3_context *c, int column) {
+    static const char *const states[] = { "new", "ready", "waits", "ended" };
+    static struct process r;
+    if (!read_row("the_processes", p->n, &r, sizeof r) || !r.in_use) {
+        sqlite3_result_null(c);
+        return;
+    }
+    r.name[sizeof r.name - 1] = 0;
+    switch (column) {
+    case 0: sqlite3_result_int64(c, r.number); return;
+    case 1: put_text(c, r.name); return;
+    case 2: put_text(c, r.thread <= THREAD_ENDED ? states[r.thread] : 0); return;
+    case 3: sqlite3_result_int64(c, r.space.pages); return;
+    case 4: sqlite3_result_int64(c, r.space.most); return;
+    case 5:
+        sqlite3_result_int64(
+            c, (i64)(r.used / (nucleus->boot->ticks_per_ms / 1000)));
+        return;
+    case 6: put_process(c, r.creator); return;
+    case 7: sqlite3_result_int64(c, (i64)r.registers.rip); return;
+    }
+}
+
+static void request_column(struct place *p, sqlite3_context *c, int column) {
+    static const char *const states[] = { "queued", "taken", "answered",
+                                          "expired", "unknown" };
+    static struct request r;
+    if (!read_row("the_requests", p->n, &r, sizeof r) || !r.number) {
+        sqlite3_result_null(c);
+        return;
+    }
+    switch (column) {
+    case 0: sqlite3_result_int64(c, (i64)r.number); return;
+    case 1: put_text(c, r.state <= GONE_UNKNOWN ? states[r.state] : 0); return;
+    case 2: put_process(c, r.client); return;
+    case 3: put_process(c, r.taker); return;
+    case 4: sqlite3_result_int64(c, r.bytes); return;
+    }
+}
+
 static const struct table {
     const char *name, *columns;
     u64 (*count)(struct place *p); /* and prepares the reading */
@@ -147,6 +212,11 @@ static const struct table {
                     " name text)", count_processors, processor_column },
     { "frames", "create table t(address int, taken int, use text)",
       count_frames, frame_column },
+    { "processes", "create table t(number int, name text, state text,"
+                   " pages int, most int, us int, creator int, at int)",
+      count_processes, process_column },
+    { "requests", "create table t(number int, state text, client int,"
+                  " taker int, bytes int)", count_requests, request_column },
 };
 
 /* ---- what SQLite wants from every such table ---- */

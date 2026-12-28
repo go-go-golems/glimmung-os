@@ -28,10 +28,11 @@ const char *nucleus_check(const struct boot_info *ours, const void *file,
  *    Its memory stays as it was, so its last words can still be read. */
 const char *nucleus_stop(struct nucleus *n, const struct boot_info *ours);
 /* 3. Puts the new one into memory and starts it on the first of the processors
- *    that we do not use ourselves. settings is a text of lines "key=value" in
+ *    that we do not use ourselves. It gets these programs. settings is a text of lines "key=value" in
  *    the memory that DIRECT shows. */
 const char *nucleus_start(struct nucleus *n, const struct boot_info *ours,
-                          const void *file, u64 bytes, const char *settings);
+                          const void *file, u64 bytes, const char *settings,
+                          const void *programs, u64 programs_bytes);
 
 /* The number of its build, as in its log */
 void nucleus_build(const struct nucleus *n, char name[17]);

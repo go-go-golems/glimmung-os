@@ -4,6 +4,8 @@
  * the monitor compares its own with that in the file of a new nucleus. */
 #include "../../boot/bootinfo.h"
 #include "../../boot/crash.h"
+#include "../../nucleus/execution/process.h"
+#include "../../nucleus/ipc/endpoint.h"
 #include "../../nucleus/memory/frames.h"
 #include "events.h"
 #include "layout.h"

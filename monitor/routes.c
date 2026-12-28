@@ -202,6 +202,9 @@ static void write_settings(const char *first) {
 
 /* The order matters: what the old nucleus has written can be read only after it
  * writes no more, and before the new one takes its memory. */
+static const u8 *programs;
+static u64 programs_bytes;
+
 static const char *start(const void *file, u64 bytes, const char *lines) {
     const char *wrong = nucleus_check(boot, file, bytes);
     if (!wrong) wrong = nucleus_stop(nucleus, boot);
@@ -209,7 +212,8 @@ static const char *start(const void *file, u64 bytes, const char *lines) {
         routes_watch_nucleus();
         history_run_ends();
         write_settings(lines);
-        wrong = nucleus_start(nucleus, boot, file, bytes, settings);
+        wrong = nucleus_start(nucleus, boot, file, bytes, settings, programs,
+                              programs_bytes);
         history_run_begins(settings);
     }
     if (wrong) log("monitor: the nucleus does not run: %s\n", wrong);
@@ -217,23 +221,35 @@ static const char *start(const void *file, u64 bytes, const char *lines) {
 }
 
 const char *routes_first_nucleus(void) {
-    return start((const void *)(DIRECT + boot->bundle), boot->bundle_bytes, "");
+    programs = (const u8 *)(DIRECT + boot->bundle);
+    programs_bytes = boot->bundle_bytes;
+    return start((const void *)(DIRECT + boot->next_kernel),
+                 boot->next_kernel_bytes, "");
 }
 
 void routes_watch_nucleus(void) {
     if (nucleus_watch(nucleus)) history_run_crashed();
 }
 
-/* The body is the file of a nucleus, or empty: the same one again. set=LINES
- * are settings for it. */
+/* The body is the file of a nucleus, or empty: the same one again. If programs=N
+ * is there, its bytes from N on are the programs. set=LINES are settings. */
 static void replace(const struct request *q, struct answer *a) {
     char lines[256] = "";
     query_text(q, "set", lines, sizeof lines);
     const void *file = q->bytes ? q->body : nucleus->image.file;
     u64 bytes = q->bytes ? q->bytes : nucleus->image.bytes;
     upload_news = 0;
+    const u8 *old = programs;
+    u64 old_bytes = programs_bytes, border = query_number(q, "programs", 10, 0);
+    if (q->bytes && border && border < bytes) {
+        programs = q->body + border;
+        programs_bytes = bytes - border;
+        bytes = border;
+    }
     const char *wrong = start(file, bytes, lines);
     if (wrong) {
+        programs = old;
+        programs_bytes = old_bytes;
         complain(a, 409, wrong);
         return;
     }

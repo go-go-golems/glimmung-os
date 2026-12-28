@@ -127,7 +127,53 @@ test_refuse() {
     cmp AGENTS.md "$out/not-a-card" && [ $bad = 0 ]
 }
 
+# ---- programs, without a monitor ----
+# shows DEMO: init is content, and all memory has come back
+shows() {
+    boots "init: $1: good" "demo=$1" || return 1
+    log=out/run/test-$name/serial.txt
+    ! grep "nucleus: .* fault\|I stop here" "$log" &&
+        awk '/frames are free, / { before = $2 } /end of run, / { after = $5 }
+            END { exit !(before && before == after) }' "$log"
+}
+test_replace() { shows replace && grep "version changed 100 times" \
+    "out/run/test-$name/serial.txt"; }
+test_wrong() { shows wrong && grep "after 999 questions the count is 1000" \
+    "out/run/test-$name/serial.txt"; }
+test_trouble() { shows trouble; }
+test_turns() { shows turns; }
+test_thousand() { shows thousand; }
+test_fates() { shows fates; }
+# another program in the bundle, and the same nucleus, byte for byte
+test_same_nucleus() {
+    cp out/card/nucleus.elf "$out/$name.elf"
+    rm -rf "$out/$name-tree"
+    mkdir -p "$out/$name-tree/out"
+    cp -r abi arch boot lib monitor nucleus programs tools vendor \
+        "$out/$name-tree/"
+    cp -r out/sqlite "$out/$name-tree/out/"
+    cp programs/trouble.c "$out/$name-tree/programs/newcomer.c"
+    "$out/$name-tree/tools/build.sh" &&
+        grep -q newcomer "$out/$name-tree/out/card/programs.bin" &&
+        cmp "$out/$name.elf" "$out/$name-tree/out/card/nucleus.elf"
+}
+
 # ---- two kernels: these need a second processor ----
+# the way of one request, and who is there at this moment
+test_programs() {
+    PROCESSORS=2 serves demo=stay
+    says=out/run/test-$name/says.txt
+    glim state && glim sql "select name, state from processes
+        where number is not null" >"$says"
+    glim again demo=fates && sleep 0.5 &&
+        glim sql "select group_concat(event) as way from (select event
+            from events where run = 2 and a = (select min(a) from events
+            where run = 2 and event = 'fate') and event in
+            ('send', 'took', 'reply', 'fate') order by seq)" >>"$says"
+    cat "$says"
+    [ "$(grep -c "^trouble *ready" "$says")" = 2 ] &&
+        grep "^init *waits" "$says" && grep "^send,took,fate$" "$says"
+}
 # the monitor starts the nucleus, and we read the nucleus's log through it
 test_two() {
     PROCESSORS=3 boots "the nucleus begins on processor 1" monitor=on &&

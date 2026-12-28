@@ -5,6 +5,7 @@
  * walked that somebody else maintains, and the record, the text and the stack
  * have their places from the beginning. */
 #include "faults.h"
+#include "../../arch/x86_64/alarm.h"
 #include "../../arch/x86_64/cpu.h"
 #include "../../arch/x86_64/processor.h"
 #include "../../boot/crash.h"
@@ -81,6 +82,12 @@ void trap(struct trap *t) {
         stop_wait(t);
         return;
     }
+    /* The alarm of a kernel that sleeps. It looks at the time by itself. */
+    if (t->vector == TRAP_ALARM) {
+        alarm_taken();
+        return;
+    }
+    if (t->vector == TRAP_SPURIOUS) return;
     event(EVENT_TRAP, t->rip, t->vector);
     if (t->vector == TRAP_BREAKPOINT) {
         log("%s: breakpoint before %llx\n", kernel_name, t->rip);

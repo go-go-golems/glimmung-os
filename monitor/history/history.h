@@ -46,7 +46,7 @@ int history_do(const char *statements);
 int history_says(const char *statement, const char *text);
 i64 history_number(const char *statement);
 /* the same tables in another database, and the view "differences" */
-enum { HISTORY_FORM = 1 }; /* changes with the tables */
+enum { HISTORY_FORM = 2 }; /* changes with the tables */
 int history_make_tables(const char *database);
 int history_make_differences(const char *database);
 /* If that database has used 90 % of its pages: removes some of the oldest

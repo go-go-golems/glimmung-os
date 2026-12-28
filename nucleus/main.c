@@ -3,6 +3,7 @@
 #include "../lib/kernel/events.h"
 #include "../lib/kernel/log.h"
 #include "../lib/kernel/start.h"
+#include "execution/process.h"
 #include "memory/frames.h"
 #include "trials.h"
 
@@ -40,7 +41,7 @@ _Noreturn void kernel_main(u64 record) {
         else
             trial_start(trial, boot);
     }
-    event(EVENT_END, 0, 0);
-    log("nucleus: end of run\n");
-    stop_here();
+    const char *wrong = process_first(boot);
+    if (wrong) log("nucleus: the first program does not run: %s\n", wrong);
+    processes_run();
 }

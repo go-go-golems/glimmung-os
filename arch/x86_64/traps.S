@@ -37,7 +37,26 @@ save_all:
 	push	%r15
 	mov	%rsp, %rdi	/* struct trap * */
 	cld
+	testb	$3, 144(%rsp)	/* its cs: at which level was it? */
+	jnz	1f
 	call	trap
+	jmp	go_on
+	/* A program. Its registers are safe where they are, and nothing that is
+	 * on the kernel's stack is needed any more (STACK_TOP). An NMI is for the
+	 * monitor, which wants to go on exactly here. */
+1:	cmpq	$2, 120(%rsp)
+	jne	2f
+	call	trap
+	jmp	go_on
+2:	mov	$0xffffffffc0000000, %rsp
+	xor	%ebp, %ebp
+	.weak	program_stopped
+	call	program_stopped
+
+	.globl	program_goes_on
+program_goes_on:
+	mov	%rdi, %rsp
+go_on:
 	pop	%r15
 	pop	%r14
 	pop	%r13

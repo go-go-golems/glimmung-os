@@ -27,8 +27,8 @@ WhenToUse: Read before working in nucleus/execution, nucleus/ipc, nucleus/memory
 
 This guide is for milestone M3. It assumes that you know C. It explains what a
 kernel has to do for programs, and how ours will do it. Everything here is a
-plan. Section 12 lists the steps, and section 14 will say what came out
-differently.
+plan. Section 13 lists the steps. When they are done, a last section will say what
+came out differently.
 
 ## 1. What will work at the end?
 
@@ -251,7 +251,9 @@ least gets the next turn. Two details are needed:
 
 - **Sleep is not saved up.** Otherwise a program that has slept for an hour could
   keep the processor for an hour. When somebody wakes, their account is raised to at
-  least the lowest one among those that are ready, less one turn.
+  least the lowest one among the others that are ready, less one turn (and never
+  below 0). If nobody else is ready, it stays as it is. A new process begins with
+  the lowest account of those that are ready.
 - **The account belongs to the process**, not to the thread. Otherwise a program
   could get more by having more threads.
 
@@ -276,7 +278,8 @@ waiting ends the `hlt` at once.
      wake threads whose time has come
      next = the ready thread with the smallest account
      if there is one:  set the alarm, go to it
-     otherwise:        set the alarm, sti; hlt; cli, and look again
+     otherwise:        set the alarm if somebody waits for a time,
+                      sti; hlt; cli, and look again
 ```
 
 ## 6. Messages
@@ -346,8 +349,8 @@ The two ends at the bottom are different answers. `EXPIRED` means: nobody has se
 the request, and you may send it again. `UNKNOWN` means: somebody has taken it, and
 it may have had an effect.
 
-**R7 is a right to answer once.** It contains the number of the request, and the
-nucleus notes which process has taken it. If another process uses this number, or the
+**R7 is a right to answer once.** It is the number of the request, which is never
+used again while this nucleus runs. The nucleus notes which process has taken it. If another process uses this number, or the
 same one twice, the answer is refused. So a counter that was replaced cannot answer
 requests of its successor, and a late answer to a request that has expired goes
 nowhere.
@@ -421,7 +424,8 @@ and `init` for the others.
 ## 9. All calls
 
 ```c
-/* abi/calls.h: the nucleus and all programs are compiled with this */
+/* abi/calls.h: the nucleus and all programs are compiled with this. A handle is an
+ * i64, and all of these return a refusal below 0 */
 handle process_create(const char *name, u32 most_pages);
 int    memory_add(handle process, u64 address, u64 bytes, u32 rights,
                   const void *from, u64 from_bytes);
@@ -435,7 +439,7 @@ handle grant(handle process, handle mine, u32 rights);  /* its handle */
 int    revoke(handle process, handle its);
 int    handle_close(handle mine);
 
-u64    send(handle endpoint, const void *from, u64 bytes, u64 until);
+i64    send(handle endpoint, const void *from, u64 bytes, u64 until);
 int    collect(u64 request, void *to, u64 room);
 int    take(handle endpoint, void *to, u64 room, u64 *right);
 int    reply(u64 right, const void *from, u64 bytes);
@@ -452,12 +456,64 @@ which one. Before it lets the thread sleep, it looks whether one of these is tru
 already. As the nucleus is never interrupted, nothing can happen between looking and
 sleeping.
 
-## 10. What the history shows
+## 10. The rules in detail
+
+A reader of the first draft asked what happens in many cases that it left open. These
+are the answers, and the tests check them.
+
+**Results.** Every call returns one signed number of 64 bits. Below 0 is a refusal.
+Handles and numbers of requests are above 0. Times are nanoseconds since the start of
+the machine, as `clock_now()` returns them, and always a point in time and never a
+length.
+
+**Rights.** There are three: `SEND`, `TAKE` and `MANAGE`. Whoever creates an object gets
+a handle with all of them. `grant`, `revoke` and `endpoint_bind` need `MANAGE` for the
+object, and `grant` cannot give more than the giver has. Everything that is done to a
+process needs `MANAGE` for it.
+
+**The receiver.** `take` needs both: a handle with `TAKE`, and to be the receiver at
+this moment. `endpoint_bind` alone gives no handle.
+
+**How long things live.**
+
+| Thing | It ends when |
+|---|---|
+| Endpoint | the last handle to it is closed. Requests that wait there become `EXPIRED` |
+| Request | the client has collected its result, or the client ends |
+| Process | it ends, or is stopped. Its *report* stays until its creator closes the handle |
+| Children | their creator ends: they end, too. So nobody is left without an owner |
+
+**A process that was not started yet** has the state `NEW`. It can be stopped like
+others. `process_stop` returns when everything is given back.
+
+**Requests.**
+
+- They are taken in the order in which they were sent.
+- 4096 bytes at most. If the memory for the answer to `take` or `collect` is too small
+  or not there, the call is refused, and the request stays as it was.
+- A process can have 16 at a time. So answers that nobody collects are limited.
+- `collect` returns the number of bytes, or the refusal `EXPIRED` or `UNKNOWN`. Each of
+  these three frees the request. Before that it returns `NOT_YET`.
+- At each entry into the nucleus, time comes first. A request whose time is over is
+  retired before the call is looked at. An answer that comes at the same moment is late.
+- A late `reply` returns `NO_SUCH_REQUEST`. The receiver learns nothing else.
+
+**wait** reports one thing, in this order: a request of mine that has its end, a child
+that has ended and whose report I have not read, an endpoint that I receive for and
+that is not empty, the time. It reports the same thing again until I have dealt with it.
+So nothing gets lost if a program ignores an answer.
+
+**A frame of a request** counts against the client's limit of pages until the request is
+freed.
+
+## 11. What the history shows
 
 New kinds of events: `begin` and `over` for a process, `run` when the processor goes
 to another process, `send`, `took`, `reply`, `fate` when a request ends without an
-answer. Each event gets the number of the process that caused it, and `a` is the
-number of the request. So this question works in M3:
+answer. Each event gets the number of a process, and `a` is the
+number of the request. The process is the one that has made the call. For `fate` it is
+the client. `run` below is the number of the nucleus's whole run, as in every table of
+the history. So this question works in M3:
 
 ```sql
 select ns, process, event from events where run = 13 and a = 7
@@ -467,7 +523,7 @@ select ns, process, event from events where run = 13 and a = 7
 The live tables get two more: `processes` with their state, pages and time, and
 `requests`.
 
-## 11. Decisions
+## 12. Decisions
 
 - **One kernel stack, and records instead of stopped functions.** The other way is
   easier for calls that wait several times. Ours have one wait. *Consequence:* no
@@ -483,7 +539,7 @@ The live tables get two more: `processes` with their state, pages and time, and
 - **No fractions for programs yet.** SSE stays off, so its registers need not be
   saved. A program that uses it is ended. M4 needs it for JavaScript.
 
-## 12. The steps
+## 13. The steps
 
 Each step can be tried, and each has a test in `tests/run.sh`.
 
@@ -505,13 +561,13 @@ Each step can be tried, and each has a test in `tests/run.sh`.
 The tests have to be able to fail. A counter that answers one time too much is part of
 the bundle for this purpose, and the client has to find it.
 
-## 13. What this does not show
+## 14. What this does not show
 
 One processor, no devices, no large data. Time in a simulator says little about time
 on the laptop. The laptop's firmware can leave settings behind that QEMU does not
 have. All of it has to be repeated there.
 
-## 14. Where to look
+## 15. Where to look
 
 | Question | File |
 |---|---|

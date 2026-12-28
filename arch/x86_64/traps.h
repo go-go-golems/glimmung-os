@@ -13,6 +13,9 @@ enum {
     TRAP_PAGE_FAULT = 14,
     TRAP_MACHINE_CHECK = 18,
     TRAP_NMI = 2,
+    TRAP_ALARM = 0x40, /* alarm.h */
+    TRAP_SPURIOUS = 0xff, /* the APIC has changed its mind */
+    TRAP_CALL = 0x80, /* a program wants something: int $0x80 */
     TRAPS = 256
 };
 
@@ -40,6 +43,18 @@ void trap(struct trap *t);
 /* Tells the processor about the 256 functions. */
 void traps_start(void);
 
+/* ---- programs ----
+ *
+ * When a program is interrupted, for whatever reason, its registers go directly
+ * into the structure that was named last here. It has to begin at a multiple of
+ * 16, because the processor rounds its end down to one (section 7.14.2). */
+void traps_save_to(struct trap *t);
+/* Then this is called, on an empty stack. It must not return. A kernel without
+ * programs has none. */
+_Noreturn void program_stopped(struct trap *t) __attribute__((weak));
+/* Goes on with the program that has these registers. */
+_Noreturn void program_goes_on(const struct trap *t);
+
 /* ---- the tables that the processor reads at a trap. The monitor looks at
  * those of the nucleus before it interrupts it. ---- */
 struct gate { /* an entry of the interrupt descriptor table, "idt" */
@@ -53,6 +68,8 @@ enum { TRAP_ENTRY = 16 }; /* bytes of code for each of the 256 functions */
 struct gate trap_gate(u32 trap, u64 entries);
 
 enum { KERNEL_CODE = 0x08, KERNEL_DATA = 0x10, TASK_STATE = 0x18 };
+/* for programs; the lowest two bits are the level that they run at */
+enum { PROGRAM_DATA = 0x28 | 3, PROGRAM_CODE = 0x30 | 3 };
 /* the entry at KERNEL_CODE in the global descriptor table, "gdt". The processor
  * sets the second constant in it as soon as it uses the segment. */
 #define CODE_SEGMENT 0x00af9a000000ffffull
