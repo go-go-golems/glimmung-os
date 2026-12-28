@@ -23,6 +23,8 @@ WhenToUse: Review the first lessons and the evidence behind each decision.
 
 # One request through Glimmung
 
+This is the original nucleus study. Use the [system roadmap](02-glimmung-os-roadmap-and-implementation-guide.md) for the current design, implementation order and milestones.
+
 ## What should still run when a service fails?
 
 Suppose a client asks a counter to add one. Stop the counter while the client

@@ -1,5 +1,5 @@
 ---
-Title: What belongs in the nucleus
+Title: Glimmung OS roadmap and system design
 Ticket: GLIM-NUCLEUS
 Status: active
 Topics:
@@ -7,33 +7,45 @@ Topics:
 DocType: index
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/design-doc/02-glimmung-os-roadmap-and-implementation-guide.md
+      Note: Parent design and roadmap for implementation tickets
 ExternalSources: []
-Summary: "Review the proposed educational nucleus before implementation."
-LastUpdated: 2026-12-27T20:16:15.592955162-05:00
-WhatFor: ""
-WhenToUse: ""
+Summary: The educational operating system from UEFI to self-hosting, with JavaScript, headless HTTP development and Blink.
+LastUpdated: 2026-12-27T20:38:32.16939449-05:00
+WhatFor: Coordinate the seven implementation milestones and their child tickets.
+WhenToUse: Start here to understand the design or select the next milestone.
 ---
 
-# What belongs in the nucleus
+# Glimmung OS roadmap and system design
 
+Read the [roadmap and implementation guide](design-doc/02-glimmung-os-roadmap-and-implementation-guide.md)
+first. Follow one service from a declaration to a remote call, through
+replacement, and finally onto a Blink desktop. Sections 13 and 14 map the
+source tree and the demonstrations that define each milestone.
+
+The [seven roadmap tasks](tasks.md) remain open. Start with M1, the
+first observable headless boot. Each implementation gets its own ticket.
 [One request through Glimmung](design-doc/01-one-request-through-glimmung.md)
-is the design for review. The decision is whether to start with a single
-CPU, isolated programs, deadline-based waits and a replaceable counter
-supervised in user mode. Implementation awaits confirmation.
+records the original investigation of the privileged boundary.
+
+The [unlisted Gist](https://gist.github.com/wesen/92f317e1d827a9bba4a8811dbeb7216f)
+and the PDF in `/ai/2026/12/27/GLIM-NUCLEUS` on reMarkable are snapshots
+of guide 02. Use the local guide for subsequent revisions.
 
 ## Repeat the experiments
 
-From this directory, run the following with Python 3.
+Run from this directory. Supply a trusted F12 checkout to the Node script.
+The third exercise executes code from that checkout in the host process.
 
 ```sh
 python3 -I scripts/01-dependencies.py sources/edges.txt
 python3 -I scripts/02-at-the-cut.py
+node scripts/03-counter.mjs /path/to/2026-12-24--f12-os
 ```
 
-The [dependency results](sources/dependencies.txt) include the objects
-excluded during extraction. The [interruption results](sources/at-the-cut.txt)
-show when retry duplicates an effect. The [diary](reference/01-diary.md)
-records sources, commands and limits.
+- [Dependency graph](sources/dependencies.txt) shows which objects the old message code reaches.
+- [Receiver loss](sources/at-the-cut.txt) shows where retry duplicates an effect.
+- [Service experiment](sources/counter.txt) records the generated JS client, documentation, fragment, setting and startup checks.
 
-[Tasks](tasks.md) · [Changelog](changelog.md)
+[Diary](reference/01-diary.md) · [Changelog](changelog.md)

@@ -269,3 +269,294 @@ Separated the old echo workload from the new counter example. Rechecked
 the affected sections together. The two scripts and source graph are
 ticket evidence only. `docmgr doctor --ticket GLIM-NUCLEUS --stale-after 30`
 reported all checks passed. The scope confirmation remains open.
+
+## Step 4: Make the ticket the system roadmap
+
+Manuel approved the revised direction. The first headless development
+session now determines the boot dependencies. The previous document
+remains an investigation of the nucleus. The new guide owns the sequence
+of milestones and the system boundary.
+
+### Prompt context
+
+**User prompts (verbatim)**
+
+> this needs to become a real full fledged OS, no compromise, so we don't have to handhold either. We need a clean composable core that is based aorund this core idea of having JS as a primitive (and later a compiler as a primitive), HTTP as a development "UART" so that we can interact with the system right from the getgo, even before having a real screen, and the use of Blink/Chromium as a UI toolkit used by all.
+>
+> How would you change your assessment (answer concisely).
+>
+> Also, sketch out the code structure (files, APIs)
+
+> Perfect, Create  a detailed analysis / design / implementation guide that is for a new intern, explaining all the parts of the system needed to understand what it is, with prose paragraphs and bullet point sand pseudocode and diagrams and api references and file references. It should be very clear and technical. Store in the ticket and the nupload to remarkable.
+>
+>
+> This is going to be the roadmap + overall design ticket, so be very expansive but also know that the individual tasks will get their own ticket, and we will have time to adjust things as we build out and don't need to figure out every little detail.
+>
+> Create the roadmap milestones in the tasks of the ticket as well.
+
+**Interpretation and intent** • Deliver the overall roadmap, preserve the
+reasoning from 01be4e1 and leave the individual implementations for child
+tickets. Mark the scope decision complete, no implementation boxes.
+
+### What I did
+
+Used docmgr to retitle the index, add guide 02 and add M1 through M7.
+Read the USB, network, grammar, VM, store, browser and database sources
+at F12 204af8b2043e34359b91bdc8f08ee2b174cc08c1, plus the reports on
+two browsers, compilation and self-hosting in go-go-parc b440fa66ba1d.
+
+### Why
+
+An HTTP server implemented solely as a JS service cannot explain why
+the JS service failed to launch. The first network path must be native.
+USB DMA safety is therefore a dependency of M3, even though most drivers
+come in M5.
+
+### What worked
+
+Node v24.18.0 accepted a module with top-level await with
+`node --input-type=module --check`. A short Node probe loaded the F12
+grammar and returned one service with a call labeled "fn 1" and a separate
+handler. Installed `remarquee upload bundle --help` lists the destination,
+name, table of contents and non-interactive options.
+
+### What didn't work
+
+No failure in setup. The fresh tree contains no loader or runtime to test.
+
+### What I learned
+
+The two-browser report records an upload changing the origin check even
+when the source matched. Give presentation authority to the selected
+instance and revoke it on replacement.
+
+### What was tricky to build
+
+M1 and M2 must remain diagnosable before TCP exists. Preserve first-entry
+records and a last-resort reset path. Separate those from live control.
+
+### What warrants a second pair of eyes
+
+Review the line between local UI authority and remote developer authority,
+and the scope of the first compiler versus full self-hosting.
+
+### What should be done in the future
+
+Maintain this parent ticket across the seven child milestones.
+
+### Code review instructions
+
+Read guide 02 first, compare the milestone names with tasks.md, then run
+the ticket experiments from the index.
+
+### Technical details
+
+The new guide proposes interfaces. F12 results only establish prior
+behaviour. No new hardware run.
+
+## Step 5: Exercise the existing language and review the guide
+
+The part worth reusing crosses the service, generated client, HTTP routes
+and the editor. I traced those boundaries and ran the existing generators
+before deciding which parts the new runtime has to change.
+
+### Prompt context
+
+**User prompts (verbatim)**
+
+> i think we havr a more detailed API url scheme no? we'll add more languages later, and we have src/docs for both eval and import, no?
+
+> Remember the guidelines for JS API are following, but really I think we should take over as much as we can, I think it's already pretty good:
+>
+> Create a JS API based on a fluent builder pattern around a core grammar of composable components that can be customized with lambdas (that can be run at build time, but also at runtime depending on the component / grammar), with an IR / DAG pattern, or a more direct one (say, mutations) if used for runtime stuff like an agent interacting with the environment. You don't need to build your own parser or interpreter, JS even if not sandboxed is fine. The JS can define parameters (sliders, etc...). Implementation can use proxy objects to return better diagnostics when the API is used improperly. You can use "fragments" to extend individual components methods / attributes.
+>
+>
+> Also allow  different objects / constructs to take a doc() method with object doc({}) or doc(x => ...) in order to have dynamic docs, to do rich doc / highlights / autocomplete / etc...
+
+**Interpretation and intent** • Preserve the language and its tests.
+Separate the language of a client from the language accepted at an
+evaluator. Keep the native recovery path independent of either.
+
+### What I did
+
+Read `js/services/web/service.js:581–634`, `js/host.js:26–65,389–392`,
+`js/bench.js:1039–1098`, the grammar and the generators in the checkout
+identified in step 4. Ran `node scripts/03-counter.mjs F12_ROOT` from
+the ticket with the trusted checkout as F12_ROOT. The recorded output
+is `sources/counter.txt`.
+
+### Why
+
+A shape in a document can look convincing even if the existing builder
+rejects it. Exercise real declarations and dynamic descriptions first.
+
+### What worked
+
+The generated JS client called a local handler and returned 41. The
+fragment read the changed state. The live description changed with it.
+The client signature, evaluator scope and executable source differed as
+expected. The Scheme, Lisp and Go generators included the method name.
+
+### What didn't work
+
+The first jobs declaration combined a setting with no way to change it.
+The Node command stopped in the grammar with this diagnostic.
+
+```text
+Misuse: setting "target": there is no call "target" to change it
+  at jobs.js:73
+```
+
+Added the missing call and kept a failing fixture as an assertion.
+
+### What I learned
+
+The service has `/docs`. Each language branch uses `/doc`. The old
+router already uses both import paths for the other generated languages.
+Its evaluation source handler is specific to JS. An evaluator with no
+service script can still publish useful documentation.
+
+### What was tricky to build
+
+The local client fixture must bind the handler from the very declaration
+it just evaluated. It checks generated code and live docs without assuming
+that any new interprocess transport is running.
+
+### What warrants a second pair of eyes
+
+Check that discovery exposes only authorized resources. Distinguish
+documentation of a sandbox from permission to execute a line inside it.
+
+### What should be done in the future
+
+Run the generators' own tests in the new tree when they move. Exercise
+actual clients in each language before claiming interoperability.
+
+### Code review instructions
+
+Compare the guide's counter declaration and fragment to the script. Read
+the resource table alongside the old router. Follow request 7 past
+delivery and identify the point after which replay is unsafe.
+
+### Technical details
+
+Simulated newcomer review before editing guide 02, not an independent
+reader test. The request diagram and the crash table explained why the
+client survives a version change. The following gaps remained.
+
+- Section 4 named a revocation input with no corresponding output.
+  Make the parent and child rights explicit and show how the receiver
+  takes a request. The new ABI is a proposal.
+- Section 5 asked for a description from a stopped process. Separate
+  starting the restricted process from activating the service, following
+  the two phases in `js/host.js`.
+- Section 6 showed a live call and a declaration but omitted the
+  installation step. Add an example and distinguish the existing
+  `use` binding from proposed management operations. Preserve
+  `call(id)` in the experiment as in the existing host.
+- Section 7 mixed a host fixture with HTTP resource names. Label which
+  text was generated locally, and show the addresses for one service
+  together. Section 13 named two boot headers. Keep a single definition.
+- The index still asked for confirmation. Direct readers to the current
+  guide and mark the older study as background.
+
+### Revision and validation
+
+Revised the native API, activation sequence, JS example progression,
+porting notes and route examples. Rechecked those changes against the
+request and replacement traces, reading list and milestone demonstrations.
+The management example keeps `bench.service` and `services.counter.eval`.
+The new supervisor replaces the original privileged destination. The
+guide uses `boot/bootinfo.h` as the one boot contract.
+
+The checks from the index matched the archived outputs. In particular,
+the client used `call(n.calls[0].run)`. The startup example put clock
+first, report last, and detected the added cycle. Ran the following
+additional test from the F12 root on revision `04c973355a6c`.
+
+```sh
+SHORT=1 tools/careful.sh node book/kern/devloop/host/describetest.mjs
+```
+
+`sources/describetest.txt` records 186 checks, 0 failed. The grammar and
+generator were unchanged since the reading-list revision. Eight JS blocks
+passed module syntax checking. Both JSON examples parsed. The service
+declarations match the executable example. Local ticket links resolved,
+all seven headings matched the open tasks and ticket doctor passed.
+No HTTP listener, new nucleus or device driver was exercised.
+
+## Step 6: Deliver the roadmap
+
+The audience for the same Markdown now includes a local reader, an
+unlisted Gist and the reMarkable cloud.
+
+### Prompt context
+
+**User prompts (verbatim)**
+
+> open in `md-view view` when done
+
+> and gist the design doc too
+
+**Interpretation and intent** • Open the completed parent guide and
+share that file alone. Use the unlisted default since public listing
+was not requested.
+
+### What I did
+
+Checked `md-view view --help` for the foreground option and `gh gist
+create --help` for visibility. Uploaded guide 02 with `remarquee upload
+bundle`, created the Gist with `gh gist create` and opened the local file
+in `md-view view --foreground` under tmux session `glim-nucleus-guide`.
+
+### Why
+
+The earlier study and executable experiments stay in the ticket. The
+guide stands on its own and identifies the evidence and how to repeat it.
+
+### What worked
+
+```text
+OK: uploaded Glimmung OS Roadmap and Implementation Guide.pdf -> /ai/2026/12/27/GLIM-NUCLEUS
+```
+
+[Gist](https://gist.github.com/wesen/92f317e1d827a9bba4a8811dbeb7216f) matched all 101,369 bytes
+of the named local file. The desktop window manager reported
+`md-view: Glimmung OS roadmap and implementation guide`.
+
+### What didn't work
+
+The first comparison of `gh gist view URL --raw` to the file gave
+`differ: byte 1, line 1`. Selecting the Markdown filename explicitly
+with `-f` yielded identical content. No second upload was necessary.
+The first window search via xdotool returned no match. The process and
+title were present in `wmctrl -lp`.
+
+### What I learned
+
+The file-specific Gist read is suitable for a byte comparison. The
+cloud upload acknowledgement does not establish tablet sync.
+
+### What was tricky to build
+
+Keep the Markdown fixed for both remote copies and record delivery
+details in the ticket outside the delivered guide.
+
+### What warrants a second pair of eyes
+
+Review the milestone boundaries before opening the first child ticket.
+
+### What should be done in the future
+
+Attach child ticket links and real demonstrations as milestones land.
+
+### Code review instructions
+
+Start at the ticket index. Compare the five counter URLs in section 7
+with the two generator outputs and the evaluator documentation in
+`sources/counter.txt`.
+
+### Technical details
+
+An unlisted Gist can be read by anyone with its URL. The parent ticket
+stays active. M1 through M7 remain implementation work.

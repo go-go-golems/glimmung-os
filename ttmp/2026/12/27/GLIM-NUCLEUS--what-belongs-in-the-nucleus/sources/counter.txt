@@ -1,0 +1,22 @@
+js/import/src
+// counter 1, made from its description
+export default ({ ask, listen }) => ({
+  increment: (amount) => ask("increment", [amount]),
+});
+js/import/doc
+// counter 1
+/** Add amount and return the new count. */
+increment(amount: number): Promise<number>;
+js/eval/doc
+A line runs inside counter and can use:
+state      its variables: value
+increment() Add amount and return the new count.
+scheme client contains increment
+lisp client contains increment
+go client contains increment
+local result 41
+fragment read 41 live doc 41 completed.
+setting [{"name":"target","doc":{"text":"Desired completion percentage."},"label":"Goal","range":[0,100,1],"unit":"%"}]
+missing setter detected
+startup order clock jobs recorder report
+startup cycle detected
