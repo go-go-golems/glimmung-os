@@ -880,3 +880,7 @@ SCSI manuals in the earlier project under `reference/usb-storage/`.
 - **A card that comes late** is possible: the runs in memory are renumbered then,
   too. With a full memory this takes seconds, in which the monitor is deaf.
 - **The monitor grew** from 90,736 to 954,184 bytes. SQLite is nearly all of it.
+- **`differences` was right and useless.** Its first version was one `full join`,
+  for which SQLite used no index. Two runs with 7,000 events each took 1.8 s, and
+  a little more ended at the limit of two seconds. Two left joins take 5 ms, or
+  13 ms if a card is there. No test had compared runs of that size.

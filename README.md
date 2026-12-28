@@ -80,6 +80,8 @@ it, and what we would do again.
    (labs 5, 7 and 8)
 4. [Holding, reading and replacing a running kernel](reports/04-holding-reading-and-replacing-a-running-kernel.md)
    (labs 6 and 9)
+5. [What did the kernel do differently this time?](reports/05-what-did-the-kernel-do-differently-this-time.md)
+   (the history in SQLite; there is no lab for it yet)
 
 **A local web page** shows labs, reports, diaries and source side by side. Every
 name in the source and in the texts is a link:

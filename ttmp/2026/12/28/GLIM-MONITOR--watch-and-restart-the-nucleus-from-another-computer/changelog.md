@@ -53,3 +53,11 @@ Steps 5 and 6 in QEMU: the history of every run in SQLite, asked over HTTP, with
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/history/history.h — What the history offers
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/monitor/history/save.c — Rows go to the card, and earlier runs are found there
 - /home/manuel/code/wesen/go-go-golems/glimmung-os/tools/read-card — From the card to an ordinary database
+
+## 2026-12-28
+
+Report 05 is in the vault and in reports/. Trying its examples showed that the comparison of two large runs took too long; it takes 5 ms now. glim warns when compared runs have lost events.
+
+### Related Files
+
+- /home/manuel/code/wesen/go-go-golems/glimmung-os/reports/05-what-did-the-kernel-do-differently-this-time.md — How the history came about

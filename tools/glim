@@ -217,6 +217,15 @@ def main(command="", *words):
         show_answer(question(" ".join(words)))
     elif command == "differences":
         show_answer(question("select * from differences limit 200"))
+        lost = question("select run, lost from runs where lost > 0 "
+                        "order by run desc limit 2")["rows"]
+        last = question("select max(run) from runs")["rows"][0][0]
+        sys.stdout.flush()
+        for run, n in lost:
+            if run > last - 2:
+                print(f"glim: {n} events of run {run} were overwritten before "
+                      "the monitor saw them. They count as different here",
+                      file=sys.stderr)
     elif command == "events":
         follow_events("-f" in words)
     elif command == "history" and files:

@@ -316,6 +316,9 @@ test_full() {
         END { exit $4 != 209592 || runs != 50 || !empty || first != empty + 2 }' \
         "$out/$name-runs.txt" &&
         glim sql "pragma integrity_check" | grep ok &&
+        # with thousands of events in each run, this once took too long
+        glim differences >"$out/$name-says.txt" 2>&1 &&
+        grep "of run 50 were overwritten" "$out/$name-says.txt" &&
         ! grep "history: " "out/run/test-$name/serial.txt"
 }
 # a card that loses its power 5000 times, with the code of the monitor; and does

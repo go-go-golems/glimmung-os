@@ -24,7 +24,10 @@ static const char tables[] =
     "pragma %s.user_version=%d";
 /* What the last run did differently from the one before it. Time and processor
  * are left out, because they always differ. For four kinds of events, a is an
- * address, and people read those in hexadecimal digits. */
+ * address, and people read those in hexadecimal digits.
+ *
+ * Two left joins and not one full join, because SQLite uses no index for that
+ * one: with 7,000 events in each run it took 1.8 s, and this takes 5 ms. */
 #define SHOW_A(t) \
     " case when " t ".event in ('take', 'give', 'trap', 'trial')" \
     " then printf('%%x', " t ".a) else " t ".a end"
@@ -34,14 +37,17 @@ static const char differences[] =
     " before(run) as (select max(run) from runs"
     "  where run < (select run from last)),"
     " x as (select seq, event, a, b from events"
-    "  where run = (select run from last)),"
+    "  where run = (select run from last)"
+    "  and (select run from before) is not null),"
     " y as (select seq, event, a, b from events"
     "  where run = (select run from before))"
-    " select coalesce(x.seq, y.seq) as seq, x.event," SHOW_A("x") " as a, x.b,"
+    " select x.seq as seq, x.event as event," SHOW_A("x") " as a, x.b as b,"
     " y.event as event_before," SHOW_A("y") " as a_before, y.b as b_before"
-    " from x full join y on x.seq = y.seq"
-    " where (x.event is not y.event or x.a is not y.a or x.b is not y.b)"
-    "  and (select run from before) is not null"
+    " from x left join y on y.seq = x.seq"
+    " where x.event is not y.event or x.a is not y.a or x.b is not y.b"
+    " union all"
+    " select y.seq, null, null, null, y.event," SHOW_A("y") ", y.b"
+    " from y left join x on x.seq = y.seq where x.seq is null"
     " order by 1;";
 
 static const struct boot_info *boot;

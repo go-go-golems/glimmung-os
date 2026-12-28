@@ -608,3 +608,51 @@ The monitor finds its part of a card, saves new rows about once a second and at 
 
 ### Technical details
 - Partition: block 0 the mark, 1 and 2 the size, 3 to 4098 the log, then the database.
+
+## Step 13: The report, and what using the tool found
+
+A report for the vault tells how the history came about. As with the two before it, running its examples found mistakes that no test had seen. The worst one was in the question on its first page.
+
+### Prompt Context
+**User prompt (verbatim):** see Step 8
+**Assistant interpretation:** One report in the vault, one reading by DeepSeek, one revision, commit and push there. The guide was not given to the model, because the request says one review.
+**Inferred user intent:** Understand what was built, and what was wrong on the way, without reading the diary.
+**Commit (docs):** in the vault, "Tell how a kernel can say what it did differently"; here with this entry. The model's reading is `sources/newcomer-vault-report-history.md`.
+
+### What I did
+- `reports/05-what-did-the-kernel-do-differently-this-time.md`, an unchanged copy of the vault's note.
+- Tried every command and every claim of the report, also how to bring the old mistake of the ring back (15,235 mixed events).
+
+### Why
+- N/A
+
+### What worked
+- The model pointed at an overclaim: SQLite has no memory of its own, so a wild write in it is not caught. The guard catches an instruction that fails, and nothing else. The report says so now.
+
+### What didn't work
+- `glim: interrupted`, from `glim differences` with two runs of about 12,000 events. The view was a `full join` without an index. Measured on two runs with 5,120 and 7,374 events: 1,766 ms, and 5 ms as two left joins.
+- `frames` called six pages "given out", and one was right.
+- `settings` showed `trial=leak monitor=on trial=tidy`, although only the first `trial` counts.
+- After `select fail()`, a run that had crashed looked as if it were still running.
+- `card_full` passed twice and failed the third time: 80 runs bring between 436,000 and 488,000 events, and the limit is in between. Now there are 130 runs.
+- In my draft I had written the output of `select fail()` from memory. It was right, but only after I had repaired what it shows.
+
+### What I learned
+- My tests asked whether the comparison is right, with 200 events. Nobody had asked whether it ends.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- The view `differences` in `monitor/history/history.c`.
+
+### What should be done in the future
+- The page should warn about lost events, as `glim differences` does.
+- A lab for the history. The handbook ends with lab 9.
+- Another way of comparing, as soon as the nucleus uses several processors.
+
+### Code review instructions
+- `tests/run.sh history full`
+
+### Technical details
+- In the simulator the monitor stores about 5 % of 20 million events per second with a card, and up to 12 % without.
