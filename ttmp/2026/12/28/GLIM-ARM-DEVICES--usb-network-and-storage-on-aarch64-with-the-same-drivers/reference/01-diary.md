@@ -491,3 +491,40 @@ Report 11 covers this ticket and GLIM-ARM-UEFI. DeepSeek read the draft without 
 ### Remaining requirements and next action
 
 - Task 9pdt, the slow restarts.
+
+## Step 9: The slow restarts were a sleeping QEMU
+
+The open point of step 6 is explained as far as our side goes. The order to reset arrives, and the main
+loop of QEMU 10.2.1 sleeps through it until something else wakes it.
+
+### Prompt Context
+
+**User prompt (verbatim):** "what could be the issue tho?"
+
+**Assistant interpretation:** Why some restarts after a crash take 20 seconds and more.
+
+**Inferred user intent:** An explanation, not a list of what it is not.
+
+### What I did
+
+- Watched slow machines: each reset came at the moment in which I asked QEMU for the registers. So
+  every look at a slow machine had ended what I wanted to see.
+- `scripts/08-who-wakes-qemu.py`: asked for QEMU's version instead, which has nothing to do with the
+  processor. 12 of 50 restarts were slow, and each was reset within 10 ms of that question.
+- A timer that wakes the main loop every 100 ms: 0 of 50 slow. It is in `tools/aarch64/qemu.sh` now.
+
+### What worked
+
+- `arm_crash` and `arm_repeat` pass on n16, 3 of 3 times each.
+- It explains step 6: resets from outside come through the main loop, so it is awake. The disk, the
+  stored record and the control socket have nothing to do with it.
+
+### What didn't work
+
+- Step 6 says that QEMU was "in the middle of" its reset. It had not begun.
+
+### What should be done in the future
+
+- Why the wake-up is lost is not known. QEMU 10.2 changed its main loop to io_uring, and there are
+  reports of lost wake-ups since (gitlab.com/qemu-project/qemu/-/work_items/4581). That it is the same
+  is a guess. A test would be QEMU without io_uring.

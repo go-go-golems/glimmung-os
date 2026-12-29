@@ -37,7 +37,12 @@ if [ -n "${UEFI:-}" ]; then
     : >"$run/glimmung.cfg"
     for line; do echo "$line" >>"$run/glimmung.cfg"; done
     rm -f "$run/web-address"
-    devices=
+    # Only a timer, every 100 ms. The main loop of QEMU 10.2.1 can sleep through the
+    # order to reset, until something else wakes it: 12 of 50 restarts on a
+    # computer with an Arm processor, and none of 50 with this. With a network the
+    # filter below does it.
+    devices="-netdev user,id=quiet,restrict=on
+        -object filter-buffer,id=awake,netdev=quiet,interval=100000"
     case " $* " in *" network=on "*)
         web=$(python3 -c 'import socket
 s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')
@@ -57,7 +62,9 @@ s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')
         mcopy -o -i "$fat" "$run/glimmung.cfg" ::
         drive="-drive if=none,id=card,format=raw,file=$DISK
             -device usb-storage,id=reader,drive=card,removable=on,bootindex=1,bus=usb.0,port=4"
-        [ -n "$devices" ] || devices="-device qemu-xhci,id=usb"
+        case $devices in *qemu-xhci*) ;; *)
+            devices="$devices -device qemu-xhci,id=usb" ;;
+        esac
     else
         fat=$run/card.img
         truncate -s 64M "$fat"
