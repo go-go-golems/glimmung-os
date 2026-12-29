@@ -1299,6 +1299,13 @@ dd .nm {
   gap: 6px;
   padding: 6px 12px;
 }
+label.ask {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 0 6px;
+  white-space: nowrap;
+}
 .act .stat {
   margin-right: auto;
 }

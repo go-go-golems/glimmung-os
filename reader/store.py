@@ -3,7 +3,7 @@ and the rule that finds a comment's lines again after the code has changed.
 server.py (the browser's side) and comments.py (Claude's side) both use it, so
 either works without the other running."""
 
-import contextlib, hashlib, json, os, secrets, sqlite3, time
+import contextlib, hashlib, json, os, re, secrets, sqlite3, time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 # not in git: the notes are private. There is no copy but the ones you make
@@ -47,14 +47,15 @@ CREATE TABLE messages (
   id INTEGER PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads(id),
   author TEXT NOT NULL, text TEXT NOT NULL, ts REAL NOT NULL,
   withdrawn INTEGER NOT NULL DEFAULT 0,     -- taken back before an answer
-  person TEXT);                             -- NULL: Claude, or from before
+  person TEXT,                              -- NULL: Claude, or from before
+  ask INTEGER NOT NULL DEFAULT 1);          -- 0: for the other people only
 CREATE INDEX by_thread ON messages(thread);
 """
 PEOPLE = """
 CREATE TABLE people (
   id TEXT PRIMARY KEY, name TEXT NOT NULL, colour INTEGER NOT NULL,
   ts REAL NOT NULL);
-PRAGMA user_version = 2;
+PRAGMA user_version = 3;
 """
 COLOURS = 8
 LISTS = ("quote", "before", "after")
@@ -71,8 +72,8 @@ def db():
     try:
         if not c.execute("PRAGMA user_version").fetchone()[0]:
             change(c, SCHEMA + PEOPLE)
-        if c.execute("PRAGMA user_version").fetchone()[0] == 1:
-            add_people(c)
+        if c.execute("PRAGMA user_version").fetchone()[0] < 3:
+            renew(c)
         with c:
             yield c
     finally:
@@ -86,18 +87,23 @@ def change(c, script):
         c.rollback()  # the other program has done it just now
 
 
-def add_people(c):
-    """From version 1 to 2. There is no other copy of the comments, so it makes
-    one first. Nobody can write between the copy and the change."""
+def renew(c):
+    """A file of an older version. There is no other copy of the comments, so it
+    makes one first. Nobody can write between the copy and the change."""
     c.execute("BEGIN IMMEDIATE")
-    if c.execute("PRAGMA user_version").fetchone()[0] == 1:
+    old = c.execute("PRAGMA user_version").fetchone()[0]
+    if old < 3:
         with contextlib.closing(sqlite3.connect(FILE)) as now, \
              contextlib.closing(sqlite3.connect(
-                 os.path.join(FOLDER, "comments-1.db"))) as copy:
+                 os.path.join(FOLDER, f"comments-{old}.db"))) as copy:
             now.backup(copy)
-        c.execute("ALTER TABLE messages ADD COLUMN person TEXT")
-        for s in PEOPLE.split(";"):
-            c.execute(s)
+        if old == 1:
+            c.execute("ALTER TABLE messages ADD COLUMN person TEXT")
+            for s in PEOPLE.split(";"):
+                c.execute(s)
+        c.execute("ALTER TABLE messages ADD COLUMN"
+                  " ask INTEGER NOT NULL DEFAULT 1")
+        c.execute("PRAGMA user_version = 3")
     c.commit()
 
 
@@ -123,7 +129,8 @@ def name_person(i, name, colour):
 
 def threads(kind=None):
     """Every thread, oldest first, with its messages; kind: only comments, or
-    only notes. A note without text is a bookmark, and never waits."""
+    only notes. A note without text is a bookmark, and never waits. A comment
+    waits if somebody has asked Claude since Claude's last answer."""
     with db() as c:
         c.execute("BEGIN")
         rows = c.execute(
@@ -132,7 +139,7 @@ def threads(kind=None):
         ).fetchall()
         said = {}
         for m in c.execute(
-            "SELECT m.id, thread, author, text, m.ts, person, name, colour"
+            "SELECT m.id, thread, author, text, m.ts, person, ask, name, colour"
             " FROM messages m LEFT JOIN people p ON p.id = m.person"
             " WHERE NOT withdrawn ORDER BY m.id"
         ):
@@ -149,10 +156,22 @@ def threads(kind=None):
         t["waiting"] = (
             t["kind"] == "comment"
             and not t["resolved"]
-            and t["messages"][-1]["author"] == "reader"
+            and any(m["ask"] for m in since(t["messages"]))
         )
         out.append(t)
     return out
+
+
+def since(messages):
+    """What people have written after Claude's last answer."""
+    last = max((i for i, m in enumerate(messages) if m["author"] == "claude"),
+               default=-1)
+    return messages[last + 1:]
+
+
+def asks(text, ask):
+    """Whether a message is for Claude: by the checkbox, or by @claude in it."""
+    return bool(ask) or bool(re.search(r"(?<!\w)@claude\b", text, re.I))
 
 
 def new_thread(
@@ -168,6 +187,7 @@ def new_thread(
     url=None,
     title=None,
     person=None,
+    ask=True,
 ):
     now = time.time()
     t = {
@@ -198,21 +218,21 @@ def new_thread(
             ),
             list(t.values()),
         )
-        say(c, t["id"], author, text, now, person)
+        say(c, t["id"], author, text, now, person, ask)
     return t["id"]
 
 
-def say(c, thread, author, text, ts=None, person=None):
+def say(c, thread, author, text, ts=None, person=None, ask=True):
     c.execute(
-        "INSERT INTO messages (thread, author, text, ts, person)"
-        " VALUES (?, ?, ?, ?, ?)",
-        (thread, author, text, ts or time.time(), person),
+        "INSERT INTO messages (thread, author, text, ts, person, ask)"
+        " VALUES (?, ?, ?, ?, ?, ?)",
+        (thread, author, text, ts or time.time(), person, asks(text, ask)),
     )
 
 
-def message(thread, text, author, person=None):
+def message(thread, text, author, person=None, ask=True):
     with db() as c:
-        say(c, thread, author, text, person=person)
+        say(c, thread, author, text, person=person, ask=ask)
         if author == "reader":  # a new question opens the thread again
             c.execute("UPDATE threads SET resolved = 0 WHERE id = ?", (thread,))
 
@@ -239,17 +259,17 @@ def withdraw(thread, message, value=True, person=None):
         )
 
 
-def edit(thread, message, text, person=None):
+def edit(thread, message, text, person=None, ask=True):
     """Change a question that nobody has answered yet. True if it was done."""
     with db() as c:
         return (
             c.execute(
-                "UPDATE messages SET text = ?1, ts = ?4 WHERE id = ?2"
+                "UPDATE messages SET text = ?1, ts = ?4, ask = ?6 WHERE id = ?2"
                 " AND thread = ?3 AND author = 'reader' AND NOT withdrawn"
                 " AND id > (SELECT COALESCE(MAX(id), 0) FROM messages"
                 "           WHERE thread = ?3 AND author <> 'reader')"
                 + OWN,
-                (text, message, thread, time.time(), person),
+                (text, message, thread, time.time(), person, asks(text, ask)),
             ).rowcount
             == 1
         )

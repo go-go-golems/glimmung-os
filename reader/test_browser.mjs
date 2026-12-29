@@ -255,6 +255,27 @@ async function people() {
   await c.waitForURL(AT + '/');
   check((await who(c)) === 'Bob B.', 'still Bob after a link');
   await c.close();
+  // among people: Claude is not asked, until somebody writes @claude
+  const talk = b.locator('.thread', { hasText: 'And this from Bob?' }),
+    field = talk.locator('.write textarea'),
+    ask = talk.locator('.ask input');
+  await talk.getByText('Reply', { exact: true }).click();
+  check(await ask.isChecked(), 'Claude is asked, if nobody says otherwise');
+  await talk.locator('.write button', { hasText: 'Cancel' }).click();
+  await talk.locator('.edit').click();
+  await ask.uncheck();
+  await talk.locator('.write .primary').click();
+  await talk.getByText('Claude is not asked').waitFor();
+  const same = a.locator('.thread', { hasText: 'And this from Bob?' });
+  await same.getByText('Claude is not asked').waitFor();
+  check(!(await same.locator('.stat.wait').count()), 'it does not wait');
+  await talk.getByText('Reply', { exact: true }).click();
+  check(!(await ask.isChecked()), 'a reply goes on among people');
+  await field.pressSequentially('What do you say, @claude');
+  check((await ask.isChecked()) && (await ask.isDisabled()), '@claude asks');
+  await picture(b, 'ask');
+  await talk.locator('.write .primary').click();
+  await same.getByText('Waiting for an answer').waitFor();
   // a note is for its author only
   const all = p => p.evaluate(() => fetch('/api/threads').then(r => r.json()));
   await a.evaluate(() =>

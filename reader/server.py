@@ -271,11 +271,12 @@ def new_thread(d, who):
     title = str(d.get("title") or "")[:200] if url else ""
     return {"id": store.new_thread(
         text, "reader", path, line, end, lines, at or tree.head(), sel,
-        "note" if note else "comment", url or None, title or None, who)}
+        "note" if note else "comment", url or None, title or None, who,
+        d.get("ask") is not False)}
 
 
 def on_thread(i, act, d, who, local):
-    text = str(d.get("text") or "").strip()
+    text, ask = str(d.get("text") or "").strip(), d.get("ask") is not False
     kind = next((t["kind"] for t in visible(store.threads(), who, local)
                  if t["id"] == i), "")
     if kind == "comment" and act == "withdraw" and isinstance(d.get("id"), int):
@@ -285,7 +286,7 @@ def on_thread(i, act, d, who, local):
     elif kind == "comment" and act == "edit" and isinstance(d.get("id"), int):
         if not text:
             raise Wrong(400, "Nothing to save.")
-        if not store.edit(i, d["id"], text, who):
+        if not store.edit(i, d["id"], text, who, ask):
             raise Wrong(409, "It is not yours, or has been answered.")
     elif kind == "note" and act == "edit":
         store.edit_note(i, text)
@@ -294,7 +295,7 @@ def on_thread(i, act, d, who, local):
     elif kind == "comment" and act == "resolve":
         store.resolve(i, bool(d.get("value", True)))
     elif kind == "comment" and act == "message" and text:
-        store.message(i, text, "reader", who)
+        store.message(i, text, "reader", who, ask)
     else:
         raise Wrong(400, "Nothing to save.")
     return {"ok": True}

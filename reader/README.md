@@ -47,6 +47,9 @@ the name of the file. For another section, add a line to `TEXTS` in `files.js`.
   level. A link into a folded section opens it.
 - **Comments.** Click on the number of a line, or on the `+` beside a paragraph.
   Drag over several numbers for several lines.
+- **Ask Claude**, a checkbox at each comment. Without it, the comment is for the other
+  people: it does not wait, and Claude is not woken. A reply begins with the choice of the
+  message before it, and `@claude` in the text always asks.
 - **Several people.** Each browser is a person with a name and a colour; the circle at
   the top right changes them. One sees who else is here, and their pointer and selection in
   the text (`people.js`, `here.py`). A click on a circle goes to where that person is. There

@@ -1,7 +1,7 @@
 """test_store.py — checks store.py and comments.py with a new, empty database:
 python3 reader/test_store.py."""
 
-import os, subprocess, sys, tempfile, threading
+import os, re, subprocess, sys, tempfile, threading
 
 os.environ["READER_PRIVATE"] = tempfile.mkdtemp()
 import store
@@ -89,9 +89,11 @@ import sqlite3
 old = os.path.join(os.environ["READER_PRIVATE"], "old")
 os.makedirs(old)
 one = sqlite3.connect(os.path.join(old, "comments.db"))
-one.executescript(store.SCHEMA.replace(
-    "DEFAULT 0,     -- taken back before an answer\n  person TEXT);",
-    "DEFAULT 0);") + "PRAGMA user_version = 1;")
+one.executescript(re.sub(r"DEFAULT 0,( +-- taken back).*?DEFAULT 1\);[^\n]*",
+                         r"DEFAULT 0);\1", store.SCHEMA, flags=re.S)
+                  + "PRAGMA user_version = 1;")
+assert "person" not in str(one.execute(
+    "SELECT sql FROM sqlite_master WHERE name = 'messages'").fetchone())
 one.execute("INSERT INTO threads (id, kind, ts) VALUES ('t1', 'comment', 1)")
 one.execute("INSERT INTO messages (thread, author, text, ts)"
             " VALUES ('t1', 'reader', 'kept', 1)")
@@ -108,7 +110,32 @@ assert store.threads()[0]["messages"][1]["person"] == ann
 copy = sqlite3.connect(os.path.join(old, "comments-1.db"))
 assert copy.execute("SELECT text FROM messages").fetchall() == [("kept",)]
 assert copy.execute("PRAGMA user_version").fetchone()[0] == 1
+assert [m["ask"] for m in store.threads()[0]["messages"]] == [1, 1]
+# and from version 2, which had people and no checkbox
+two = sqlite3.connect(store.FILE)
+two.executescript("ALTER TABLE messages DROP COLUMN ask;"
+                  "PRAGMA user_version = 2;")
+two.close()
+assert [m["ask"] for m in store.threads()[0]["messages"]] == [1, 1]
+assert store.person(ann)["name"] == ""
+assert os.path.exists(os.path.join(old, "comments-2.db"))
 store.FOLDER, store.FILE = new, was
+
+# a message among people does not wait, until somebody asks Claude
+k = store.new_thread("what do you think?", person=ann, ask=False)
+assert not g(k)["waiting"]
+store.message(k, "me@claude.example is no question", "reader", bob, False)
+assert not g(k)["waiting"]
+store.message(k, "and you, @Claude?", "reader", bob, False)
+assert g(k)["waiting"]
+store.message(k, "among ourselves again", "reader", ann, False)
+assert g(k)["waiting"]  # the question before it has no answer yet
+store.message(k, "I think so.", "claude")
+assert not g(k)["waiting"]
+store.message(k, "thanks", "reader", ann, False)
+assert not g(k)["waiting"]
+m = g(k)["messages"][-1]
+assert store.edit(k, m["id"], "thanks. Why?", ann, True) and g(k)["waiting"]
 
 # a comment follows its lines when others are added above them, and says so
 # when they are gone

@@ -50,12 +50,17 @@ const top = (t, where, text) =>
     .filter(Boolean)
     .join('');
 const text = (t, m) => rich(m.text, { path: t.path || '', meaning: t.meaning });
-const acts = waiting =>
+const acts = (waiting, people) =>
   tag(
     'div.act',
     {},
-    tag('span.stat.wait', {}, waiting && 'Waiting for an answer'),
+    waiting
+      ? tag('span.stat.wait', {}, 'Waiting for an answer')
+      : tag('span.stat.dim', {}, people && 'Claude is not asked'),
   );
+// what people have written since Claude's last answer
+const since = t => t.messages.slice(t.messages.findLastIndex(claude) + 1);
+const among = t => !t.waiting && !t.resolved && since(t).length > 0;
 
 // where: say which file it is on, for a list of threads
 export function threadEl(t, where) {
@@ -108,8 +113,14 @@ function fillHead(e, t) {
 }
 const reply = e =>
   $('.write textarea', e) ||
-  composer(e, 'reply:' + e.dataset.id, 'Reply', text =>
-    post(`/api/threads/${e.dataset.id}/message`, { text }),
+  composer(
+    e,
+    'reply:' + e.dataset.id,
+    'Reply',
+    (text, ask) => post(`/api/threads/${e.dataset.id}/message`, { text, ask }),
+    null,
+    // as the message before it, so that people can go on among themselves
+    e._now.messages.findLast(m => !claude(m))?.ask ?? true,
   );
 // (Re)write a thread's messages. What is being typed below them stays
 function fill(e, t, where) {
@@ -132,7 +143,7 @@ function fill(e, t, where) {
       .map((m, i) => {
         const id = t.id + ':' + m.id,
           fresh = claude(m) && isNew(id),
-          back = t.waiting && i > lastAnswer && (m.mine || !m.person);
+          back = !t.resolved && i > lastAnswer && !claude(m) && (m.mine || !m.person);
         return tag(
           'div.msg.' + m.author,
           { 'data-u': fresh && id },
@@ -154,19 +165,22 @@ function fill(e, t, where) {
         );
       })
       .join('') +
-    acts(t.waiting);
+    acts(t.waiting, among(t));
   // what nobody has answered yet can be changed, or taken back
   $$('.edit', said).forEach(b => {
     b.onclick = () => {
       const id = +b.dataset.m,
         key = `edit:${t.id}:${id}`;
       if ($('.write', e)) return $('textarea', e).focus();
-      store.set(
-        'draft:' + key,
-        store.get('draft:' + key) || t.messages.find(m => m.id === id).text,
-      );
-      composer(e, key, 'Save', text =>
-        post(`/api/threads/${t.id}/edit`, { id, text }),
+      const m = t.messages.find(m => m.id === id);
+      store.set('draft:' + key, store.get('draft:' + key) || m.text);
+      composer(
+        e,
+        key,
+        'Save',
+        (text, ask) => post(`/api/threads/${t.id}/edit`, { id, text, ask }),
+        null,
+        m.ask,
       ).focus();
     };
   });
@@ -259,13 +273,15 @@ export function under(e, t) {
 }
 
 // ---- writing: the draft survives a reload, and the text a failed save
-export function composer(host, key, name, send, gone) {
+// send(text, ask): ask is false for a message to the other people only
+export function composer(host, key, name, send, gone, ask = true) {
   const hint =
     name === 'Save note'
       ? 'A note to yourself'
       : 'Ask a question or leave a comment';
   // who has no name yet can say it here
-  const ask = name !== 'Save note' && app.me && !app.me()?.name,
+  const note = name === 'Save note',
+    nameless = !note && app.me && !app.me()?.name,
     w = make(
       'form',
       'write',
@@ -273,7 +289,7 @@ export function composer(host, key, name, send, gone) {
         tag(
           'div.act',
           {},
-          ask &&
+          nameless &&
             tag('input.field.name', {
               'aria-label': 'Your name',
               placeholder: 'Your name',
@@ -281,19 +297,44 @@ export function composer(host, key, name, send, gone) {
             }),
           tag('button.btn.primary', {}, esc(name)),
           tag('button.btn', { type: 'button' }, 'Cancel'),
+          !note &&
+            tag(
+              'label.ask',
+              { title: 'Without it, only people are asked. @claude also asks' },
+              '<input type="checkbox">Ask Claude',
+            ),
           tag('span.dim', {}, 'Ctrl+Enter sends'),
           tag('span.wait', { role: 'alert' }),
         ),
     );
   const ta = $('textarea', w),
     [ok, no] = $$('button', w),
+    box = $('.ask input', w),
     end = () => {
       store.set('draft:' + key, '');
+      store.set('ask:' + key, '');
       w.remove();
       gone?.();
     };
   ta.value = store.get('draft:' + key) || '';
-  ta.oninput = () => store.set('draft:' + key, ta.value);
+  // the server has the same rule (store.asks)
+  const mention = () => {
+    if (!box) return;
+    box.disabled = /(?<!\w)@claude\b/i.test(ta.value);
+    box.checked = box.disabled || ask;
+  };
+  if (box) {
+    ask = { yes: true, no: false }[store.get('ask:' + key)] ?? !!ask;
+    box.onchange = () => {
+      ask = box.checked;
+      store.set('ask:' + key, ask ? 'yes' : 'no');
+    };
+  }
+  mention();
+  ta.oninput = () => {
+    store.set('draft:' + key, ta.value);
+    mention();
+  };
   ta.onkeydown = e => {
     if (e.key !== 'Enter' || !(e.ctrlKey || e.metaKey)) return;
     e.preventDefault();
@@ -307,7 +348,7 @@ export function composer(host, key, name, send, gone) {
     try {
       const said = $('.name', w)?.value.trim();
       if (said) await post('/api/me', { name: said });
-      await send(ta.value.trim());
+      await send(ta.value.trim(), box?.checked);
       end();
       app.refresh();
     } catch (x) {
@@ -331,7 +372,8 @@ const LISTS = {
   comments: {
     groups: [
       ['Waiting for an answer', t => t.waiting],
-      ['Answered', t => !t.waiting && !t.resolved],
+      ['Among people', among],
+      ['Answered', t => !t.waiting && !t.resolved && !among(t)],
       ['Resolved', t => t.resolved],
     ],
     title: 'Comments',
@@ -370,7 +412,8 @@ export function drawThreads(v, all) {
       s,
       v.kind,
       l.say,
-      text => post('/api/threads', { text, ...(note && { kind: 'note' }) }),
+      (text, ask) =>
+        post('/api/threads', { text, ask, ...(note && { kind: 'note' }) }),
       () => s.remove(),
     );
   };

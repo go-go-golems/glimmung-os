@@ -257,11 +257,12 @@ function askLines(v, a, b, sel, note) {
       : a === b
         ? 'Comment on line ' + a
         : `Comment on lines ${a} to ${b}`,
-    text =>
+    (text, ask) =>
       post('/api/threads', {
         ...linesOf(f, a, b, sel),
         ...(note && { kind: 'note' }),
         text,
+        ask,
       }),
     () => {
       s.remove();
@@ -476,11 +477,12 @@ function paragraphs(v, box, f, ctx) {
       s,
       draft,
       note ? 'Save note' : 'Comment',
-      text =>
+      (text, ask) =>
         post('/api/threads', {
           ...body(first, last, sel),
           ...(note && { kind: 'note' }),
           text,
+          ask,
         }),
       () => {
         s.remove();

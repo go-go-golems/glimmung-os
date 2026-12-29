@@ -11,7 +11,8 @@ the browser and answer them.
   python3 reader/comments.py doing [TASK ...]     show in the reader what is being
       worked on, and what comes next. Without a task: nothing
 
-Notes that the reader wrote to themself are left out: they are private.
+Notes that the reader wrote to themself are left out: they are private. A comment
+among people waits only when one of them asks Claude.
 Answers are Markdown, and boot/image.c:90 or map() in them become links."""
 
 import os, sys, time
@@ -41,7 +42,9 @@ def show(t, context=6):
     for m in t["messages"]:
         at = time.strftime("%H:%M", time.localtime(m["ts"]))
         name = f" ({m['name']})" if m["name"] else ""
-        print(f"--- {WHO.get(m['author'], m['author'])}{name}, {at}\n{m['text']}")
+        only = "" if m["ask"] else ", to the other people and not to you"
+        print(f"--- {WHO.get(m['author'], m['author'])}{name}, {at}{only}")
+        print(m["text"])
     print()
 
 
