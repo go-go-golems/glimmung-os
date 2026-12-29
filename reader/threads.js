@@ -25,9 +25,9 @@ const eye = new IntersectionObserver(es => {
 });
 
 // ---- one thread
-const claude = m => m.author === 'claude';
+const llm = m => m.author === 'claude';
 const whose = m =>
-  claude(m) ? 'Claude' : m.mine ? 'You' : m.name || (m.person ? 'Guest' : 'Reader');
+  llm(m) ? 'LLM' : m.mine ? 'You' : m.name || (m.person ? 'Guest' : 'Reader');
 const place = t => t.path.split('/').pop() + (t.line ? ':' + t.line : '');
 export const threadURL = t =>
   t.url ||
@@ -56,10 +56,10 @@ const acts = (waiting, people) =>
     {},
     waiting
       ? tag('span.stat.wait', {}, 'Waiting for an answer')
-      : tag('span.stat.dim', {}, people && 'Claude is not asked'),
+      : tag('span.stat.dim', {}, people && 'LLM is not asked'),
   );
-// what people have written since Claude's last answer
-const since = t => t.messages.slice(t.messages.findLastIndex(claude) + 1);
+// what people have written since the LLM's last answer
+const since = t => t.messages.slice(t.messages.findLastIndex(llm) + 1);
 const among = t => !t.waiting && !t.resolved && since(t).length > 0;
 
 // where: say which file it is on, for a list of threads
@@ -95,7 +95,7 @@ function fillHead(e, t) {
   const m = t.messages[0],
     note = t.kind === 'note',
     n = t.messages.length,
-    fresh = t.messages.some(m => claude(m) && isNew(t.id + ':' + m.id));
+    fresh = t.messages.some(m => llm(m) && isNew(t.id + ':' + m.id));
   $('summary', e).innerHTML =
     tag(
       'span.kind',
@@ -120,7 +120,7 @@ const reply = e =>
     (text, ask) => post(`/api/threads/${e.dataset.id}/message`, { text, ask }),
     null,
     // as the message before it, so that people can go on among themselves
-    e._now.messages.findLast(m => !claude(m))?.ask ?? true,
+    e._now.messages.findLast(m => !llm(m))?.ask ?? true,
   );
 // (Re)write a thread's messages. What is being typed below them stays
 function fill(e, t, where) {
@@ -136,14 +136,14 @@ function fill(e, t, where) {
   e.className =
     'thread' + (t.waiting ? ' waiting' : '') + (t.resolved ? ' done' : '');
   const said = $('.said', e),
-    lastAnswer = t.messages.findLastIndex(claude);
+    lastAnswer = t.messages.findLastIndex(llm);
   said.innerHTML =
     top(t, where, t.path ? place(t) : '') +
     t.messages
       .map((m, i) => {
         const id = t.id + ':' + m.id,
-          fresh = claude(m) && isNew(id),
-          back = !t.resolved && i > lastAnswer && !claude(m) && (m.mine || !m.person);
+          fresh = llm(m) && isNew(id),
+          back = !t.resolved && i > lastAnswer && !llm(m) && (m.mine || !m.person);
         return tag(
           'div.msg.' + m.author,
           { 'data-u': fresh && id },
@@ -300,8 +300,8 @@ export function composer(host, key, name, send, gone, ask = true) {
           !note &&
             tag(
               'label.ask',
-              { title: 'Without it, only people are asked. @claude also asks' },
-              '<input type="checkbox">Ask Claude',
+              { title: 'Without it, only people are asked. @llm also asks' },
+              '<input type="checkbox">Ask LLM',
             ),
           tag('span.dim', {}, 'Ctrl+Enter sends'),
           tag('span.wait', { role: 'alert' }),
@@ -320,7 +320,7 @@ export function composer(host, key, name, send, gone, ask = true) {
   // the server has the same rule (store.asks)
   const mention = () => {
     if (!box) return;
-    box.disabled = /(?<!\w)@claude\b/i.test(ta.value);
+    box.disabled = /(?<!\w)@llm\b/i.test(ta.value);
     box.checked = box.disabled || ask;
   };
   if (box) {
@@ -395,7 +395,7 @@ const LISTS = {
     none:
       'Nothing here yet. Use the right mouse button on a line, a paragraph ' +
       'or some selected words, and choose “Note to myself” or “Bookmark”. ' +
-      'Notes stay on this computer, and Claude is not shown them.',
+      'Notes stay on this computer, and the LLM is not shown them.',
   },
 };
 export function drawThreads(v, all) {

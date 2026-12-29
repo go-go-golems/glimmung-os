@@ -121,12 +121,12 @@ assert store.person(ann)["name"] == ""
 assert os.path.exists(os.path.join(old, "comments-2.db"))
 store.FOLDER, store.FILE = new, was
 
-# a message among people does not wait, until somebody asks Claude
+# a message among people does not wait, until somebody asks the LLM
 k = store.new_thread("what do you think?", person=ann, ask=False)
 assert not g(k)["waiting"]
-store.message(k, "me@claude.example is no question", "reader", bob, False)
+store.message(k, "me@llm.example is no question", "reader", bob, False)
 assert not g(k)["waiting"]
-store.message(k, "and you, @Claude?", "reader", bob, False)
+store.message(k, "and you, @LLM?", "reader", bob, False)
 assert g(k)["waiting"]
 store.message(k, "among ourselves again", "reader", ann, False)
 assert g(k)["waiting"]  # the question before it has no answer yet

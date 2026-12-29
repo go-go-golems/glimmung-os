@@ -267,7 +267,7 @@ async function once() {
   setTimeout(() => {
     for (const a of some.filter(a => isNew(a.id)))
       toast(
-        'Claude answered on ' + (a.path?.split('/').pop() || 'your question'),
+        'The LLM answered on ' + (a.path?.split('/').pop() || 'your question'),
         () => open(threadURL({ path: a.path, id: a.thread })),
       );
   }, 600);
@@ -354,7 +354,7 @@ function listen() {
 }
 document.addEventListener('visibilitychange', listen);
 
-// ---- the tracker: what Claude works on, and which comments wait. After some
+// ---- the tracker: what the LLM works on, and which comments wait. After some
 // seconds it is only a circle: green if there is work, and the number of comments.
 // The pointer, or a tap, opens it
 let shownWork = '',
@@ -395,7 +395,7 @@ function bar() {
   const w = $('#watch'),
     n = state.answers.filter(a => isNew(a.id)).length,
     count = n || state.waiting;
-  w.textContent = state.watching ? 'Claude reads comments' : '';
+  w.textContent = state.watching ? 'LLM reads comments' : '';
   w.className = 'stat' + (state.watching ? ' on' : '');
   $('#nav-comments').innerHTML =
     'Comments' +

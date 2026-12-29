@@ -12,13 +12,13 @@ the browser and answer them.
       worked on, and what comes next. Without a task: nothing
 
 Notes that the reader wrote to themself are left out: they are private. A comment
-among people waits only when one of them asks Claude.
+among people waits only when one of them asks the LLM.
 Answers are Markdown, and boot/image.c:90 or map() in them become links."""
 
 import os, sys, time
 import store, tree
 
-WHO = {"reader": "READER", "claude": "CLAUDE"}
+WHO = {"reader": "READER", "claude": "LLM"}
 
 
 def show(t, context=6):

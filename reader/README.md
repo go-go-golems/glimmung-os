@@ -47,15 +47,15 @@ the name of the file. For another section, add a line to `TEXTS` in `files.js`.
   level. A link into a folded section opens it.
 - **Comments.** Click on the number of a line, or on the `+` beside a paragraph.
   Drag over several numbers for several lines.
-- **Ask Claude**, a checkbox at each comment. Without it, the comment is for the other
-  people: it does not wait, and Claude is not woken. A reply begins with the choice of the
-  message before it, and `@claude` in the text always asks.
+- **Ask LLM**, a checkbox at each comment. Without it, the comment is for the other
+  people: it does not wait, and the LLM is not woken. A reply begins with the choice of the
+  message before it, and `@llm` in the text always asks.
 - **Several people.** Each browser is a person with a name and a colour; the circle at
   the top right changes them. One sees who else is here, and their pointer and selection in
   the text (`people.js`, `here.py`). A click on a circle goes to where that person is. There
   is no password: names are not proof. Only the author changes a comment, and a note is
   shown to nobody else.
-- **A tracker** at the bottom right: what Claude works on (●), what comes next (○) and
+- **A tracker** at the bottom right: what the LLM works on (●), what comes next (○) and
   which comments wait (✎). After 5 seconds it is only a circle: green if there is work,
   with the number of comments. The pointer opens it. `comments.py doing` fills it.
 - **Notes** to yourself. They are private and nobody answers them.
@@ -67,7 +67,7 @@ There is no other copy.
 
 ## Answering comments
 
-The other side is a program for the terminal. Claude uses it, and so can you:
+The other side is a program for the terminal. The LLM uses it, and so can you:
 
 ```sh
 python3 reader/comments.py wait                 # until there is a new comment

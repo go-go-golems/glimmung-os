@@ -1,6 +1,6 @@
 """store.py — comments, and the reader's notes to themself, in an SQLite file;
 and the rule that finds a comment's lines again after the code has changed.
-server.py (the browser's side) and comments.py (Claude's side) both use it, so
+server.py (the browser's side) and comments.py (the LLM's side) both use it, so
 either works without the other running."""
 
 import contextlib, hashlib, json, os, re, secrets, sqlite3, time
@@ -11,12 +11,12 @@ FOLDER = os.environ.get("READER_PRIVATE") or os.path.join(
     ROOT, "reader", "private"
 )
 FILE = os.path.join(FOLDER, "comments.db")
-BEAT = os.path.join(FOLDER, "watching")  # touched while Claude waits
-DOING = os.path.join(FOLDER, "doing.json")  # what Claude works on
+BEAT = os.path.join(FOLDER, "watching")  # touched while the LLM waits
+DOING = os.path.join(FOLDER, "doing.json")  # what the LLM works on
 
 
 def doing(tasks=None):
-    """The tasks that Claude works on, the present one first. A list that nobody has
+    """The tasks that the LLM works on, the present one first. A list that nobody has
     changed for an hour counts for nothing: its writer may be gone."""
     if tasks is not None:
         os.makedirs(FOLDER, exist_ok=True)
@@ -45,9 +45,10 @@ CREATE TABLE threads (
   "commit" TEXT, resolved INTEGER NOT NULL DEFAULT 0, ts REAL NOT NULL);
 CREATE TABLE messages (
   id INTEGER PRIMARY KEY, thread TEXT NOT NULL REFERENCES threads(id),
-  author TEXT NOT NULL, text TEXT NOT NULL, ts REAL NOT NULL,
+  author TEXT NOT NULL,                     -- 'reader', or 'claude': the LLM
+  text TEXT NOT NULL, ts REAL NOT NULL,
   withdrawn INTEGER NOT NULL DEFAULT 0,     -- taken back before an answer
-  person TEXT,                              -- NULL: Claude, or from before
+  person TEXT,                              -- NULL: the LLM, or from before
   ask INTEGER NOT NULL DEFAULT 1);          -- 0: for the other people only
 CREATE INDEX by_thread ON messages(thread);
 """
@@ -130,7 +131,7 @@ def name_person(i, name, colour):
 def threads(kind=None):
     """Every thread, oldest first, with its messages; kind: only comments, or
     only notes. A note without text is a bookmark, and never waits. A comment
-    waits if somebody has asked Claude since Claude's last answer."""
+    waits if somebody has asked the LLM since the LLM's last answer."""
     with db() as c:
         c.execute("BEGIN")
         rows = c.execute(
@@ -163,15 +164,15 @@ def threads(kind=None):
 
 
 def since(messages):
-    """What people have written after Claude's last answer."""
+    """What people have written after the LLM's last answer."""
     last = max((i for i, m in enumerate(messages) if m["author"] == "claude"),
                default=-1)
     return messages[last + 1:]
 
 
 def asks(text, ask):
-    """Whether a message is for Claude: by the checkbox, or by @claude in it."""
-    return bool(ask) or bool(re.search(r"(?<!\w)@claude\b", text, re.I))
+    """Whether a message is for the LLM: by the checkbox, or by @llm in it."""
+    return bool(ask) or bool(re.search(r"(?<!\w)@llm\b", text, re.I))
 
 
 def new_thread(

@@ -217,7 +217,7 @@ def new_name(who, d):
         raise Wrong(400, "Load the page again first.")
     if not name:
         raise Wrong(400, "A name needs at least one letter.")
-    if name.lower() in ("claude", "you"):
+    if name.lower() in ("llm", "you"):
         raise Wrong(400, "This name would be mistaken for somebody else.")
     if not isinstance(colour, int) or not 0 <= colour < store.COLOURS:
         colour = store.person(who)["colour"]

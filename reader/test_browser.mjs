@@ -234,10 +234,10 @@ async function people() {
     fetch('/api/me', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: '{"name":"claude"}',
+      body: '{"name":"llm"}',
     }).then(r => r.status),
   );
-  check(named === 400, 'nobody else is called Claude');
+  check(named === 400, 'nobody else is called LLM');
   bad.splice(0, bad.length, ...bad.filter(x => !/status of 400/.test(x)));
   // a link from another site leads to the same person
   const who = p =>
@@ -255,24 +255,24 @@ async function people() {
   await c.waitForURL(AT + '/');
   check((await who(c)) === 'Bob B.', 'still Bob after a link');
   await c.close();
-  // among people: Claude is not asked, until somebody writes @claude
+  // among people: the LLM is not asked, until somebody writes @llm
   const talk = b.locator('.thread', { hasText: 'And this from Bob?' }),
     field = talk.locator('.write textarea'),
     ask = talk.locator('.ask input');
   await talk.getByText('Reply', { exact: true }).click();
-  check(await ask.isChecked(), 'Claude is asked, if nobody says otherwise');
+  check(await ask.isChecked(), 'the LLM is asked, if nobody says otherwise');
   await talk.locator('.write button', { hasText: 'Cancel' }).click();
   await talk.locator('.edit').click();
   await ask.uncheck();
   await talk.locator('.write .primary').click();
-  await talk.getByText('Claude is not asked').waitFor();
+  await talk.getByText('LLM is not asked').waitFor();
   const same = a.locator('.thread', { hasText: 'And this from Bob?' });
-  await same.getByText('Claude is not asked').waitFor();
+  await same.getByText('LLM is not asked').waitFor();
   check(!(await same.locator('.stat.wait').count()), 'it does not wait');
   await talk.getByText('Reply', { exact: true }).click();
   check(!(await ask.isChecked()), 'a reply goes on among people');
-  await field.pressSequentially('What do you say, @claude');
-  check((await ask.isChecked()) && (await ask.isDisabled()), '@claude asks');
+  await field.pressSequentially('What do you say, @llm');
+  check((await ask.isChecked()) && (await ask.isDisabled()), '@llm asks');
   await picture(b, 'ask');
   await talk.locator('.write .primary').click();
   await same.getByText('Waiting for an answer').waitFor();
