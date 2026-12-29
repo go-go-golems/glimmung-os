@@ -7,7 +7,15 @@ Topics:
 DocType: index
 Intent: long-term
 Owners: []
-RelatedFiles: []
+RelatedFiles:
+    - Path: repo://reader/here.py
+      Note: who is here, in memory
+    - Path: repo://reader/people.js
+      Note: circles, pointers and selections
+    - Path: repo://reader/store.py
+      Note: people, whose message it is, who is asked
+    - Path: repo://reader/test_browser.mjs
+      Note: the test with two people
 ExternalSources: []
 Summary: ""
 LastUpdated: 2026-12-29T12:48:03.659574265-05:00
@@ -19,7 +27,13 @@ WhenToUse: ""
 
 ## Overview
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
+Several people read one document in the reader at the same time. Each browser has a name and a
+colour. One sees who is here, their pointer and their selection, and a comment can be for the other
+people only, without asking Claude.
+
+- [Design](design-doc/01-names-pointers-and-selections.md)
+- [Diary](reference/01-diary.md)
+- [DeepSeek's review of the design](sources/design-review.txt)
 
 ## Key Links
 

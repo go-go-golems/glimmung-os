@@ -48,7 +48,7 @@ The server cannot tell people apart. A message has an author, which is either `r
 ## How a person is known
 
 When a browser asks for a page and has no cookie of ours, the server makes one: 32 random hex
-digits, `HttpOnly`, `SameSite=Strict`, for a year. The browser sends it with every request, also
+digits, `HttpOnly`, `SameSite=Lax`, `Path=/`, for a year. The browser sends it with every request, also
 with the one for events, where JavaScript could not add a header.
 
 The cookie is a secret. Whoever knows it is that person. So the others never see it. The server
@@ -71,7 +71,8 @@ name. The box for a comment also has this field, as long as there is no name.
 
 **This is not a protection against liars.** There is no password, because Manuel decided so for the
 network at home. Anybody can call themselves Manuel. The cookie only prevents that one browser
-changes what another one has written.
+changes what another one has written. The reader uses HTTP without encryption, so somebody who can
+listen to the network can also read the cookie.
 
 One person with two addresses is two people: a browser keeps separate cookies for `127.0.0.1` and
 for `f.local`. They can have the same name.
@@ -145,7 +146,7 @@ reader, nobody types into the document. Only comments are written, and each has 
 
 ## What a person sees
 
-- At the top right, a circle for every other person, with the first letter of the name and their
+- At the top right, one circle for every other person, also if they have several windows, with the first letter of the name and their
   colour. Resting the pointer on it shows the name and the document. A click opens that document at
   the paragraph where the person is. My own circle is the last one, and opens the field for my name.
 - In the text, a thin line at the character and a flag with the name. After 5 seconds without a
@@ -171,6 +172,40 @@ Each is one commit, and can be tried.
   other page. The flag stands at the same word. The selection has the same text. A note of one is
   not in what the other gets. A closed page disappears.
 - By hand: a tablet or telephone in the network. A finger has no pointer, but it can select.
+
+## What the review changed
+
+[DeepSeek's review](../sources/design-review.txt) came when steps 1 to 3 had been written. It was
+right in these points, and they are changed:
+
+- `SameSite=Strict` lost the person when they came by a link from another site: the request had no
+  cookie, and the server replaced the old one. It is `Lax` now, and a test follows such a link.
+- Nobody can be called "Claude" or "You".
+- One circle for each person and not for each window.
+- The flag measures a whole character. An empty range has no size in some browsers.
+- Notes cannot be taken back through the request for comments.
+
+These it asked for, and the code already had them: the server sends my own id and `mine` for each
+message; a page without a moving pointer also says where it is; selections are sent when they
+change; the disk is read every 0.4 seconds, however much the others move; the new connection begins
+with a full list; people with one colour share one highlight.
+
+These I left: a change of the file with the comments wakes every page, also if it was a note of
+somebody else, so one can see *that* something was written. And each page gets the full list at each
+movement. For the handful of people in a home that is little; for 64 it would not be.
+
+## Comments among people
+
+Manuel asked for this in a comment while step 3 was being tested. The design above said that every
+comment waits for Claude. With two people that is wrong: they also talk to each other.
+
+Each message now has a column `ask`, 1 by default, and the file has version 3. A thread waits for
+Claude if a message with `ask` came after Claude's last answer. The page has a checkbox "Ask Claude",
+ticked at first. A reply begins with the choice of the message before it. `@claude` in the text asks
+in any case; the server decides that, in `asks()` of `store.py`, and the page only shows it.
+
+The other way was a second kind of comment beside "comment" and "note". Then a conversation could
+not change from one to the other, and that is what a mention does.
 
 ## Open questions
 
