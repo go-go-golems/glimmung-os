@@ -5,10 +5,16 @@ for a message. It has to pick pages that nobody else uses. If it picks wrongly,
 nothing happens at first. Two owners write into the same page, and minutes later
 something fails that has nothing to do with the mistake.
 
-In this lab the nucleus learns which pages are free. The code for that is
-short. The harder question is how the nucleus can *notice* that it was told
-something wrong, and you will see a test that says everything is fine while the
-kernel gives away its own stack.
+In this lab, you will learn:
+
+- how to read the firmware's memory map, and which memory a kernel may use
+- which parts of memory our loader and kernel already occupy
+- how to keep track of free memory with one bit for each page, and how to take pages
+  and give them back
+- how to set the processor's control registers, instead of relying on what the firmware
+  left in them
+- how to find mistakes in the list of used memory by comparing it with the page tables
+- why a memory test can succeed although the kernel gives away its own stack
 
 ## Expected output
 
