@@ -6,7 +6,7 @@ nobody was listening. In this lab the nucleus learns to listen. Afterwards a
 null pointer produces a report with the instruction, the reason and the line of
 source code.
 
-## What you will see
+## Expected output
 
 ```text
 $ tools/qemu.sh trial=null
@@ -24,7 +24,7 @@ nucleus: called from ffffffff80002585 ffffffff80002423 ffffffff80000008
 Line 35 of `nucleus/trials.c` is `nobody->free = 1;`, and `nobody` is a null
 pointer. We follow this one instruction through the whole lab.
 
-## What you need to know
+## Background
 
 ### Exceptions
 
@@ -143,7 +143,7 @@ is what happens if the stack is full:
 
 ![From the instruction to our function, what is on the stack then, and why a double fault needs a stack of its own.](pictures/03-a-trap.svg)
 
-## Building it
+## Implementation
 
 **Given** by `tools/lab 3 FOLDER`: the headers, the tests and `tools/where`,
 which asks LLVM's symbolizer for lines. It is worth reading for one detail, see
@@ -318,7 +318,7 @@ used and that a function without an end makes no sense, and it may remove or
 change such code. `__asm__("" : "+r"(p));` makes it forget what it knows about
 the variable `p`. `volatile` makes it carry out every access.
 
-## Try it
+## Experiments
 
 **1. Two rights.** Run `trial=constant` and then `trial=data`. Which entry in
 which part of the kernel's file made these two fail? Look at the table of
@@ -343,7 +343,7 @@ went.
 4. The double fault's report says "the stack is full". What does the code check
    to know this? Which other double faults are possible?
 
-## How we know
+## Sources
 
 - The dump of the stack and the entry of the IDT are from a run of
   `trial=null` on 28 December 2026, in QEMU 8.2.2 with KVM. They will look

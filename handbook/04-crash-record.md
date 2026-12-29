@@ -5,7 +5,7 @@ port. When the nucleus crashes there, nobody sees the report, and after the
 restart it is gone. In this lab the nucleus stores a small record in a place
 that survives the restart, and the loader shows it at the next start.
 
-## What you will see
+## Expected output
 
 ```text
 $ tools/qemu.sh trial=null
@@ -30,7 +30,7 @@ loader: the end of its log was
 Lines with registers are left out here. Everything after the empty line comes
 from a machine that has restarted in between.
 
-## What you need to know
+## Background
 
 ### Where to store the record
 
@@ -135,7 +135,7 @@ and a nucleus that crashes writes that number plus one. If the loader finds a
 record with *crash 3 in a row*, it starts nothing. It has erased the record by
 then, so switching the machine off and on again gives it three new attempts.
 
-## Building it
+## Implementation
 
 **Given** by `tools/lab 4 FOLDER`: the headers and the tests. Read
 `boot/crash.h` first. It has the layout of the record, the names of the two
@@ -230,7 +230,7 @@ This is how the numbers travel when a kernel crashes at every start:
 trial if `crashes_in_a_row` is not 0. For testing the limit of three there is a
 second setting, `repeat=yes`, which makes it run the trial anyway.
 
-## Try it
+## Experiments
 
 **1. A full stack.** Run `tools/qemu.sh trial=stack`. Then remove the change to
 the other stack in `trap()`: call `store_and_restart()` directly, and delete the
@@ -255,7 +255,7 @@ number right?
 4. A test that ended just before the restart made the *next* run of the same
    test fail. What had it left behind, and where?
 
-## How we know
+## Sources
 
 - The log is from a run on 28 December 2026 in QEMU, whose simulated flash chip
   is the file `out/run/NAME/variables.fd`.

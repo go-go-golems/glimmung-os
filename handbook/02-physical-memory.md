@@ -10,7 +10,7 @@ short. The harder question is how the nucleus can *notice* that it was told
 something wrong, and you will see a test that says everything is fine while the
 kernel gives away its own stack.
 
-## What you will see
+## Expected output
 
 ```text
 $ tools/qemu.sh trial=memory
@@ -25,7 +25,7 @@ A page of physical memory is called a **frame**. The word *page* then means
 what a virtual address shows. Two pages can show the same frame. The machine
 here has 512 MiB.
 
-## What you need to know
+## Background
 
 ### UEFI memory map
 
@@ -114,7 +114,7 @@ This is worth remembering beyond this lab. **To check a statement, compare it
 with something that was produced in a different way.** Checking the list against
 itself would always succeed.
 
-## Building it
+## Implementation
 
 **Given** by `tools/lab 2 FOLDER`: the headers and the tests, among them
 `tests/memory.c`, which step 5 explains. **You write** `processor_start()`,
@@ -251,7 +251,7 @@ tests/run.sh memory && cat out/tests/memory.txt
 ok      missing entry 1: "the page at 2002000 is in use as the kernel's stack, but the boot record calls it free"
 ```
 
-## Try it
+## Experiments
 
 **1. Forget the stack.** In `boot/uefi/main.c`, delete the line
 `use(boot, stack, STACK_PAGES, USE_STACK);`. Predict what the nucleus will say,
@@ -283,7 +283,7 @@ it.
 4. The nucleus hands out frames with whatever was in them. Which later part of
    the system must not accept that, and why?
 
-## How we know
+## Sources
 
 - All numbers are from runs in QEMU with 512 MiB and 4 processors on
   28 December 2026. The memory map was read from the running machine with

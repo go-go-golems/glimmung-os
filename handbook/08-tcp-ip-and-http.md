@@ -6,7 +6,7 @@ computer can ask: what runs, where does it stand, what does its memory contain?
 It can also send a new nucleus, which then runs a tenth of a second later. From
 now on this is how we work on the nucleus.
 
-## What you will see
+## Expected output
 
 ```text
 $ KEEP=1 WAIT=600 PROCESSORS=2 tools/qemu.sh monitor=on trial=hang &
@@ -28,7 +28,7 @@ nucleus: build 48192914ed688f83, start 2 of boot 1: running
 
 Building takes 2 seconds, the replacement 0.09. The machine does not restart.
 
-## What you need to know
+## Background
 
 ### Protocol layers
 
@@ -160,7 +160,7 @@ The key travels unencrypted. Whoever can listen on the cable has it. For a cable
 between two computers on a desk this is good enough, and for anything else it is
 not.
 
-## Building it
+## Implementation
 
 **Given** by `tools/lab 8 FOLDER`: the headers, the tests, and `tools/glim`,
 which asks the questions.
@@ -308,7 +308,7 @@ waits 1.35 seconds before it repeats one, and twice as long each time the same
 message is lost again: 2.7, 5.4, then 10.8 seconds. So more than ten seconds of
 silence can be quite normal. Now we wait 30.
 
-## Try it
+## Experiments
 
 **1. SYN is no byte.** In `open_connection()`, set `expected` to the number of
 the SYN without the `+ 1`. What does `curl -v` say, and what is in the dump?
@@ -337,7 +337,7 @@ the monitor see in each case?
 4. `GET /memory` reads the nucleus's memory while it runs. What can go wrong
    with a value that is longer than 8 bytes?
 
-## How we know
+## Sources
 
 - All output, times and messages are from runs in QEMU 8.2.2 with KVM on 28
   December 2026.

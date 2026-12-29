@@ -63,14 +63,14 @@ about. You do not need it.
 
 Every lab has the same parts:
 
-1. **What you will see.** The output at the end. Come back to it when you are
+1. **Expected output.** The output at the end. Come back to it when you are
    lost.
-2. **What you need to know**, with one example that goes all the way through.
-3. **Building it**, in steps. After each step there is something to run.
-4. **Try it.** Write down what you expect *before* you run the command. A wrong
+2. **Background**, with one example that goes all the way through.
+3. **Implementation**, in steps. After each step there is something to run.
+4. **Experiments.** Write down what you expect *before* you run the command. A wrong
    expectation is the most useful thing that a lab can give you.
 5. **Questions**, with answers at the end.
-6. **How we know.** What was measured, what was read, what is a guess.
+6. **Sources.** What was measured, what was read, what is a guess.
 
 Prepare a folder for each lab:
 
@@ -97,7 +97,7 @@ git show lab-03:arch/x86_64/traps.c
 
 The labs run in a simulated computer, QEMU, on Linux. What to install, and how
 to check that it works, is at the beginning of
-[lab 1](01-initial-boot.md#before-you-start). Our runs used QEMU 8.2.2 and
+[lab 1](01-initial-boot.md#prerequisites). Our runs used QEMU 8.2.2 and
 clang 18.1.3.
 
 | Command | What it does |

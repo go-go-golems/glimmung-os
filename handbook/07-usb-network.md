@@ -6,7 +6,7 @@ developer wants to ask from another computer, so the monitor needs a network.
 In this lab it finds a network adapter at the USB, starts it, and shows the
 first bytes that arrive from outside.
 
-## What you will see
+## Expected output
 
 ```text
 $ KEEP=1 WAIT=60 PROCESSORS=2 tools/qemu.sh monitor=on &
@@ -24,7 +24,7 @@ monitor:   0a 00 02 02 00 00 00 00 00 00 0a 00 02 0f
 were made outside of the machine, and at the end of this lab you know what each
 of them says.
 
-## What you need to know
+## Background
 
 ### USB and our own driver
 
@@ -293,7 +293,7 @@ adapter that has a certain IP address:
 adapter. Up to 60 bytes the frame is filled with zeros, because a shorter one is
 not allowed.
 
-## Building it
+## Implementation
 
 **Given** by `tools/lab 7 FOLDER`: the headers, the tests and the new
 `tools/qemu.sh`, which plugs in an adapter.
@@ -430,7 +430,7 @@ static u64 measure_clock(void) {
 After that, four machines at once needed between 1.02 and 1.11 seconds without a
 hub, and between 1.41 and 1.43 with one.
 
-## Try it
+## Experiments
 
 **1. Forget the doorbell.** Remove `usb_ring_bell(0, 0)` from `usb_command()`.
 What does the log say, and is it true?
@@ -462,7 +462,7 @@ why not shorter?
 4. The nucleus is replaced, and the network goes on. Which decision from lab 5
    makes this possible?
 
-## How we know
+## Sources
 
 - All bytes and addresses are from runs in QEMU 8.2.2 with KVM on 28 December
   2026. The adapter is QEMU's `usb-net`. It was there 111 ms after the start of

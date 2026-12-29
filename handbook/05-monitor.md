@@ -5,7 +5,7 @@ ask it anything, and if it stands still without a crash, you learn nothing at
 all. A debugger inside the kernel would share its fate. So you start a second
 kernel beside it, on a processor of its own and in memory of its own.
 
-## What you will see
+## Expected output
 
 ```text
 $ tools/qemu.sh monitor=on
@@ -23,7 +23,7 @@ nucleus: end of run
 Both kernels are running at the end. The nucleus's lines were not written by the
 nucleus. The monitor found them in its memory.
 
-## What you need to know
+## Background
 
 ### Separate resources of the monitor
 
@@ -163,7 +163,7 @@ names of its functions and variables with their addresses, the **symbols**.
 Until now `tools/build.sh` removed them from the copy on the card. Now it
 removes only the line numbers.
 
-## Building it
+## Implementation
 
 **Given** by `tools/lab 5 FOLDER`: the headers and the tests. `boot/elf.h` has
 the format of symbols, and `boot/bootinfo.h` has new kinds of used memory.
@@ -269,7 +269,7 @@ this loop.
 64 KiB. The nucleus writes the text first and increases the number afterwards.
 In the other order the monitor could read characters that are not there yet.
 
-## Try it
+## Experiments
 
 **1. A crash with a witness.** Run `UNTIL="Everything else goes on"
 tools/qemu.sh monitor=on trial=null`. Compare with lab 4: which lines are
@@ -294,7 +294,7 @@ morning?
 4. What in the monitor would have to change if the nucleus renamed its variable
    `the_log`?
 
-## How we know
+## Sources
 
 - The log and the contents of the start page are from runs on 28 December 2026
   in QEMU 8.2.2 with KVM. The page was read with

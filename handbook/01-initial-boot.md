@@ -6,7 +6,7 @@ them. You write a program that the laptop's firmware is willing to start, and
 that program starts a kernel. The kernel does almost nothing: it says who it is
 and stops. But from then on every instruction is yours.
 
-## What you will see
+## Expected output
 
 <!-- x86 -->
 
@@ -59,7 +59,7 @@ The **build ID** is a hash that the linker computes over the finished kernel and
 stores inside it. In the logs above it is `b0f67d64b34b9ed6`, and on Arm
 `2d5a8a5505054c5e`. Your number will differ, because your kernel differs.
 
-## Before you start
+## Prerequisites
 
 <!-- x86 -->
 
@@ -115,7 +115,7 @@ tools/lab 1 ../my-lab-1
 
 How to use that folder is explained in the [handbook's introduction](README.md).
 
-## What you need to know
+## Background
 
 ### UEFI firmware
 
@@ -562,7 +562,7 @@ easy to overlook: after the first attempt, successful or not, the loader may
 call only the firmware's memory functions. It must not even print why the
 attempt failed. So `say()` in our loader falls silent from then on.
 
-## Building it
+## Implementation
 
 **Given** by `tools/lab 1 FOLDER`: `lib/base/` (number types, `memcpy`, text
 output into a buffer), the serial port, the linker script, all headers, the
@@ -884,7 +884,7 @@ Build it, run it, then run the checks:
 tools/build.sh && tools/qemu.sh && tests/run.sh
 ```
 
-## Try it
+## Experiments
 
 **1. Damage the kernel.** Predict the last line of the log, then try it:
 
@@ -945,7 +945,7 @@ run it.
 5. Somebody writes only an address and the bits for "valid, a page" into the last
    table: `7c1a6003` on Arm, `1c1dd001` on Intel. May the kernel change that page?
 
-## How we know
+## Sources
 
 - The log, the page-table walk and the memory layout are from runs on
   28 December 2026, in QEMU 8.2.2 with KVM and the firmware OVMF.

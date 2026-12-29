@@ -6,7 +6,7 @@ does nothing wrong. No trap occurs, no report is written. In this lab the
 monitor stops such a kernel, finds out where it stands and puts a new one in its
 place, without restarting the machine.
 
-## What you will see
+## Expected output
 
 ```text
 $ UNTIL="end of look" tools/qemu.sh monitor=on trial=hang look_after=100
@@ -20,7 +20,7 @@ monitor: it was held after 9 us, 0 processors did not answer
 And with `look_after=1 restarts=100` a hundred kernels one after the other,
 about 4 ms each. A restart of the machine takes 0.8 seconds in the simulator.
 
-## What you need to know
+## Background
 
 ### Non-maskable interrupt (NMI)
 
@@ -133,7 +133,7 @@ back, and waits until each of them has answered. Linux had left processors in
 this state for a while, and certain laptops hung when they were switched off.
 Our loop is `cli; hlt`, and a processor in `hlt` still answers.
 
-## Building it
+## Implementation
 
 **Given** by `tools/lab 6 FOLDER`: the headers and the tests.
 
@@ -185,7 +185,7 @@ looks once, 100 ms after each start of a nucleus. `restarts=100` replaces it so
 many times, each time after that look. Without a value nothing happens. Lab 8
 replaces these settings by requests from another computer.
 
-## Try it
+## Experiments
 
 **1. The wrong order.** Remove the loop that parks the processors from
 `nucleus_start()`. Run `UNTIL="the last one" tools/qemu.sh monitor=on trial=hang
@@ -210,7 +210,7 @@ out/nucleus.elf`. What has the compiler concluded?
 4. The room of the nucleus is written anew, but the frames that the old nucleus
    had handed out keep their contents. Is that a problem?
 
-## How we know
+## Sources
 
 - All numbers are from runs in QEMU 8.2.2 with KVM on 28 December 2026. In 101
   looks the nucleus was held after 3 to 8 microseconds.

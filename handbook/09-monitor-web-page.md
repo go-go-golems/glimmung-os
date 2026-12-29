@@ -5,7 +5,7 @@ lab it gets a page that asks by itself and shows the answers together: what the
 nucleus does, its log, where each processor stands. The page lies inside of the
 monitor. Nothing has to be installed, and no other server is needed.
 
-## What you will see
+## Expected output
 
 ```text
 $ KEEP=1 WAIT=600 PROCESSORS=3 tools/qemu.sh monitor=on trial=hang &
@@ -21,7 +21,7 @@ Then write `trial=null` under "Settings for the next start", and press "Start
 again". The machine does not restart, and at once the page says "The nucleus
 crashed in `trial_null`".
 
-## What you need to know
+## Background
 
 ### Files served by the monitor
 
@@ -108,7 +108,7 @@ The log can contain lines of several nuclei, one after the other. The address
 for each address in which part it was. If you click on one from another build,
 it says so, instead of giving you a wrong name.
 
-## Building it
+## Implementation
 
 `page.html` and the two files with the looks are given. You write
 `monitor/page/page.S` and `page.js`, four routes in `monitor/routes.c`, and a
@@ -235,7 +235,7 @@ page shows. While an answer is on its way, the buttons do nothing. "Restart
 machine" ends everything that you are looking at, so it asks once more, in the
 same place, and forgets it after 4 seconds.
 
-## Try it yourself
+## Experiments
 
 **1. Watch memory change.** Start with `trial=hang`, look at `the_log`, and
 switch on "Keep looking". Press "Start again". What gets marked, and why so
@@ -271,7 +271,7 @@ free. Where does the number come from, and which file do you have to change?
 4. Two people open the page at the same time, and one of them freezes the
    nucleus. What does the other one see?
 
-## How we know
+## Sources
 
 - `tests/run.sh page` starts a machine and goes through the page in a browser
   without a window: 23 checks, among them a wrong key, an unknown name, a crash
