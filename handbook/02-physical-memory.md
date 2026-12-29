@@ -27,8 +27,10 @@ trial memory: 120713 of 120713 frames kept what was written, 120713 are free aga
 nucleus: end of run
 ```
 
-A page of physical memory is called a **frame**. The word *page* then means
-what a virtual address shows. Two pages can show the same frame. The machine
+A page of physical memory is called a
+[**frame**](additional-documents/virtual-memory.md#page-tables). The word
+[*page*](additional-documents/virtual-memory.md#page-tables) then means what a
+[virtual address](additional-documents/virtual-memory.md#physical-and-virtual-addresses) shows. Two pages can show the same frame. The machine
 here has 512 MiB.
 
 ## Background
@@ -64,6 +66,13 @@ The list describes addresses, not only memory chips. That is why it adds up to
 far more than 512 MiB, which are 131,072 frames. The nucleus keeps track of the
 addresses from 0 up to the end of the highest range that it may use, here
 126,816 frames.
+
+![The same memory map by address. Below is the end of memory, enlarged.](pictures/02-memory-map.svg)
+
+The firmware puts itself and what it loads at the end of memory, so most of the free
+memory is in one piece. The picture leaves out some small ranges below `1a10000`, and two
+reserved ranges far above the end of memory, at `e0000000` and `feffc000`. They have
+65,540 of the 69,798 reserved frames, and they are the registers of devices.
 
 The first three rows add up to 121,284 frames. The nucleus says that 120,713 are
 free. Where are the other 571?
@@ -293,7 +302,8 @@ it.
 
 - All numbers are from runs in QEMU with 512 MiB and 4 processors on
   28 December 2026. The memory map was read from the running machine with
-  `tools/ask-qemu`, and the sum in this lab was done by hand.
+  `tools/ask-qemu`, and the sum in this lab was done by hand. The addresses in the
+  picture are from a second run on 29 December 2026, with the same numbers of frames.
 - `tests/run.sh memory frames` runs the workstation test and the trial.
 - The meaning of the types is from the UEFI specification 2.10, table 7.10 in
   [section 7.2](https://uefi.org/specs/UEFI/2.10/07_Services_Boot_Services.html#memory-allocation-services).

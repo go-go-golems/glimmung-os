@@ -28,7 +28,8 @@ This gives a kernel three things:
 
 ## Page tables
 
-Memory is translated in pieces of 4096 bytes, called **pages**. The lookup uses **page
+Memory is translated in pieces of 4096 bytes, called **pages**. A page of physical memory
+is also called a **frame**. The lookup uses **page
 tables**, which the kernel writes. Each table is one page with 512 entries of 8 bytes.
 Four tables are used one after the other. The place inside of the page is not
 translated.

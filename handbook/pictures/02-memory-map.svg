@@ -1,0 +1,64 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 322" width="790" height="322" role="img">
+<title>The memory map of the machine in lab 2</title>
+<style>
+  text { font: 13px ui-monospace, "DejaVu Sans Mono", monospace; fill: #1c2624 }
+  .t { font: 13px system-ui, sans-serif }
+  .h { font: 600 13px system-ui, sans-serif }
+  .q { font: 12px system-ui, sans-serif; fill: #5f6c68 }
+  .m { text-anchor: middle }
+  .e { text-anchor: end }
+  .b { fill: #f2f5f3; stroke: #c3cec8 }
+  .n { fill: none; stroke: #c3cec8 }
+  .on { fill: #d5e8e6; stroke: #176b73 }
+  .warm { fill: #f6e6d3; stroke: #a35c12 }
+  .a { fill: none; stroke: #176b73; stroke-width: 1.5; marker-end: url(#tip) }
+  .w { fill: none; stroke: #a35c12; stroke-width: 1.5; stroke-dasharray: 5 4;
+       marker-end: url(#warm) }
+  .tip { fill: #176b73 }
+  .wtip { fill: #a35c12 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #d8dfdc }
+    .q { fill: #8f9c98 }
+    .b { fill: #1a2122; stroke: #3b484a }
+    .n { stroke: #3b484a }
+    .on { fill: #1d3f42; stroke: #7cbcc0 }
+    .warm { fill: #40311f; stroke: #dba65e }
+    .a { stroke: #7cbcc0 }
+    .w { stroke: #dba65e }
+    .tip { fill: #7cbcc0 }
+    .wtip { fill: #dba65e }
+  }
+</style>
+<text x="20" y="24" class="h">the 512 MiB of memory, to scale</text>
+<rect x="20.0" y="36" width="11.8" height="34" class="on"/>
+<rect x="31.8" y="36" width="26.4" height="34" class="b"/>
+<rect x="58.2" y="36" width="617.9" height="34" class="on"/>
+<text x="367.1" y="58" class="t m">free</text>
+<rect x="676.0" y="36" width="26.7" height="34" class="warm"/>
+<rect x="702.8" y="36" width="33.4" height="34" class="on"/>
+<rect x="736.2" y="36" width="4.5" height="34" class="b"/>
+<rect x="740.7" y="36" width="4.9" height="34" class="on"/>
+<rect x="745.6" y="36" width="24.4" height="34" class="b"/>
+<text x="20" y="88">0</text>
+<text x="58.2" y="88">1a10000</text>
+<text x="672.0" y="88" class="e">1bfdd000</text>
+<path d="M676.0 70L20 128" class="n"/><path d="M770 70L770 128" class="n"/>
+<rect x="20.0" y="128" width="213.2" height="34" class="warm"/>
+<text x="126.6" y="150" class="t m">loader</text>
+<rect x="233.2" y="128" width="266.9" height="34" class="on"/>
+<text x="366.7" y="150" class="t m">firmware, only for the start</text>
+<rect x="500.2" y="128" width="23.4" height="34" class="b"/>
+<rect x="523.6" y="128" width="12.5" height="34" class="b"/>
+<rect x="536.1" y="128" width="39.5" height="34" class="on"/>
+<rect x="575.6" y="128" width="7.3" height="34" class="b"/>
+<rect x="582.9" y="128" width="187.1" height="34" class="b"/>
+<text x="676.4" y="150" class="t m">reserved</text>
+<text x="20.0" y="180">1bfdd000</text>
+<text x="233.2" y="180">1d219000</text>
+<text x="582.9" y="180">1f000000</text>
+<path d="M511.9 162L511.9 198" class="n"/><text x="451.9" y="212" class="q m">firmware that stays</text>
+<path d="M529.8 162L529.8 218" class="n"/><text x="549.8" y="232" class="q m">tables about the machine</text>
+<rect x="20" y="252" width="16" height="14" class="on"/><text x="44" y="264" class="t">may be used: free, or the firmware needed it only for the start</text>
+<rect x="20" y="274" width="16" height="14" class="warm"/><text x="44" y="286" class="t">careful: the loader's memory, with our kernel in it</text>
+<rect x="20" y="296" width="16" height="14" class="b"/><text x="44" y="308" class="t">must not be used</text>
+</svg>
