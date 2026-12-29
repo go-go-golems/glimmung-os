@@ -83,6 +83,27 @@ static void trial_timer(const struct boot_info *boot) {
     interrupt_watcher = 0;
 }
 
+/* An alarm rings while the processor hears no interrupts, and before it does, the
+ * next one is set. The interrupt of the first can still come, and the second one has
+ * to come in any case (gic_take). */
+static void trial_late(const struct boot_info *boot) {
+    if (!alarm_start()) refuse("GIC startup");
+    interrupt_watcher = count_alarm;
+    u64 part = counter_hz() / 500;
+    alarm_at(ticks() + part);
+    wait_ticks(2 * part);
+    u64 second = ticks() + part, end = second + 20 * part;
+    alarm_at(second);
+    interrupts_on();
+    u32 n;
+    do n = MIN(count(), (u32)COUNT(fired));
+    while (!(n && fired[n - 1] >= second) && ticks() < end);
+    interrupts_off();
+    interrupt_watcher = 0;
+    if (!n || fired[n - 1] < second) refuse("the second alarm never came");
+    log("trial late: the second alarm came, after %u late interrupts\n", n - 1);
+}
+
 const struct trial trials_that_fail[] = {
     { "hang", trial_hang },           { "breakpoint", trial_breakpoint },
     { "masked", trial_masked },       { "timer", trial_timer },
@@ -90,5 +111,6 @@ const struct trial trials_that_fail[] = {
     { "null", trial_null },           { "constant", trial_constant },
     { "stack", trial_stack },         { "data", trial_data },
     { "undefined", trial_undefined }, { "otherbrk", trial_otherbrk },
-    { "neighbour", trial_neighbour }, { 0, 0 },
+    { "neighbour", trial_neighbour }, { "late", trial_late },
+    { 0, 0 },
 };

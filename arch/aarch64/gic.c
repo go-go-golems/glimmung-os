@@ -110,8 +110,17 @@ u64 gic_take(const struct trap *t) {
     READ(icc_iar1_el1, id);
     if (id >= 1020 && id <= 1023) return TRAP_SPURIOUS; /* nothing to finish */
     /* The timer asks as long as its time is over. It must be quiet before the
-     * interrupt is finished, or the same one comes again. */
-    if (id == board.ppi) WRITE(cntv_ctl_el0, 0);
+     * interrupt is finished, or the same one comes again. But this interrupt can be
+     * late: it was on its way when the nucleus set the next alarm. That one has to
+     * stay, because the nucleus relies on it and does not set it again. Under KVM on
+     * a Cortex-X925 that happens in most runs, and one of 40 machines slept for ever
+     * (28 December 2026). */
+    if (id == board.ppi) {
+        enum { OVER = 1 << 2 }; /* ISTATUS */
+        u64 timer;
+        READ(cntv_ctl_el0, timer);
+        if (timer & OVER) WRITE(cntv_ctl_el0, 0);
+    }
     served[t->cpu] = (u32)id;
     if (interrupt_watcher) interrupt_watcher(t, (u32)id);
     enum { FIRST_LPI = 8192 }; /* from here on they come from devices (its.c) */

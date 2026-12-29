@@ -248,6 +248,11 @@ test_arm_repeat() {
         grep "it crashed too often in a row" "$log" && arm_starts 1 trial=tidy &&
         grep "^nucleus: end of run" "$log"
 }
+# one alarm rings unheard, and the next one has to come all the same
+test_arm_late() {
+    arm_ready && rm -rf "out/run/test-$name" && arm_starts 1 trial=late &&
+        grep "^trial late: the second alarm came" "$log"
+}
 # With a USB controller behind Arm's IOMMU: the same programs, and the same tests as
 # alone_services, foreign, keeps and driver_ends
 arm_alone() {
