@@ -188,6 +188,11 @@ async function talking() {
   });
   await p.locator('#doing .now', { hasText: 'one' }).waitFor();
   check((await p.locator('#doing p').count()) === 3, 'the tracker has all');
+  await p.locator('#doing.small').waitFor();
+  check((await p.locator('#doing').boundingBox()).width < 40, 'then it is small');
+  await p.locator('#doing').hover();
+  check(await p.locator('#doing .now').isVisible(), 'the pointer opens it');
+  await p.mouse.move(300, 300);
   execFileSync('python3', [join(here, 'comments.py'), 'doing'], { env });
   await p.locator('#doing .now').waitFor({ state: 'detached' });
   // it can be changed until somebody has answered

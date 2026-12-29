@@ -1335,6 +1335,42 @@ dd .nm {
 #doing[hidden] {
   display: none;
 }
+#doing.small:not(:hover, :focus) {
+  display: grid;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 13px;
+  border: 2px solid var(--gone);
+  color: var(--gone);
+}
+#doing.small.busy:not(:hover, :focus) {
+  border-color: var(--good);
+}
+#doing.small:not(:hover, :focus) p {
+  display: none;
+}
+#doing.small:not(:hover, :focus)::before {
+  content: attr(data-n);
+  font-weight: 600;
+}
+#doing.small.busy[data-n='']:not(:hover, :focus)::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 4px;
+  background: var(--good);
+  animation: breathe 2s ease-in-out infinite alternate;
+}
+@keyframes breathe {
+  to {
+    opacity: 0.25;
+  }
+}
+#doing:focus {
+  outline: none;
+}
 #doing p {
   margin: 3px 0;
   overflow: hidden;

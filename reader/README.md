@@ -42,7 +42,8 @@ the name of the file. For another section, add a line to `TEXTS` in `files.js`.
 - **Comments.** Click on the number of a line, or on the `+` beside a paragraph.
   Drag over several numbers for several lines.
 - **A tracker** at the bottom right: what Claude works on (●), what comes next (○) and
-  which comments wait (✎). `comments.py doing` fills it.
+  which comments wait (✎). After 5 seconds it is only a circle: green if there is work,
+  with the number of comments. The pointer opens it. `comments.py doing` fills it.
 - **Notes** to yourself. They are private and nobody answers them.
 - **Tiles.** Drag a tab to the edge of a view to see two things side by side.
 - `/` finds a file or a name.

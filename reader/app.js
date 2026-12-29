@@ -350,7 +350,11 @@ function listen() {
 }
 document.addEventListener('visibilitychange', listen);
 
-// ---- the tracker: what Claude works on, and which comments wait
+// ---- the tracker: what Claude works on, and which comments wait. After some
+// seconds it is only a circle: green if there is work, and the number of comments.
+// The pointer, or a tap, opens it
+let shownWork = '',
+  shrink = 0;
 function tracker() {
   const { doing: [now, ...next], queue } = state,
     row = (kind, text, url) =>
@@ -359,7 +363,16 @@ function tracker() {
         {},
         url ? tag('a', { 'data-in': true, href: url }, esc(text)) : esc(text),
       );
-  $('#doing').hidden = !now && !queue.length;
+  const e = $('#doing'),
+    key = JSON.stringify([state.doing, queue]);
+  if (key === shownWork) return;
+  shownWork = key;
+  e.hidden = !now && !queue.length;
+  e.dataset.n = queue.length || '';
+  e.classList.toggle('busy', !!now);
+  e.classList.remove('small');
+  clearTimeout(shrink);
+  shrink = setTimeout(() => e.classList.add('small'), 5000);
   $('#doing').innerHTML = [
     now && row('now', now),
     ...next.map(t => row('next', t)),
