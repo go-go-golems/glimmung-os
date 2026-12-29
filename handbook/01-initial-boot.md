@@ -49,12 +49,15 @@ Two programs speak here. The line that begins with `loader:` twice is printed
 with the help of the firmware. When the first `nucleus:` line appears, the
 firmware is gone.
 
-Follow one thing through the whole lab: the number `b0f67d64b34b9ed6`, or on Arm
-`2d5a8a5505054c5e`. It is
-the **build ID**, a hash that the linker computes over the finished kernel and
-stores inside it. Your number will differ, because your kernel differs. By the
-end you can say where these eight bytes were in the file, where they are in
-memory, and how the processor found them.
+In this lab, you will learn:
+
+- how to compile and boot our initial loader + nucleus
+- how virtual memory is set up
+- how to find the build ID in memory
+
+The **build ID** is a hash that the linker computes over the finished kernel and
+stores inside it. In the logs above it is `b0f67d64b34b9ed6`, and on Arm
+`2d5a8a5505054c5e`. Your number will differ, because your kernel differs.
 
 ## Before you start
 
