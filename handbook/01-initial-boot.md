@@ -61,43 +61,58 @@ stores inside it. In the logs above it is `b0f67d64b34b9ed6`, and on Arm
 
 ## Prerequisites
 
-<!-- x86 -->
-
-You need a computer with Linux and an Intel or AMD processor. On Ubuntu, this
-installs everything that the labs use:
+You need a computer with Linux. On Ubuntu, this installs the tools that build and test
+the system, for both processors:
 
 ```sh
-sudo apt install qemu-system-x86 ovmf clang lld llvm mtools python3 curl
+sudo apt install clang lld llvm mtools unzip python3 curl
 ```
 
 | Package | What it is for |
 |---|---|
-| `qemu-system-x86` | QEMU, a program that simulates a whole PC. Our system runs in it until the laptop's turn comes. |
-| `ovmf` | the firmware for that PC, the program that starts ours |
 | `clang`, `lld`, `llvm` | the compiler, the linker, and tools to look into their output |
 | `mtools` | copies files into a disk image without mounting it |
+| `unzip` | unpacks the source of the database SQLite, which later versions contain |
 | `python3`, `curl` | for our own small tools and tests |
 
-QEMU lets your real processor execute the simulated PC's instructions. For
-this, Linux has an interface called KVM, and you need the right to use it:
+Our system runs in **QEMU**, a program that simulates a whole computer, until the
+laptop's turn comes. QEMU also needs firmware for that computer, the program that starts
+ours. Both are different for each processor:
+
+<!-- x86 -->
+
+```sh
+sudo apt install qemu-system-x86 ovmf
+```
+
+`ovmf` is the firmware. The simulated PC needs a real processor from Intel or AMD in
+your computer, because our script always uses KVM (see below).
+
+<!-- arm -->
+
+```sh
+sudo apt install qemu-system-arm qemu-efi-aarch64
+```
+
+`qemu-efi-aarch64` is the firmware. Any computer will do. If its processor is one from
+Intel or AMD, QEMU reads each Arm instruction and does what an Arm processor would do.
+On a computer with an Arm processor, the script uses that one, by KVM.
+
+<!-- both -->
+
+**KVM** is an interface of Linux. With it, QEMU lets your real processor execute the
+instructions of the simulated computer. This works only if both have the same kind of
+processor, and you need the right to use it:
 
 ```sh
 test -w /dev/kvm && echo yes
 ```
 
 If that does not say `yes`, run `sudo usermod -aG kvm $USER`, log out and in
-again, and repeat the test. If the file `/dev/kvm` does not exist,
-virtualization is switched off in your computer's firmware settings.
+again, and repeat the test. If the file `/dev/kvm` does not exist, virtualization
+may be switched off in your computer's firmware settings.
 
 <!-- arm -->
-
-For the parts about Arm, any computer with Linux will do. If its processor is one
-from Intel or AMD, QEMU reads each Arm instruction and does what an Arm processor
-would do. On a computer with an Arm processor, the script uses that one, by KVM.
-
-```sh
-sudo apt install qemu-system-arm qemu-efi-aarch64 clang lld llvm mtools unzip python3
-```
 
 **You write this lab's files for Intel, and read and run the version for Arm.** The
 folder that you prepare below has the source as it was at the end of this lab, and
@@ -216,7 +231,7 @@ pieces:
 ```
 
 Each table is one page with 512 entries of 8 bytes. The first table's physical
-address is in a register of the processor named CR3. Each of the four numbers
+address is in a register of the processor named [CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3281). Each of the four numbers
 selects an entry, and the entry says where the next table is
 ([section 5.5.4](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3282)):
 
@@ -266,8 +281,8 @@ This is the build ID from the log for Arm, at `ffffffff8000d458`:
 ```
 
 The first 16 bits have a use here. There are two first tables, each with a register
-for its address. TTBR1 is for addresses that begin with ones, such as those of the
-kernel. TTBR0 is for addresses that begin with zeros.
+for its address. [TTBR1](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-) is for addresses that begin with ones, such as those of the
+kernel. [TTBR0](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-) is for addresses that begin with zeros.
 
 | Table at | Entry | Contents | Meaning |
 |---|---|---|---|
@@ -311,12 +326,12 @@ because it changes to a whole new set at once:
 
 <!-- x86 -->
 
-Loading CR3 with the address of the new first table also empties the TLB.
+[Loading CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1321) with the address of the new first table also empties the TLB.
 
 <!-- arm -->
 
-Writing TTBR0 or TTBR1 leaves the TLB as it is. So the loader empties it with the
-instruction `tlbi vmalle1`.
+Writing [TTBR0](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-) or [TTBR1](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-) leaves the TLB as it is. So the loader empties it with the
+instruction [`tlbi vmalle1`](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Instructions/TLBI-VMALLE1--TLBI-VMALLE1NXS--TLB-Invalidate-by-VMID--All-at-stage-1--EL1).
 
 <!-- both -->
 
@@ -339,8 +354,8 @@ whole way, before we look at the parts:
    physical address.
 5. It copies the kernel there.
 6. It writes page tables that connect the two addresses.
-7. It leaves the firmware, puts the address of the first table into CR3 (on Arm:
-   of two first tables into TTBR0 and TTBR1) and jumps to the virtual address.
+7. It leaves the firmware, puts the address of the first table into [CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3281) (on Arm:
+   of two first tables into [TTBR0](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-) and [TTBR1](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-)) and jumps to the virtual address.
 
 ```mermaid Who does what until the kernel's first instruction. The numbers are from the log above.
 sequenceDiagram
@@ -429,7 +444,7 @@ All this time the processor still uses the firmware's own tables, in which
 every address is translated to itself; the UEFI specification demands it for
 64-bit PCs ([section 2.3.4](https://uefi.org/specs/UEFI/2.10/02_Overview.html#x64-platforms)). That is why the loader can write to a
 physical address without any preparation. Our tables have no effect until the
-loader puts the address of the first one into CR3. The code is `map` in
+loader puts the address of the first one into [CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3281). The code is `map` in
 `boot/image.c`, and you write it in step 3.
 
 <!-- arm -->
@@ -467,7 +482,7 @@ quietly overwriting something else. A diagram of this is in
 
 <!-- x86 -->
 
-The loader's last act is to load CR3 with its new tables and jump into the
+The loader's last act is to load [CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3281) with its new tables and jump into the
 kernel. Between those two instructions lies a trap. Look at the order:
 
 ```text
@@ -483,7 +498,7 @@ do not contain it, the processor cannot fetch the next instruction.
 <!-- arm -->
 
 On Arm the same trap is there, and one more. Two registers say what the bits of an
-entry mean and how long an address is (MAIR and TCR). They must not change while
+entry mean and how long an address is ([MAIR](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/MAIR-EL1--Memory-Attribute-Indirection-Register--EL1-) and [TCR](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TCR-EL1--Translation-Control-Register--EL1-)). They must not change while
 tables are in use. So `boot/uefi/aarch64/enter.S` switches the translation off,
 writes all four registers, and switches it on again. This is the middle part,
 shortened:
@@ -557,7 +572,7 @@ This is the state in which the loader hands over, whatever kernel it is:
 |---|---|
 | RDI | the boot record's **physical** address |
 | RSP | `STACK_TOP`, the end of a stack of 16 pages |
-| CR3 | the first set of page tables, `firmware_tables` |
+| [CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3281) | the first set of page tables, `firmware_tables` |
 | interrupts | off |
 | the instruction to begin with | the entry address in the kernel's file |
 
@@ -567,7 +582,7 @@ This is the state in which the loader hands over, whatever kernel it is:
 |---|---|
 | x0 | the boot record's **physical** address |
 | SP | nothing. The kernel's first instructions set it to `STACK_TOP` |
-| TTBR0, TTBR1 | `firmware_tables` for low addresses, `tables` for those of the kernel |
+| [TTBR0](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-), [TTBR1](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-) | `firmware_tables` for low addresses, `tables` for those of the kernel |
 | interrupts | off |
 | the instruction to begin with | the entry address in the kernel's file |
 
@@ -629,7 +644,7 @@ start:
 
 The version for Arm is `boot/uefi/aarch64/start.S`. The address arrives in x0, and
 that is also where C code for Arm expects its first argument. These instructions
-have a little more to do: they set the stack, and they empty TTBR0, so that a null
+have a little more to do: they set the stack, and they empty [TTBR0](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-), so that a null
 pointer is noticed from the beginning.
 
 <!-- both -->
@@ -871,7 +886,7 @@ tools/qemu.sh
 <!-- x86 -->
 
 Leave the machine standing and repeat
-the walk from above with your own numbers. Start with CR3:
+the walk from above with your own numbers. Start with [CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3281):
 
 ```sh
 tools/build.sh
@@ -886,7 +901,7 @@ current tables, so you can check your result: `tools/ask-qemu "x /8xb
 
 <!-- arm -->
 
-QEMU does not print TTBR1, so you cannot begin the walk by yourself on Arm. But it
+QEMU does not print [TTBR1](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-), so you cannot begin the walk by yourself on Arm. But it
 can do the walk for you. The number that `llvm-nm` prints is the beginning of the
 note, and the build ID is `10` bytes (16) behind it:
 

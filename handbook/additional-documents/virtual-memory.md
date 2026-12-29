@@ -39,7 +39,7 @@ This is how the processor finds the build ID of our kernel:
 
 ![One translation. The numbers in the tables are the contents of the entries, without the leading zeros.](../pictures/01-page-walk.svg)
 
-The register CR3 has the physical address of the first table. Bits 48 to 63 of the
+The register [CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3281) has the physical address of the first table. Bits 48 to 63 of the
 address select nothing. They have to repeat bit 47
 ([Intel manual, volume 3A, section 5.5.4](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3282)).
 
@@ -47,8 +47,8 @@ address select nothing. They have to repeat bit 47
 
 ![One translation on Arm. The numbers in the tables are the contents of the entries, with most of the leading digits left out.](../pictures/01-page-walk-arm.svg)
 
-There are two first tables. TTBR1 has the address of the one for addresses that begin
-with ones, and TTBR0 of the one for those that begin with zeros
+There are two first tables. [TTBR1](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-) has the address of the one for addresses that begin
+with ones, and [TTBR0](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-) of the one for those that begin with zeros
 ([Arm, *AArch64 memory management*, chapter 5](https://documentation-service.arm.com/static/68e680a2587fd957f5efd742#page=21)).
 Arm also knows pages of 16 and 64 KiB. We do not use them.
 
@@ -71,7 +71,7 @@ ends in 12 zero bits, so these bits are free for other uses. The highest bits ar
 | Programs may use it | bit 2 is 1, in all four entries | bit 6 is 1 |
 | No instructions may run here | bit 63 is 1 | bit 53 (kernel) and 54 (programs) are 1 |
 | Has been used | bit 5, set by the processor | bit 10. We set it ourselves, or the first use is an error |
-| Registers of a device: no cache | bits 3 and 4 | bits 2 to 4, a number in a list (register MAIR) |
+| Registers of a device: no cache | bits 3 and 4 | bits 2 to 4, a number in a list (register [MAIR](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/MAIR-EL1--Memory-Attribute-Indirection-Register--EL1-)) |
 
 The bits that protect are partly reversed. On x86-64 a forgotten bit usually takes a
 right away. On AArch64 it can give one.
@@ -96,8 +96,8 @@ using the old translation. Whoever changes or removes an entry has to say so:
 
 | Instruction | What it removes from the TLB |
 |---|---|
-| `invlpg ADDRESS` | the translation of this one page |
-| `mov ..., %cr3` | all translations, except for pages that are marked as global. We never mark any |
+| [`invlpg ADDRESS`](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1189) | the translation of this one page |
+| [`mov ..., %cr3`](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1321) | all translations, except for pages that are marked as global. We never mark any |
 
 These rules are in the [Intel manual, volume 3A, section 5.10.4.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3308).
 Loading CR3 with a new first table therefore also removes the old translations.
@@ -106,10 +106,10 @@ Loading CR3 with a new first table therefore also removes the old translations.
 
 | Instruction | What it removes from the TLB |
 |---|---|
-| `tlbi vmalle1` | all translations of this processor for the kernel and its programs |
+| [`tlbi vmalle1`](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Instructions/TLBI-VMALLE1--TLBI-VMALLE1NXS--TLB-Invalidate-by-VMID--All-at-stage-1--EL1) | all translations of this processor for the kernel and its programs |
 
 There are others for a single page. We have not needed them yet. Writing a new address
-into TTBR0 or TTBR1 removes **nothing**, so `tlbi` has to follow.
+into [TTBR0](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-) or [TTBR1](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-) removes **nothing**, so `tlbi` has to follow.
 
 After *adding* an entry, `dsb ishst; isb` is needed as well. Otherwise the next
 instruction may still find the old, empty entry (`tables_changed()`).
@@ -155,7 +155,7 @@ cannot use them.
 
 <!-- arm -->
 
-TTBR1 always has the kernel's table. Only TTBR0 changes from program to program, and
+[TTBR1](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-) always has the kernel's table. Only [TTBR0](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-) changes from program to program, and
 nothing is copied.
 
 <!-- both -->
@@ -170,14 +170,14 @@ builds two sets. `firmware_tables` also translates all low addresses to themselv
 <!-- x86 -->
 
 1. Write the new tables completely.
-2. Load CR3.
+2. Load [CR3](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3281).
 3. Jump to the kernel's address.
 
 <!-- arm -->
 
 1. Write the new tables completely, and send them from the cache to memory.
-2. Switch translation off. The registers for the meaning of the bits (MAIR) and the size
-   of addresses (TCR) must not change while it is on.
+2. Switch translation off. The registers for the meaning of the bits ([MAIR](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/MAIR-EL1--Memory-Attribute-Indirection-Register--EL1-)) and the size
+   of addresses ([TCR](https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TCR-EL1--Translation-Control-Register--EL1-)) must not change while it is on.
 3. Write MAIR, TCR, TTBR0 and TTBR1.
 4. `tlbi vmalle1`, then switch translation on.
 5. Jump to the kernel's address.
