@@ -103,8 +103,13 @@ Seen in QEMU 8.2.2 without KVM, on x86-64: `trouble`, `turns`, `fates`, `wrong`,
 `replace` took two minutes, because four simulated processors share one lock. In each run
 the number of free frames was the same before the first program and after the last.
 
-**Nobody has seen this on an Arm processor.** What concerns caches and the order of memory
-is written after the manual and not tested: the simulator has no caches.
+Seen with KVM on 28 December 2026, on a computer with Cortex-X925 and Cortex-A725 cores: the
+same, except `wrong`, each with one and with four processors, and all 28 machines of the labs. A
+question and its answer in `replace` took 7.8 µs with one processor and 28.8 µs with four.
+
+**What concerns caches is still not tested.** That processor can have all memory of a guest cached
+(Linux calls it "Stage-2 Force Write-Back"). We took two of the cache instructions out again, and
+75 starts of two kernels worked all the same. Only a start without a hypervisor will tell.
 
 Not there yet: a network, the USB driver and the store. Without a trial or a demo, `init`
 starts its services, says that HTTP and the store are missing, and `counter` and `shell`

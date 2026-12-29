@@ -202,7 +202,13 @@ with independent physical reads. The virtual UART is shared. These
 trials take turns transmitting. Unexpected concurrent output could mix.
 The boot handshake crosses the moment at which each processor switches its caches
 on. The code cleans and invalidates what the manual demands, but QEMU has no
-caches, so nobody has seen it work. Validate it under KVM before anything else.
+caches, so it shows nothing there. KVM on a Cortex-X925 does not either: it
+caches all memory of the guest. That leaves the first start without a hypervisor.
+
+KVM did find another mistake. The compiler had joined a register of the GIC
+with the calculation of its address (`ldr w10, [x9, #12]!`). A hypervisor
+cannot imitate a device for such an instruction. All registers of devices go
+through [device.h](../../arch/aarch64/device.h) since then.
 
 ### Next experiment for replacement
 

@@ -7,6 +7,7 @@
  * linker has filled in would be wrong. */
 #include "../../arch/aarch64/board.h"
 #include "../../arch/aarch64/cpu.h"
+#include "../../arch/aarch64/device.h"
 #include "../../nucleus/memory/frames.h"
 #include "partition.h"
 
@@ -34,10 +35,10 @@ static void reserve(u32 use, u64 begin, u64 end) {
  * to the port where this machine always has it, and the processor stops. */
 _Noreturn static void give_up(const char *why) {
     volatile u32 *port = (volatile u32 *)0x09000000;
-    port[0x30 / 4] = 1 << 8 | 1;
-    for (const char *line = "loader: "; *line; line++) port[0] = (u8)*line;
-    for (; *why; why++) port[0] = (u8)*why;
-    port[0] = '\n';
+    device_write(&port[0x30 / 4], 1 << 8 | 1);
+    for (const char *line = "loader: "; *line; line++) device_write(port, (u8)*line);
+    for (; *why; why++) device_write(port, (u8)*why);
+    device_write(port, '\n');
     for (;;) __asm__ volatile("wfe");
 }
 

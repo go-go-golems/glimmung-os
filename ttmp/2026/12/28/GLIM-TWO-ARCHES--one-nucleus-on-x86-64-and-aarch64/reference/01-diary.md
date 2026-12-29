@@ -282,3 +282,45 @@ DeepSeek read both texts without any other knowledge. Its account of what they s
 
 ### Technical details
 - QEMU's `-d int` for `demo=trouble`: class 0x24 four times and 0x18 twice, as in the table of the report.
+
+## Step 7: The first run on an Arm processor
+
+Manuel has an Arm computer, `n16`, and let me use it. The kernels were built here. Only QEMU was missing there, and it was unpacked into a folder. The two-kernel trial, from which I had expected the first failure, passed at once. The start with programs did not.
+
+### Prompt Context
+**User prompt (verbatim):** "you can run ssh and do whatever over there"
+**Assistant interpretation:** Run the Arm track under KVM on n16.
+**Inferred user intent:** Know whether the port works outside of an emulator.
+**Commit (code):** the one that adds this step
+
+### What I did
+- `~/glimmung-kvm` on n16: kernels, tools, and QEMU 10.2.1 from Ubuntu's packages. Nothing is installed.
+- Pinned each machine to one kind of core, because the two kinds differ.
+
+### Why
+- Everything about interrupts, page tables and order of memory had only been seen in an emulator.
+
+### What worked
+- After one repair, all 28 lab machines, six demonstrations with 1 and 4 processors, and 340 repetitions.
+
+### What didn't work
+- `nucleus: machine check at ffffffff80000328, ESR 96000010`: `ldr w10, [x9, #0xc]!` on a register of the GIC. Repaired with `arch/aarch64/device.h`.
+- 20 of 120 repetitions of the two-kernel trials: "CPU 1 outside private receive loop". The kernels were right. The harness stopped the machine while the monitor was returning from its last line. It waits for both processors now.
+
+### What I learned
+- **My prediction about the caches was wrong.** I had written that KVM would be the first test of the cache repair. Without the repair, 75 of 75 starts worked, because this processor forces the memory of guests to be cached. Taking the repair out was the only way to notice that a pass proves nothing here.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- `nucleus/device/`, `lib/usb/`: `volatile` accesses that will fail in the same way on AArch64 under KVM.
+
+### What should be done in the future
+- A start without a hypervisor.
+
+### Code review instructions
+- `python3 tools/aarch64/run.py --accel kvm` on an Arm computer.
+
+### Technical details
+- Linux 7.0.0-2027-nvidia-bos; its log says "Stage-2 Force Write-Back".

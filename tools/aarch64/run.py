@@ -313,12 +313,19 @@ def inspect(work, meta, serial, timeout, proc, mode):
     while True:
         request(stream, "stop")
         places = []
-        for cpu in range(1 if mode in peer.PAIRED else cpus):
+        for cpu in range(cpus):
             args = {"command-line": "info registers", "cpu-index": cpu}
             regs = request(stream, "human-monitor-command", **args)
             found = re.search(r"\bPC\s*=\s*(?:0x)?([a-fA-F0-9]+)", regs)
             places.append(found and hex(int(found[1], 16)))
-        if (all(p in s["wait_sites"] for p in places) or
+        # The second kernel rests where it listens for the next question.
+        m = meta.get("monitor")
+        rests = [p in s["wait_sites"] or p is not None and
+                 cpu and mode in peer.PAIRED and
+                 m["question"] <= int(p, 16) <
+                 m["question"] + m["question_size"]
+                 for cpu, p in enumerate(places)]
+        if (all(rests) or
                 time.monotonic() > s_now + 2):
             break  # the checks below say what is wrong
         request(stream, "cont")

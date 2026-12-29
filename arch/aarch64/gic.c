@@ -5,12 +5,18 @@
 #include "alarm.h"
 #include "board.h"
 #include "cpu.h"
+#include "device.h"
 #include "processor.h"
 
 #define READ(reg, out) __asm__ volatile("mrs %0," #reg : "=r"(out))
 #define WRITE(reg, val) \
     __asm__ volatile("msr " #reg ",%0; isb" :: "r"((u64)(val)) : "memory")
-#define REG(base, offset) (*(volatile u32 *)(DIRECT + (base) + (offset)))
+static u32 get(u64 base, u32 offset) {
+    return device_read((void *)(DIRECT + base + offset));
+}
+static void set(u64 base, u32 offset, u32 v) {
+    device_write((void *)(DIRECT + base + offset), v);
+}
 
 u64 counter_hz(void) {
     u64 hz;
@@ -20,16 +26,16 @@ u64 counter_hz(void) {
 
 static int clear_by(u64 address, u32 mask) {
     u64 until = ticks() + counter_hz();
-    while (REG(address, 0) & mask)
+    while (get(address, 0) & mask)
         if (ticks() >= until) return 0;
     return 1;
 }
 
 static int distributor(void) {
     u64 d = board.gicd;
-    REG(d, 0) = 0;
+    set(d, 0, 0);
     if (!clear_by(d, 1u << 31)) return 0;  /* GICD_CTLR.RWP */
-    REG(d, 0) = (1 << 4) | (1 << 1) | 1;  /* affinity routing, Group 1 */
+    set(d, 0, (1 << 4) | (1 << 1) | 1);  /* affinity routing, Group 1 */
     return clear_by(d, 1u << 31);
 }
 
@@ -38,7 +44,7 @@ static u64 redistributor(void) {
     u32 target = (u32)(id >> 32) << 24 | (id & 0xffffff);
     for (u32 i = 0; i < board.cpus; ++i) {
         u64 rd = board.gicr + i * RD_SIZE;
-        u64 typer = *(volatile u64 *)(DIRECT + rd + 8);
+        u64 typer = device_read64((void *)(DIRECT + rd + 8));
         if (typer & 2) return 0; /* VLPIs require a different stride */
         if (typer >> 32 == target) return rd;
         if (typer & 16) break;
@@ -50,18 +56,18 @@ int gic_start(u32 processor) {
     if (processor == 0 && !distributor()) return 0;
     u64 rd = redistributor();
     if (!rd) return 0;
-    REG(rd, 0x14) &= ~2u;  /* clear ProcessorSleep */
+    set(rd, 0x14, get(rd, 0x14) & ~2u);  /* clear ProcessorSleep */
     if (!clear_by(rd + 0x14, 4)) return 0;  /* ChildrenAsleep */
 
     u64 local = rd + SGI_OFFSET;
     u32 mask = (1u << board.ppi) | (1u << MAIL);
-    REG(local, 0x180) = ~0u;               /* disable before configuring */
+    set(local, 0x180, ~0u);               /* disable before configuring */
     if (!clear_by(rd, 8)) return 0;
-    REG(local, 0x80) = ~0u;               /* SGIs and PPIs in Group 1 */
-    REG(local, 0x280) = mask;              /* clear stale pending bits */
-    REG(local, 0x400) = 0x80808080;
-    REG(local, 0x400 + (board.ppi & ~3u)) = 0x80808080;
-    REG(local, 0x100) = mask;
+    set(local, 0x80, ~0u);               /* SGIs and PPIs in Group 1 */
+    set(local, 0x280, mask);              /* clear stale pending bits */
+    set(local, 0x400, 0x80808080);
+    set(local, 0x400 + (board.ppi & ~3u), 0x80808080);
+    set(local, 0x100, mask);
     __asm__ volatile("dsb sy" ::: "memory");
     u64 value;
     READ(icc_sre_el1, value);
@@ -77,7 +83,7 @@ int gic_start(u32 processor) {
 
 int signal_pending(void) {
     u64 rd = redistributor();
-    return rd && (REG(rd + SGI_OFFSET, 0x200) & (1u << MAIL));
+    return rd && (get(rd + SGI_OFFSET, 0x200) & (1u << MAIL));
 }
 
 void signal_cpu(u32 processor) {

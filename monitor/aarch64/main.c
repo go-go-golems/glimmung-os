@@ -3,6 +3,7 @@
 #include "look.h"
 #include "symbols.h"
 #include "../../arch/aarch64/cpu.h"
+#include "../../arch/aarch64/device.h"
 #include "../../boot/virt/partition.h"
 #include "../../lib/kernel/build_id.h"
 #include "../../lib/kernel/events.h"
@@ -19,8 +20,8 @@ static volatile u32 *uart; /* for reading; serial.c writes */
 static char transcript[4096];
 
 __attribute__((noinline)) static u32 question(void) {
-    while (uart[6] & (1u << 4)) __asm__ volatile("yield");
-    return uart[0] & 255;
+    while (device_read(&uart[6]) & (1u << 4)) __asm__ volatile("yield");
+    return device_read(&uart[0]) & 255;
 }
 
 static void capture(u64 root) {
@@ -75,7 +76,9 @@ _Noreturn void monitor_main(u64 record) {
      * nothing. A serial '?' still reaches this CPU in that case. */
     int complete;
     while (!(complete = __atomic_load_n(done, __ATOMIC_ACQUIRE))) {
-        if (!(uart[6] & (1u << 4)) && (uart[0] & 255) == '?') break;
+        if (!(device_read(&uart[6]) & (1u << 4)) &&
+            (device_read(&uart[0]) & 255) == '?')
+            break;
         __asm__ volatile("yield");
     }
     kernel_start(record);

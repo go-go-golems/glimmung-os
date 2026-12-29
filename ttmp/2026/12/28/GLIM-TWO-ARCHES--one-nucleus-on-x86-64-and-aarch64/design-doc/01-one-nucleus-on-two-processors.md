@@ -597,11 +597,24 @@ processor, and 1,151 µs with four, which share one lock and one busy computer. 
 something about the simulator and nothing about an Arm processor. The logs are in
 `sources/`: `arm-programs.txt`, `arm-labs.txt` and `x86-tests.txt`. Lines were counted with `wc -l`.
 
+**Seen with KVM on a real Arm processor**, later on the same day (a computer with Cortex-X925 and
+Cortex-A725 cores, `sources/arm-kvm-n16.txt`): all 28 machines of the labs, and `trouble`, `turns`,
+`fates`, `thousand`, `replace` and `js`, each with one and with four processors. The trials with two
+kernels and the one with the timer were repeated 340 times in all. A question and its answer took
+7.8 µs with one processor and 28.8 µs with four.
+
+It found one mistake that the emulator had hidden. The compiler had made `ldr w10, [x9, #12]!` of
+an access to the interrupt controller: load, and change the address as well. For such an instruction
+the processor does not tell the hypervisor which register is meant, and KVM answers with an error.
+Registers of devices are only used through `arch/aarch64/device.h` now.
+
 **Not seen by anybody:**
 
-- *Caches and the order of memory on AArch64.* The code follows the manual. The simulator has no
-  caches, and the computer below it orders memory more strictly than an Arm processor does.
-- *A real Arm machine*, with its firmware, more than 256 MiB, or interrupts of devices.
+- *That the cache instructions are right.* Section 4 calls a missing one the worst mistake. We took
+  it out again on this computer, and 75 of 75 starts worked. The processor has a feature with which
+  KVM caches all memory of a guest ("Stage-2 Force Write-Back"), so the mistake cannot show there
+  either. An older Arm processor under KVM might show it, and a start without a hypervisor will.
+- *An Arm machine without a hypervisor*, with its firmware, more than 256 MiB, or interrupts of devices.
 
 **Missing on AArch64:** network, USB, the store (the program that keeps settings and installed
 services on a card), a record of a crash that survives a restart, and
@@ -614,9 +627,7 @@ needs another idea.
 
 In the order in which each makes the next one easier:
 
-1. **KVM on an Arm computer.** `python3 tools/aarch64/run.py --accel kvm`. It is the first test of
-   everything in section 8 that nobody has seen. Expect the start of two kernels
-   (`--test neighbour`) to be the first that shows a mistake about caches.
+1. **KVM on an Arm computer.** Done, see section 8.
 2. **A network card.** QEMU's virtio-net, as a program. `lib/net/` is shared already. Then `http`
    can answer, and `tools/glim js` works on both.
 3. **Hold and replace** from the monitor, first with a kernel that agrees to it.

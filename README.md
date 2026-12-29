@@ -74,7 +74,8 @@ tools/glim js 'const h = await use("heater"); await h.set(63)'
 
 ## The same on an Arm processor
 
-The nucleus also runs on AArch64, in a simulator so far. No Arm computer is needed.
+The nucleus also runs on AArch64. No Arm computer is needed: the simulator imitates
+one. With KVM on an Arm computer it runs on the real processor.
 
 ```sh
 sudo apt install qemu-system-arm        # or: tools/aarch64/get-qemu.sh
@@ -85,7 +86,7 @@ tools/aarch64/qemu.sh demo=js           # JavaScript
 
 | | x86-64 | AArch64 |
 |---|---|---|
-| Where it has run | QEMU with KVM. The Framework Laptop 12 comes next | QEMU without KVM |
+| Where it has run | QEMU with KVM. The Framework Laptop 12 comes next | QEMU, and with KVM on a Cortex-X925 and A725 |
 | Nucleus, programs, messages, replacement, several processors | yes | yes, the same source |
 | JavaScript | yes | yes, without a network |
 | Report of a crash | after the restart, too | in the log |

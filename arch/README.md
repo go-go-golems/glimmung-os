@@ -1,7 +1,7 @@
 # Two processors, one nucleus
 
 Glimmung runs on x86-64, the processor of the Framework Laptop 12, and on AArch64, so
-far in a simulator. A program asks its nucleus for something with one instruction. On
+far in virtual machines only. A program asks its nucleus for something with one instruction. On
 the first processor that is `int $0x80`, on the second `svc #0`. The registers that
 carry the question are different as well. Yet the code that answers,
 `nucleus/execution/calls.c`, exists once. This folder makes that possible.
@@ -74,4 +74,9 @@ Three decisions in it are worth knowing before you change something:
 4. `tests/run.sh one_place arm_labs arm_programs arm_many` and the test of your change.
 
 What QEMU cannot show has to be read in the manual. It has no caches, so a forgotten
-`dc cvac` works there. Say so in a comment.
+`dc cvac` works there. It works under KVM on a new Arm processor as well, because the
+hypervisor can have all memory of a guest cached. Say so in a comment.
+
+On AArch64, use `aarch64/device.h` for the registers of a device, and not `volatile`.
+The drivers that both processors would share (`nucleus/device/`, `lib/usb/`) do not do
+that yet. They need it before they can run there under KVM.
