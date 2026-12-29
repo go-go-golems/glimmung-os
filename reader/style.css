@@ -848,6 +848,10 @@ mermaid-picture svg {
   color: var(--link);
   opacity: 0;
 }
+/* left of the line, and not on it */
+.callout .blk .add {
+  left: -46px;
+}
 .blk:hover > .add,
 .add:focus-visible {
   opacity: 0.8;
