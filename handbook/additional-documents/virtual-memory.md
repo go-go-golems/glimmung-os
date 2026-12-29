@@ -45,19 +45,7 @@ address select nothing. They have to repeat bit 47
 
 <!-- arm -->
 
-```text
- ffffffff8000d458
- = 1111111111111111 111111111 111111110 000000000 000001101 010001011000
-   which root       511       510       0         13        0x458
-                    table 1   table 2   table 3   table 4   place in the page
-```
-
-| Table at | Entry | Contents | Leads to |
-|---|---|---|---|
-| `7c418000` (TTBR1) | 511 | `200000007c41a003` | table 2 |
-| `7c41a000` | 510 | `200000007c41b003` | table 3 |
-| `7c41b000` | 0 | `200000007c41c003` | table 4 |
-| `7c41c000` | 13 | `006000007c1a6787` | the page at `7c1a6000` |
+![One translation on Arm. The numbers in the tables are the contents of the entries, with most of the leading digits left out.](../pictures/01-page-walk-arm.svg)
 
 There are two first tables. TTBR1 has the address of the one for addresses that begin
 with ones, and TTBR0 of the one for those that begin with zeros

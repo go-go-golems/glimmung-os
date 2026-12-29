@@ -1,0 +1,91 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 790 366" width="790" height="366" role="img">
+<title>How the processor translates ffffffff8000d458 with four tables</title>
+<style>
+  text { font: 13px ui-monospace, "DejaVu Sans Mono", monospace; fill: #1c2624 }
+  .t { font: 13px system-ui, sans-serif }
+  .h { font: 600 13px system-ui, sans-serif }
+  .q { font: 12px system-ui, sans-serif; fill: #5f6c68 }
+  .m { text-anchor: middle }
+  .e { text-anchor: end }
+  .b { fill: #f2f5f3; stroke: #c3cec8 }
+  .n { fill: none; stroke: #c3cec8 }
+  .on { fill: #d5e8e6; stroke: #176b73 }
+  .warm { fill: #f6e6d3; stroke: #a35c12 }
+  .a { fill: none; stroke: #176b73; stroke-width: 1.5; marker-end: url(#tip) }
+  .w { fill: none; stroke: #a35c12; stroke-width: 1.5; stroke-dasharray: 5 4;
+       marker-end: url(#warm) }
+  .tip { fill: #176b73 }
+  .wtip { fill: #a35c12 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #d8dfdc }
+    .q { fill: #8f9c98 }
+    .b { fill: #1a2122; stroke: #3b484a }
+    .n { stroke: #3b484a }
+    .on { fill: #1d3f42; stroke: #7cbcc0 }
+    .warm { fill: #40311f; stroke: #dba65e }
+    .a { stroke: #7cbcc0 }
+    .w { stroke: #dba65e }
+    .tip { fill: #7cbcc0 }
+    .wtip { fill: #dba65e }
+  }
+</style>
+<defs>
+  <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker>
+  <marker id="warm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="wtip" d="M0 0 8 4 0 8z"/></marker>
+</defs>
+<text x="20" y="26" class="h">the virtual address ffffffff8000d458, cut into pieces</text>
+<rect x="20" y="40" width="112" height="30" class="b"/>
+<text x="76.0" y="60" class="q m">all ones: TTBR1</text>
+<text x="76.0" y="88" class="q m">16 bits</text>
+<rect x="132" y="40" width="96" height="30" class="on"/>
+<text x="180.0" y="60" class="m">511</text>
+<text x="180.0" y="88" class="q m">9 bits</text>
+<rect x="228" y="40" width="96" height="30" class="on"/>
+<text x="276.0" y="60" class="m">510</text>
+<text x="276.0" y="88" class="q m">9 bits</text>
+<rect x="324" y="40" width="96" height="30" class="on"/>
+<text x="372.0" y="60" class="m">0</text>
+<text x="372.0" y="88" class="q m">9 bits</text>
+<rect x="420" y="40" width="96" height="30" class="on"/>
+<text x="468.0" y="60" class="m">13</text>
+<text x="468.0" y="88" class="q m">9 bits</text>
+<rect x="516" y="40" width="120" height="30" class="warm"/>
+<text x="576.0" y="60" class="m">458</text>
+<text x="576.0" y="88" class="q m">12 bits</text>
+<text x="20" y="124" class="h">table 1</text>
+<text x="20" y="141">at 7c418000</text>
+<rect x="20" y="150" width="118" height="130" class="b"/>
+<text x="176" y="124" class="h">table 2</text>
+<text x="176" y="141">at 7c41a000</text>
+<rect x="176" y="150" width="118" height="130" class="b"/>
+<text x="332" y="124" class="h">table 3</text>
+<text x="332" y="141">at 7c41b000</text>
+<rect x="332" y="150" width="118" height="130" class="b"/>
+<text x="488" y="124" class="h">table 4</text>
+<text x="488" y="141">at 7c41c000</text>
+<rect x="488" y="150" width="118" height="130" class="b"/>
+<text x="650" y="124" class="h">the page</text>
+<text x="650" y="141">at 7c1a6000</text>
+<rect x="650" y="150" width="118" height="130" class="b"/>
+<rect x="20" y="250" width="118" height="24" class="on"/>
+<text x="79.0" y="266" class="m">2…7c41a003</text>
+<text x="79.0" y="298" class="q m">entry 511</text>
+<path d="M138 262H156V158H173" class="a"/>
+<rect x="176" y="238" width="118" height="24" class="on"/>
+<text x="235.0" y="254" class="m">2…7c41b003</text>
+<text x="235.0" y="298" class="q m">entry 510</text>
+<path d="M294 250H312V158H329" class="a"/>
+<rect x="332" y="166" width="118" height="24" class="on"/>
+<text x="391.0" y="182" class="m">2…7c41c003</text>
+<text x="391.0" y="298" class="q m">entry 0</text>
+<path d="M450 178H468V158H485" class="a"/>
+<rect x="488" y="196" width="118" height="24" class="on"/>
+<text x="547.0" y="212" class="m">6…7c1a6787</text>
+<text x="547.0" y="298" class="q m">entry 13</text>
+<path d="M606 208H624V158H647" class="a"/>
+<rect x="650" y="226" width="118" height="24" class="warm"/>
+<text x="709.0" y="242" class="m">2d 5a 8a 55 …</text>
+<text x="709.0" y="298" class="q m">458 bytes from its start</text>
+<text x="20" y="330" class="t">TTBR1 = 7c418000 says where table 1 is. Each entry says where the next table is, and the last one where the page is.</text>
+<text x="20" y="350" class="t">The last 12 bits are not translated: 7c1a6000 + 458 = 7c1a6458.</text>
+</svg>
