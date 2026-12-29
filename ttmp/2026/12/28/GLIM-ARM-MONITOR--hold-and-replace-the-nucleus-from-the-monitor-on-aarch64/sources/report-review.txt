@@ -1,0 +1,76 @@
+The report is solving a concrete supervision problem. A machine runs two kernels: the **nucleus**, which runs ordinary programs, and the **monitor**, which runs separately with its own processor and memory. If the nucleus gets stuck, especially with interrupts disabled, the monitor must still be able to stop its processors, inspect them, replace the nucleus's memory image, and start it again. On Intel this is relatively straightforward because of NMI and INIT. On Arm there is no equivalent “stop that other processor now” instruction. A processor can only take itself offline, through firmware.
+
+The method is therefore cooperative at the processor level but independently verified. Arm's interrupt mask has separate bits for IRQ and FIQ. The nucleus's `interrupts_off()` masks IRQ by setting bit I but never masks FIQ. The monitor arranges for one interrupt number, placed in interrupt-controller group 0, to arrive as an FIQ. That gives it a route into a nucleus that believes interrupts are disabled. The nucleus's FIQ handler saves the processor state, reads a shared word named `wanted`, and either waits in a held state or asks firmware to take that processor offline with PSCI `CPU_OFF`. The monitor does not believe the nucleus's claim that it has left. It asks firmware with `AFFINITY_INFO`, and only when firmware confirms that the processor is off does it overwrite memory and restart the processor with `CPU_ON`.
+
+The masking windows around exception entry and return matter. On entry the processor sets both I and F before running the handler; the handler saves the old location and state, then clears F. On return it masks F while restoring registers and executing the return instruction. A signal arriving in those short windows remains pending and is delivered later rather than overwriting the single saved return-state pair. A crashed nucleus is a special case: it sits inside an interrupt handler with F already set, so the FIQ cannot be delivered. Its wait loop uses WFI, which wakes on a pending interrupt even when that interrupt is masked; the loop then checks `wanted` and can still call `CPU_OFF`.
+
+A normal use is the `freeze` then `start` sequence. The monitor signals the nucleus, whose processor saves its registers and waits. The monitor reads those saved registers and reports a symbol and source location—the output shown is `trial_hang + 40`, then the caller, then the next caller. That reporting depends on saved program counters, stack memory, symbols, and unwind information, although the report does not explain that machinery here. On `start`, `wanted` becomes “leave,” the nucleus processor calls `CPU_OFF`, firmware confirms it is off, the monitor stops the interrupt controller from continuing to touch the nucleus's memory, copies in another image, and calls `CPU_ON`. “start 2” means the second start since that boot.
+
+A failure has two useful forms. The deliberate `trial=deaf` sets F as well as I, so the FIQ is blocked; `freeze` reports that the processor does not answer, the monitor refuses to modify memory, and the only recovery is a reset. Destroying the interrupt vector table has the same effect. A subtler failure occurred during startup: the monitor set `wanted` and sent the signal after a processor started but before that processor discarded old pending interrupts. The processor then discarded the signal, enabled interrupts, and heard nothing. The monitor waited 100 ms and refused. Repeating the request succeeded in 14–35 ms, which rules out simple slowness and shows that the first request was lost. The repair is a handshake: the processor advertises readiness and then checks `wanted`; the monitor writes `wanted` and then checks readiness. Whichever writes second sees the other's state.
+
+What actually ran is narrower than “Arm” generally. The report says the work ran under KVM on a Cortex-X925 and under QEMU, not on bare metal. The basic FIQ experiment printed “with interrupts off, seen 1” on both. The report also says 24 tests were run on Arm, plus a random hold/continue/replace stress test, with the counts and latencies shown. That is meaningful evidence for those environments. It is not evidence for every Arm processor, firmware implementation, or interrupt-controller configuration. Also, “unchanged” for the 24 tests is slightly loose: the test bodies may be the same, but the harness paths were parameterized.
+
+What remains proposed or unproven includes the second limitation: firmware at a higher privilege level reserving interrupt group 0. The report says the monitor detects this and refuses to start the nucleus, and that there is a Linux-style alternative in the design but not the code. That is the most important unresolved status question, because the wording is ambiguous about whether the refusal is implemented. The last paragraph says the refusal “is tested by nobody,” which implies code exists but has not been exercised on suitable hardware. Bare-metal behavior, other firmware, failure paths in PSCI calls, and the claimed Intel repair are also not demonstrated in this draft. The two older shared bugs—history trimming and the “forever” timeout conversion—are reported as found and fixed, but the draft gives much less reproducible evidence for them than for the startup race.
+
+The first thing I would try is the QEMU recipe. Build, boot with the monitor, run `freeze` and `start`, and confirm the source-line report and the second start. Then change `#2` to `#3` in `interrupts_off()` and repeat: the expected result is the `does not answer` refusal, because FIQ is now masked as well. That single-character experiment makes the central mechanism concrete before touching the startup handshake or the stress test. I would also run the existing `trial=deaf` case to see the intended limit directly.
+
+My first real jump as a reader was in the opening:
+
+> “On our Intel version this is no disaster. A second kernel beside it asks where it stands, reads the line of the source, and puts a corrected kernel into its place, all without a restart of the machine.”
+
+“Beside it” could mean a process inside the same kernel; I had to wait for “Who is there” to learn that the monitor has its own processor and memory. “Reads the line of the source” also sounds as if it reads source text from memory. I interpreted it as reading a saved program counter and unwinding the stack to a symbol and source location, which is what the later output implies. That architecture and stack-unwinding model were needed before the opening claim made sense.
+
+The next jump was:
+
+> “The interrupt controller decides which kind an interrupt is. It has two groups, and sends group 0 as FIQ and group 1 as IRQ. So the nucleus puts one number, its signal for being held, into group 0.”
+
+I had to supply “GIC,” “interrupt number,” and “software-generated interrupt” from outside knowledge. A C programmer new to kernels would need a short explanation that this controller is shared hardware, that group assignment determines the exception type, and roughly what “one number” means. Otherwise group 0 sounds like a vague category rather than a configured interrupt line.
+
+The exception-window paragraph was also too compressed:
+
+> “When an interrupt arrives, the processor stores two things in special registers: where it was, and in which state. There is only one such pair. If a second interrupt arrives before the first one has been saved, it overwrites them, and the way back is lost.”
+
+I understood this as the exception-link and saved-program-state registers, but the report never names the mechanism or states clearly that the handler saves them to memory before unmasking FIQ. The “20 instructions” for restoring a program are also unexplained. A short code-level sketch of entry and return would have removed the guesswork.
+
+The safety step is especially ambiguous:
+
+> “The interrupt controller has tables there as well, and reads them without any processor. The monitor switches these off, too, and waits until the controller says that it is quiet.”
+
+“These” grammatically points at tables, but one does not switch tables off. I interpreted it as disabling or quiescing interrupt-controller access before overwriting the shared memory. That is a critical correctness step, so it needs a precise explanation: what is disabled, what “quiet” means, what register or acknowledgement establishes it, and when it is re-enabled.
+
+The crash-loop explanation also arrives as magic:
+
+> “It waits at the end of its crash report, inside of an interrupt, where F is set. The signal does not arrive there. But the instruction with which it waits, WFI, ends as soon as an interrupt is there, even one that is switched off.”
+
+A reader needs WFI and the crash loop introduced earlier. My interpretation is that the pending, masked FIQ wakes WFI repeatedly, allowing the loop to notice `wanted`. The report should show that loop or state that explicitly.
+
+The firmware limitation contains a contradiction that I could not resolve:
+
+> “The monitor asks the interrupt controller about it at the start, and refuses to start a nucleus if that is so. Linux has another way for such computers. It is written into the design, and not into the code.”
+
+Does “it” mean only the Linux alternative, or also the refusal? Later the report says the refusal is “tested by nobody,” which suggests it is implemented but untested. I would rewrite this to separate three statuses: detection/refusal implemented; detection/refusal untested; Linux alternative only designed. The reader also needs to know what “firmware at a higher level” means here and why the monitor cannot simply take group 0 back.
+
+The retry experiment is clear in conclusion but not in setup:
+
+> “We let the test give the same order a second time instead: ‘a second order: 200 after 14 ms’ … 200 is the web server's word for success.”
+
+The report has not introduced the test client, which web server is responding, or what an “order” is at that point. I inferred an HTTP request to the monitor's web interface and an HTTP 200 success response, but I had to guess. A sentence describing the test protocol before showing the result would help.
+
+The two older bugs are plausible but under-evidenced as written:
+
+> “A save can add 20,000. On Intel a run brought about 10,000 events … On the Arm computer the monitor kept up better and collected up to 75,000 events in a run. The card was full after a few runs.”
+
+The arithmetic suggests the defect—removing a fixed 5,000 after a save that may add four times that—but the report gives no actual failure message, file-system state, or reproduction. The timer story likewise states the consequence without showing the faulty value or the observed “end of run” absence. Those are report assertions rather than traceable evidence in this draft.
+
+I would also replace “destroyed the list of functions for its interrupts” with “destroyed the interrupt vector table,” and explain why Intel can recover in that case while Arm cannot.
+
+On figures: the only embedded visual I see is the Mermaid sequence diagram, which is present as text. I do not see an architecture diagram of monitor, nucleus, processors, interrupt controller, and firmware; nor a startup-race timing diagram, a memory map for `wanted` and saved registers, a stack-unwinding illustration, or any plots of the stress results. The two earlier reports are references, not included figures. If the rendered source contains additional images, they are not visible in the supplied draft.
+
+Overall, the central idea is convincing: use the interrupt kind the nucleus does not mask, but make leaving a request that firmware verifies. The report would be much easier for a new kernel developer if it added one architectural picture, one short exception-entry/exit trace, and a clearer status table for implemented, tested, and merely designed behavior.
+
+<summary>
+This turn: Reviewed the draft as a kernel newcomer, tracing normal use, failures, evidence, and confusing passages.
+Session so far: No files or commands were used; this was a prose-only review of the supplied report.
+Issues: Firmware reservation status is contradictory; several mechanisms and test-protocol details require outside knowledge; two bug reports lack raw evidence.
+Next steps: Clarify implementation status, add architecture/exception diagrams, and expand evidence for the older bugs and safety-quiesce step.
+</summary>

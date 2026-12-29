@@ -222,3 +222,31 @@ that replaces running nuclei at random moments found mistakes that had been ther
 
 - Real: 37 tests `arm_*` on n16, and `arm_page` here (29 checks). Simulated: 36 there. x86-64: 68 on `uu`,
   and `page` here.
+
+## Step 4: The report
+
+Report 12, read by DeepSeek without other knowledge (`sources/report-review.txt`).
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** One report for the vault, reviewed, with a copy in `reports/`.
+
+**Inferred user intent:** See Step 1.
+
+### Evidence and commits
+
+- The reader's experiment was done here: with `msr daifset, #3`, `freeze` says "does not answer" and
+  `start` "does not let go".
+
+### Noteworthy decisions or failures
+
+- From the review: what is written and what was tried for a firmware that keeps group 0; the steps in
+  which bit F is set; what exactly is switched off in the interrupt controller.
+- Corrected against the records: "for ever" became 584 years, and the loading of registers takes about
+  25 instructions, not 20.
+
+### Remaining requirements and next action
+
+- None in this ticket.

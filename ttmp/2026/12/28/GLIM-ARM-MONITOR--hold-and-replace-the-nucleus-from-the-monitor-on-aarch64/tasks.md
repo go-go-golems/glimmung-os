@@ -9,4 +9,4 @@
 - [x] Replace a nucleus that hangs, has crashed, or runs programs, a hundred times <!-- t:8xo6 -->
 - [x] Network, page, history and card with the tests of x86-64 <!-- t:20an -->
 - [x] All of it under KVM on n16 <!-- t:gwy9 -->
-- [ ] Documentation, and the report for the vault, read by DeepSeek <!-- t:u9fz -->
+- [x] Documentation, and the report for the vault, read by DeepSeek <!-- t:u9fz -->
