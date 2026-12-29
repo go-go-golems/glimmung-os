@@ -49,7 +49,7 @@ about. You do not need it.
 
 | Lab | Afterwards the machine can … |
 |---|---|
-| [1. The first line](01-the-first-line.md) | start our own loader and our own kernel |
+| [1. Initial boot: loader + nucleus](01-initial-boot.md) | start our own loader and our own kernel |
 | [2. Which memory is free?](02-which-memory-is-free.md) | hand out memory without giving away a page that is in use |
 | [3. When an instruction fails](03-when-an-instruction-fails.md) | say what went wrong and at which line, instead of restarting silently |
 | [4. A record that survives](04-a-record-that-survives.md) | report a crash after the restart |
@@ -97,7 +97,7 @@ git show lab-03:arch/x86_64/traps.c
 
 The labs run in a simulated computer, QEMU, on Linux. What to install, and how
 to check that it works, is at the beginning of
-[lab 1](01-the-first-line.md#before-you-start). Our runs used QEMU 8.2.2 and
+[lab 1](01-initial-boot.md#before-you-start). Our runs used QEMU 8.2.2 and
 clang 18.1.3.
 
 | Command | What it does |

@@ -15,6 +15,22 @@ It needs Python 3, git and clang, and no packages. `--port` chooses another port
 without a password: whoever is in the network can read everything here, also notes,
 and write comments. Only the source of devloop is not shown to them.
 
+## The list at the left
+
+Its sections can be folded, and the browser remembers which are open. Which files
+belong to a section, the folder decides:
+
+| Section | Folder |
+|---|---|
+| Labs | `handbook/*.md` |
+| Additional documents | `handbook/additional-documents/` |
+| Labs on Arm | `handbook/aarch64/` |
+| Reports | `reports/` |
+| Tickets | `ttmp/` |
+
+So a new document only has to be put into its folder. Its name in the list comes from
+the name of the file. For another section, add a line to `TEXTS` in `files.js`.
+
 ## What you find there
 
 - **Labs, reports, tickets, diaries and commits**, from the files of this

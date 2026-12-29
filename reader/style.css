@@ -258,6 +258,28 @@ details[open] > summary::before {
   padding-left: 16px;
   margin-left: 7px;
 }
+#files details.part {
+  border-bottom: 1px solid var(--line);
+}
+#files details.part > summary {
+  padding: 7px 0;
+}
+#files details.part > summary h3 {
+  display: inline;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+#files details.part > :not(summary) {
+  margin-left: 0;
+}
+#files details.part > a {
+  padding-left: 6px;
+  margin-left: 8px;
+}
+#files details.part > :last-child:not(summary) {
+  margin-bottom: 10px;
+}
 .fn {
   font: 400 12px/1.5 var(--code);
 }

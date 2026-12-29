@@ -1,4 +1,4 @@
-# Lab 1: The first line
+# Lab 1: Initial boot: loader + nucleus
 
 Between the power button and the first line of an operating system lie several
 million instructions that somebody else wrote. In this lab you take over from

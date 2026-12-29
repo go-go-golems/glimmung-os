@@ -106,7 +106,7 @@ need to know C and what a pointer is, nothing about kernels.
 
 | Lab | Afterwards the machine can … |
 |---|---|
-| [1. The first line](handbook/01-the-first-line.md) | start our own loader and our own kernel |
+| [1. Initial boot: loader + nucleus](handbook/01-initial-boot.md) | start our own loader and our own kernel |
 | [2. Which memory is free?](handbook/02-which-memory-is-free.md) | hand out memory without giving away a page that is in use |
 | [3. When an instruction fails](handbook/03-when-an-instruction-fails.md) | say what went wrong, and at which line |
 | [4. A record that survives](handbook/04-a-record-that-survives.md) | report a crash after the restart |

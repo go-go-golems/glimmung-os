@@ -1,6 +1,6 @@
 # Lab 1 · The first line
 
-[Arm handbook](README.md) · [Main lab 1](../01-the-first-line.md) · [Next](02-which-memory-is-free.md)
+[Arm handbook](README.md) · [Main lab 1](../01-initial-boot.md) · [Next](02-which-memory-is-free.md)
 
 How does the same C function start on two different processors? The F12
 loader and our Arm bootstrap both leave the nucleus a physical address.
@@ -29,7 +29,7 @@ from the [recorded run](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x8
 ## Before you start
 
 Follow the [build steps](README.md#how-to-work-through-a-lab). In
-[the first x86 lab](../01-the-first-line.md), read how an EFI loader
+[the first x86 lab](../01-initial-boot.md), read how an EFI loader
 and nucleus agree on their first instruction. Keep the handoff and
 build-ID exercises. Our current Arm loader is part of the raw Image.
 

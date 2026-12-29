@@ -9,11 +9,23 @@ import { OLD, esc, known, rawURL, srcURL, tag } from './text.js';
 export const app = {};
 export const base = () => store.get('base') || 'HEAD';
 
+// The sections of texts for a reader, in this order: a name, which files, and for
+// which processor, if it is only one.
+// To add a document, put it into the folder. To add a section, add a line.
+const TEXTS = [
+  ['Labs', /^handbook\/[^/]+\.md$/],
+  ['Additional documents', /^handbook\/additional-documents\/.+\.md$/],
+  ['Labs on Arm', /^handbook\/aarch64\/.+\.md$/, 'arm'],
+  ['Reports', /^reports\/[^/]+\.md$/],
+];
 const FIRST = ['boot', 'arch', 'nucleus', 'monitor', 'lib', 'user', 'services'];
 const opened = new Set(
   JSON.parse(store.get('folders') || '["boot/","nucleus/"]'),
 );
+// the sections that are open. The one with the file in view opens by itself
+const parts = new Set(JSON.parse(store.get('parts') || '["Labs"]'));
 let drawn = '',
+  was = '', // the file that was in view when we drew last
   found = []; // names that contain what is typed
 
 // ---- one file, one folder
@@ -55,17 +67,33 @@ function folder(pre, paths, text) {
 }
 // a ticket's path without its date and title
 const short = p => p.replace(/^ttmp\/[\d/]+\/([^/]+?)--[^/]*/, '$1');
-// 'handbook/01-the-first-line.md' is '1  the first line'
+// 'handbook/01-initial-boot.md' is '1  initial boot'
 const labName = p =>
   p
     .split('/')
     .pop()
     .replace(/\.md$/, '')
     .replace(/^0?(\d+)-/, '$1  ')
-    .replaceAll('-', ' ');
+    .replaceAll('-', ' ')
+    .replace(/^README$/, 'overview');
 
 // ---- what the list says
 const title = text => tag('h3', {}, text);
+// contents are a function: they are made only for a section that is open
+const part = (name, contents, only) =>
+  tag(
+    'details.part' + (only ? '.only-' + only : ''),
+    { 'data-part': name, open: parts.has(name) },
+    tag('summary', {}, tag('h3', {}, name)),
+    parts.has(name) && contents(),
+  );
+function sectionOf(p) {
+  if (!p) return '';
+  const text = TEXTS.find(([, which]) => which.test(p));
+  if (text) return text[0];
+  if (p.startsWith(OLD)) return 'The earlier project';
+  return p.startsWith('ttmp/') ? 'Tickets' : 'Source';
+}
 const nothing = text => tag('p.dim', {}, text);
 function everything() {
   const { files, changed, tags } = app.state(),
@@ -79,7 +107,7 @@ function everything() {
   const source = [
     ...FIRST.filter(d => tops.delete(d)),
     ...tops, // what is left
-  ].map(d => folder(d + '/', within(d + '/'), d));
+  ];
   const tickets = new Set(
     within('ttmp/')
       .map(p => /^ttmp\/\d+\/\d+\/\d+\/[^/]+\//.exec(p)?.[0])
@@ -97,39 +125,44 @@ function everything() {
   );
   const news = Object.keys(changed).sort();
   return [
-    title('Labs'),
-    within('handbook/')
-      .filter(p => p.endsWith('.md'))
-      .map(p => file(p, labName(p))),
-    title('Reports'),
-    within('reports/')
-      .filter(p => p.endsWith('.md'))
-      .map(p => file(p, labName(p))),
-    title('Source'),
-    source,
-    files.filter(p => !p.includes('/')).map(p => file(p, p)),
-    title('Tickets'),
-    [...tickets]
-      .reverse()
-      .map(d => folder(d, within(d), short(d).slice(0, -1))),
-    known.old.length > 0 && [
-      title('The earlier project'),
-      folder(OLD, known.old, 'devloop'),
-    ],
-    title('Changed since'),
-    tag(
-      'select.btn',
-      { id: 'base', 'aria-label': 'Show changes since' },
-      since,
+    TEXTS.map(([name, which, only]) =>
+      part(name, () => {
+        const some = files.filter(p => which.test(p)),
+          first = p => p.endsWith('/README.md');
+        some.sort((a, b) => first(b) - first(a));
+        return some.length
+          ? some.map(p => file(p, labName(p)))
+          : nothing(
+              'Nothing yet. Files in handbook/additional-documents/ appear here.',
+            );
+      }, only),
     ),
-    news.length > 25 && !opened.has('changed')
-      ? tag(
-          'details',
-          { 'data-d': 'changed' },
-          tag('summary', {}, news.length + ' files'),
-        )
-      : news.map(p => file(p, short(p))),
-    !news.length && nothing('Nothing.'),
+    part('Source', () => [
+      source.map(d => folder(d + '/', within(d + '/'), d)),
+      files.filter(p => !p.includes('/')).map(p => file(p, p)),
+    ]),
+    part('Tickets', () =>
+      [...tickets]
+        .reverse()
+        .map(d => folder(d, within(d), short(d).slice(0, -1))),
+    ),
+    known.old.length > 0 &&
+      part('The earlier project', () => folder(OLD, known.old, 'devloop')),
+    part('Changed', () => [
+      tag(
+        'select.btn',
+        { id: 'base', 'aria-label': 'Show changes since' },
+        since,
+      ),
+      news.length > 25 && !opened.has('changed')
+        ? tag(
+            'details',
+            { 'data-d': 'changed' },
+            tag('summary', {}, news.length + ' files'),
+          )
+        : news.map(p => file(p, short(p))),
+      !news.length && nothing('Nothing.'),
+    ]),
   ];
 }
 function matching(q) {
@@ -155,16 +188,25 @@ function matching(q) {
   ];
 }
 export function drawFiles() {
+  // only when another file comes into view, so that a section can be closed
+  if (app.current() !== was) parts.add(sectionOf((was = app.current())));
   const q = $('#filter').value.trim().toLowerCase(),
     { files, changed, threads, tags } = app.state(),
     key = JSON.stringify([
       [q, app.current(), files, changed, threads, tags, found, base()],
-      [known.old.length, app.log().length, ...opened],
+      [known.old.length, app.log().length, ...opened, ...parts],
     ]);
   if (key === drawn) return;
   drawn = key;
   $('#tree').innerHTML = tag('div', {}, q ? matching(q) : everything());
-  for (const d of $$('#tree details'))
+  for (const d of $$('#tree details.part'))
+    d.ontoggle = () => {
+      if (d.open === parts.has(d.dataset.part)) return;
+      parts[d.open ? 'add' : 'delete'](d.dataset.part);
+      store.set('parts', JSON.stringify([...parts]));
+      drawFiles();
+    };
+  for (const d of $$('#tree details:not(.part)'))
     d.ontoggle = () => {
       if (d.open === opened.has(d.dataset.d)) return;
       opened[d.open ? 'add' : 'delete'](d.dataset.d);

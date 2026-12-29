@@ -93,17 +93,40 @@ async function reading() {
   await p.goto(AT + '/name/boot/image.c/map');
   await p.locator('.name .uses tr').first().waitFor();
   await picture(p, 'name');
+  // the list at the left: each file once, in sections that can be folded
+  await p.goto(AT + '/lab/03-when-an-instruction-fails');
+  const part = n => p.locator(`#tree [data-part="${n}"]`),
+    fold = n => part(n).locator('summary').first().click();
+  await part('Labs').locator('a').nth(3).waitFor();
+  const labs = await part('Labs').locator('a').allInnerTexts();
+  check(/overview/.test(labs[0]), 'the overview is the first of the labs');
+  check(labs.length === new Set(labs).size, 'no lab is in the list twice');
+  check((await part('Reports').locator('a').count()) === 0, 'reports are folded');
+  await fold('Reports');
+  await part('Reports').locator('a').first().waitFor();
+  await fold('Labs');
+  await p.reload();
+  await part('Reports').locator('a').first().waitFor();
+  check(
+    (await part('Labs').locator('a').count()) > 9,
+    'the section of the file in view opens by itself',
+  );
+  await fold('Labs');
+  await part('Labs').locator('a').first().waitFor({ state: 'detached' });
+  await p.reload();
+  await part('Reports').locator('a').first().waitFor();
   // one lab for two processors
   const shown = async () => [
     await p.locator('.blk.only-arm:visible').count(),
     await p.locator('.blk.only-x86:visible').count(),
   ];
-  await p.goto(AT + '/lab/01-the-first-line');
+  await p.goto(AT + '/lab/01-initial-boot');
   await p.locator('.blk.only-arm').first().waitFor();
   const [arm, x86] = await shown();
   check(arm > 0 && x86 > 0, 'at first the text for both is there');
   await p.locator('#cpu button', { hasText: 'x86' }).click();
   check(`${await shown()}` === `0,${x86}`, 'x86 hides what is for Arm');
+  check(await part('Labs on Arm').isHidden(), 'and their chapters');
   await p.locator('#cpu button', { hasText: 'Arm' }).click();
   check(`${await shown()}` === `${arm},0`, 'and the other way round');
   await p.reload();

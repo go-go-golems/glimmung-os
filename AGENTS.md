@@ -77,6 +77,8 @@ Changes to a milestone's scope or order go into the roadmap guide in the same pi
 - Explain why, what would go wrong otherwise, and which other ways there were.
 - Include the wrong guesses and what corrected them.
 - No analogies: explain the thing itself. Plain words, full sentences, no filler.
+- **Pragmatic and boring names for sections and files.** A name says what is in there: "Initial boot" and not "The first line",
+  "Additional documents" and not "More for the labs". Manuel, 29 December 2026.
 - Say what is known, what is a guess and what comes next.
 
 ## JavaScript APIs: Manuel's guidelines

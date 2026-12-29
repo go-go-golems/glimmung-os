@@ -54,7 +54,7 @@ Code that a second user needs in the same form. What only one kernel uses stays
 with that kernel, and what depends on this kind of processor is in `arch/`. There
 is no C library.
 
-Labs [1](../handbook/01-the-first-line.md),
+Labs [1](../handbook/01-initial-boot.md),
 [3](../handbook/03-when-an-instruction-fails.md),
 [4](../handbook/04-a-record-that-survives.md) and
 [6](../handbook/06-when-a-kernel-hangs.md) explain these files.
