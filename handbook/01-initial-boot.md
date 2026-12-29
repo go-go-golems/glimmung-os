@@ -174,6 +174,9 @@ the firmware, that program would have to imitate one.
 
 ### An address is not a place
 
+The numbers in this lab are from our runs. On your machine, physical addresses, sizes and
+the build ID can be different.
+
 The log says that the kernel *goes to* `1c1dc000` and *starts at*
 `ffffffff80000000`. Both are addresses of the same byte. Why are there two?
 
