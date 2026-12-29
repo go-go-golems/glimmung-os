@@ -8,6 +8,8 @@ the browser and answer them.
   python3 reader/comments.py reply ID <<'END'     answer it, from standard input
   python3 reader/comments.py ask PATH LINE[-END]  begin a thread on some lines
   python3 reader/comments.py resolve ID
+  python3 reader/comments.py doing [TASK ...]     show in the reader what is being
+      worked on, and what comes next. Without a task: nothing
 
 Notes that the reader wrote to themself are left out: they are private.
 Answers are Markdown, and boot/image.c:90 or map() in them become links."""
@@ -57,6 +59,8 @@ def main(a):
         for t in waiting():
             show(t)
         print(f"{len(waiting())} waiting for an answer")
+    elif cmd == "doing":
+        store.doing(a[1:])
     elif cmd == "ask" and len(a) == 3:
         first, _, last = a[2].partition("-")
         text, lines = sys.stdin.read().strip(), tree.lines(a[1])

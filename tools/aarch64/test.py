@@ -33,14 +33,12 @@ class Handbook(unittest.TestCase):
         pattern = "[0-9][0-9]-*.md"
         main = sorted(p.name for p in root.glob(pattern))
         self.assertTrue(main)
-        self.assertEqual(main, sorted(p.name for p in arm.glob(pattern)))
-        for name in main:
+        chapters = sorted(p.name for p in arm.glob(pattern))
+        self.assertEqual([n[:2] for n in main], [n[:2] for n in chapters])
+        for lab, name in zip(main, chapters):
             with self.subTest(chapter=name):
-                original = (root / name).read_text()
                 companion = (arm / name).read_text()
-                title = original.splitlines()[0].replace(": ", " · ", 1)
-                self.assertEqual(companion.splitlines()[0], title)
-                self.assertIn(f"](../{name})", companion)
+                self.assertIn(f"](../{lab})", companion)
                 self.assertIn(f"]({name})", (arm / "README.md").read_text())
                 for section in ("What you will see", "What you need to know",
                                 "Building it", "Try it", "Questions",

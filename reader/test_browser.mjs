@@ -182,6 +182,14 @@ async function talking() {
   await p.locator('.write .primary').click();
   await p.locator('.thread.waiting').waitFor();
   check((await p.locator('.ln.has').count()) === 3, 'it is on three lines');
+  await p.locator('#doing .asked', { hasText: 'Why is' }).waitFor();
+  execFileSync('python3', [join(here, 'comments.py'), 'doing', 'one', 'two'], {
+    env,
+  });
+  await p.locator('#doing .now', { hasText: 'one' }).waitFor();
+  check((await p.locator('#doing p').count()) === 3, 'the tracker has all');
+  execFileSync('python3', [join(here, 'comments.py'), 'doing'], { env });
+  await p.locator('#doing .now').waitFor({ state: 'detached' });
   // it can be changed until somebody has answered
   await p.locator('.edit').click();
   check((await box.inputValue()).startsWith('Why is'), 'its text can be edited');

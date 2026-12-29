@@ -147,6 +147,7 @@ def pulse():
         "tree": tree.stamp_all(),
         "comments": tree.stamp(store.FILE),
         "watching": watching(),
+        "doing": store.doing(),
         "app": app_stamp(),
     }
 
@@ -174,6 +175,13 @@ def state(base, paths):
         "stamps": {p: tree.stamp(p) for p in paths if tree.known(p)},
         "threads": count,
         "answers": answers,
+        # what waits for an answer, shortly
+        "queue": [
+            {"id": t["id"], "path": t["path"], "text": [
+                m["text"] for m in t["messages"] if m["author"] == "reader"
+            ][-1][:120]}
+            for t in ts if t["waiting"]
+        ],
         "waiting": sum(t["waiting"] for t in ts),
     }
 

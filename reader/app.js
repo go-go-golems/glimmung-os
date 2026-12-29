@@ -350,8 +350,31 @@ function listen() {
 }
 document.addEventListener('visibilitychange', listen);
 
+// ---- the tracker: what Claude works on, and which comments wait
+function tracker() {
+  const { doing: [now, ...next], queue } = state,
+    row = (kind, text, url) =>
+      tag(
+        'p.' + kind,
+        {},
+        url ? tag('a', { 'data-in': true, href: url }, esc(text)) : esc(text),
+      );
+  $('#doing').hidden = !now && !queue.length;
+  $('#doing').innerHTML = [
+    now && row('now', now),
+    ...next.map(t => row('next', t)),
+    ...queue
+      .slice(0, 5)
+      .map(t => row('asked', t.text, threadURL({ path: t.path, id: t.id }))),
+    queue.length > 5 && row('asked', `and ${queue.length - 5} more`),
+  ]
+    .filter(Boolean)
+    .join('');
+}
+
 // ---- the bar
 function bar() {
+  tracker();
   const w = $('#watch'),
     n = state.answers.filter(a => isNew(a.id)).length,
     count = n || state.waiting;

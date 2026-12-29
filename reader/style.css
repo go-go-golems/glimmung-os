@@ -1311,13 +1311,53 @@ dd .nm {
 .menu p {
   margin: 6px 9px;
 }
-#toasts {
+#corner {
   position: fixed;
   right: 16px;
   bottom: 16px;
   z-index: 60;
   display: grid;
   gap: 8px;
+  justify-items: end;
+}
+#toasts {
+  display: grid;
+  gap: 8px;
+}
+#doing {
+  width: 270px;
+  padding: 6px 12px;
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  background: var(--panel);
+  font-size: 12px;
+}
+#doing[hidden] {
+  display: none;
+}
+#doing p {
+  margin: 3px 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  color: var(--quiet);
+}
+#doing p::before {
+  content: '○';
+  display: inline-block;
+  width: 16px;
+}
+#doing .now {
+  color: var(--ink);
+  white-space: normal;
+}
+#doing .now::before {
+  content: '●';
+  color: var(--good);
+}
+#doing .asked::before {
+  content: '✎';
+  color: var(--gone);
 }
 .toast {
   display: flex;

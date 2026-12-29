@@ -12,6 +12,24 @@ FOLDER = os.environ.get("READER_PRIVATE") or os.path.join(
 )
 FILE = os.path.join(FOLDER, "comments.db")
 BEAT = os.path.join(FOLDER, "watching")  # touched while Claude waits
+DOING = os.path.join(FOLDER, "doing.json")  # what Claude works on
+
+
+def doing(tasks=None):
+    """The tasks that Claude works on, the present one first. A list that nobody has
+    changed for an hour counts for nothing: its writer may be gone."""
+    if tasks is not None:
+        os.makedirs(FOLDER, exist_ok=True)
+        with open(DOING + ".new", "w") as f:
+            json.dump(tasks, f)
+        os.replace(DOING + ".new", DOING)
+    try:
+        if time.time() - os.path.getmtime(DOING) > 3600:
+            return []
+        with open(DOING) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return []
 CONTEXT = 3  # lines kept before and after the commented ones
 NEED = 2  # of those, how many must still be there to trust a common line
 RARE = 12  # characters that make a text its own evidence, if it occurs once
