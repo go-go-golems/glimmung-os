@@ -26,7 +26,7 @@ pointer. We follow this one instruction through the whole lab.
 
 ## What you need to know
 
-### What the processor does when it cannot go on
+### Exceptions
 
 The instruction at `ffffffff80002676` is
 
@@ -54,7 +54,7 @@ the program that gets interrupted did not ask for it, and it must be possible
 to continue it afterwards as if nothing had happened. So the processor saves
 where it was, on the stack.
 
-### What is on the stack
+### Exception stack frame
 
 This is the stack of the nucleus right after the fault, read with
 `tools/ask-qemu`. The addresses grow downwards in the list. The last five
@@ -82,7 +82,7 @@ wrong rights. The address that could not be translated is in the register CR2.
 That is where the report's sentence comes from: *writing to 10, where nothing
 is mapped*.
 
-### Two tables from two times
+### IDT and GDT
 
 The table with the 256 functions is called the **interrupt descriptor table**,
 IDT ([section 7.14.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3370)).
@@ -112,7 +112,7 @@ happened, because the processor keeps a copy of the segments it has loaded. At
 the first trap it would have read the table again, and found the trial's
 numbers. So the nucleus needs a GDT of its own before it can handle anything.
 
-### When the stack itself is the problem
+### Double faults and separate stacks
 
 Imagine a function that calls itself without end. The stack grows downwards
 until it reaches the page that lab 1 left out. The next push fails: a page
@@ -155,7 +155,7 @@ question 3.
 that connect these files: `traps_start()`, which you call, and `trap()`, which
 your assembly code calls.
 
-### Step 1: 256 functions
+### Step 1: 256 entry points
 
 They differ only in their number, so let the assembler write them, 16 bytes
 each. For some exceptions the processor puts an error code on the stack and for
@@ -195,7 +195,7 @@ Every register has to be saved, also those that a function may normally
 overwrite. An ordinary caller knows that it is calling something and keeps what
 it needs. A program that gets interrupted does not know.
 
-### Step 2: The tables
+### Step 2: IDT, GDT and TSS
 
 `traps_start()` in `arch/x86_64/traps.c` fills three tables and tells the
 processor where they are. All of them, and the extra stacks of 8 KiB each, are
@@ -258,7 +258,7 @@ called us from there, and return.
 Call `traps_start()` at the end of `processor_start()`. Every line before it
 still fails silently, so it should come as early as possible.
 
-### Step 3: The report
+### Step 3: Crash report
 
 `trap()` in `nucleus/faults.c` says what happened. If it returns, the interrupted
 program goes on. After a breakpoint that is right. After any other trap the same
@@ -292,7 +292,7 @@ missing in the list.
 which starts a report. Count the calls in a static variable. At the second one,
 print a single line and stop.
 
-### Step 4: Instructions that fail on purpose
+### Step 4: Fault trials
 
 Add trials to `nucleus/trials.c`, one for each kind of mistake. On the line that
 fails, add a comment like `/* planted: null */`:

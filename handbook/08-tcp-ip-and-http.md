@@ -30,7 +30,7 @@ Building takes 2 seconds, the replacement 0.09. The machine does not restart.
 
 ## What you need to know
 
-### Four layers around one question
+### Protocol layers
 
 The question "GET /" travels inside of three other messages, each with a head of
 its own:
@@ -52,7 +52,7 @@ them the other way around. `get16()` and `set32()` in `monitor/net/net.h` do the
 conversion, and they work at any address. That is necessary, because behind 14
 bytes of Ethernet nothing lies at a multiple of 4.
 
-### We only answer
+### No ARP requests, router or DHCP
 
 A normal computer has to find others: it asks for their adapters with ARP, knows
 a router, and asks a server for its own address. The monitor needs none of that.
@@ -63,7 +63,7 @@ adapter it came from, and the answer goes back there. Its own address is in
 This leaves one question from others that we have to answer, the one from lab 7.
 `answer_arp()` fills in our adapter's address and sends it back.
 
-### A sum over everything
+### Checksums
 
 The head of IP, and the whole TCP message, carry a sum of 16 bits. A receiver
 adds up the same bytes, *including* the sum, and has to get all ones. The rule
@@ -74,7 +74,7 @@ The sum is the result with all bits turned around.
 TCP also adds the two IP addresses, although they are not in its own message. A
 message that arrived at the wrong computer is noticed this way.
 
-### Every byte has a number
+### TCP sequence numbers
 
 Messages can get lost, arrive twice, or in another order. TCP gives every byte a
 number, and the receiver says which number it expects next
@@ -105,7 +105,7 @@ In reality the numbers do not begin with 0. Here they were 1,088,001 and
 406,854,379. Every connection begins somewhere else, so that a late message of
 an old connection does not fit into a new one by accident.
 
-### When something is lost
+### Lost packets
 
 The sender keeps every byte until it is confirmed. If no confirmation comes, it
 sends again. But when? We wait 200 ms, and twice as long after each further
@@ -140,7 +140,7 @@ the first gap, and now waits at the next one. We do not do this ourselves: what
 arrives after a gap we throw away, and wait until the other side sends it again.
 This saves the memory and the code for putting pieces together.
 
-### Who may ask
+### Access key
 
 Whoever can send a new nucleus owns the machine. So `tools/build.sh` makes up a
 key of 32 digits, once, and writes it into `out/key`. The machine gets it in
@@ -176,14 +176,14 @@ You will want to see the frames. Add this to the line with `filter-buffer` in
 -object filter-dump,id=dump,netdev=net,file=out/frames.pcap
 ```
 
-### Step 1: Say who you are
+### Step 1: ARP replies
 
 `net_look()` takes the frames from the adapter and looks at bytes 12 and 13:
 `0806` is ARP, `0800` is IP. Everything else is ignored. `answer_arp()` answers.
 In the dump, `curl` now goes one step further: behind your answer there is a
 frame with a SYN.
 
-### Step 2: IP and a sum
+### Step 2: IP and checksum
 
 `take_ip()` trusts nothing. Is it version 4? Is the length that it names not
 longer than the frame? Is the sum right? Is it for us, and is it whole? A long
@@ -196,7 +196,7 @@ gives the buffer to the controller. The next `net_room()` returns another
 buffer, or 0 if all 64 are on their way. The buffers for receiving are separate,
 so you may answer while you still read the question.
 
-### Step 3: Open, answer, close
+### Step 3: TCP connections
 
 Begin with lines 1 to 3 of the table. `curl` says "Connected" even before that,
 because the simulator accepts the connection for us. Trust the dump.
@@ -235,7 +235,7 @@ place that `route_room()` has named, and without such a place the answer is 413.
 Answer every request on a new connection, and close it afterwards. Then the end
 of an answer is clear, and no connection has to be remembered.
 
-### Step 5: The routes
+### Step 5: Routes
 
 `routes.c` is a table with a method, a path and a function:
 
@@ -260,7 +260,7 @@ the header `Glimmung-Next` where to go on. Whoever wants to follow the log asks
 again with this number. A log that is written faster than it is read loses its
 beginning, but never an order.
 
-### Step 6: A new nucleus
+### Step 6: Upload a nucleus
 
 The new file arrives while the old nucleus runs, and it may be broken. So there
 are two rooms of 16 MiB. One has the file of the nucleus that runs now, the
@@ -274,7 +274,7 @@ kernel, answer 409, and the old one continues.
 Why keep the file of the running one? For `glim again`, which starts the same
 nucleus once more, and because its symbols are needed for every address.
 
-### Step 7: Losses
+### Step 7: Packet loss
 
 `lose=10` in `glimmung.cfg` throws away every tenth message. `send()` and
 `tcp_take()` count together, so both directions lose some, repeated messages as
@@ -282,9 +282,9 @@ well. `prepare_network()` in `monitor/main.c` reads the number.
 Send a nucleus, fetch it again, and compare. Only now do you know that the code
 for repeating works. On a good network it never runs.
 
-## Two waiting times
+## Two timing problems
 
-### Half a second
+### 500 ms per request
 
 The first version was right and slow. Every request took 502 ms, always the
 same. Such a number comes from a timer, not from work. Our own shortest waiting
@@ -297,7 +297,7 @@ second. To test this guess, we gave the simulator a timer of its own that rings
 every millisecond, and changed nothing else. The requests took 4 ms. The line
 with `filter-buffer` in `tools/qemu.sh` is this timer.
 
-### Ten seconds
+### 10 s connection timeout
 
 `tests/run.sh lossy` passed often and failed sometimes. The dump of a failed run
 showed that our side had closed the connection. After 10 seconds without a

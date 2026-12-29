@@ -23,7 +23,7 @@ crashed in `trial_null`".
 
 ## What you need to know
 
-### What a browser asks for
+### Files served by the monitor
 
 The first answer is `page.html`. The browser reads it, finds three more names in
 it, and asks for these:
@@ -48,7 +48,7 @@ about 4 milliseconds in the simulator. `from=N` keeps the answers small: the
 header `Glimmung-Next` says how far the log goes, and the next question begins
 there.
 
-### How the key gets into the page
+### Passing the access key
 
 All requests but the first four need the key. A person should not have to copy
 32 digits, so `tools/glim open` puts them into the address:
@@ -64,7 +64,7 @@ in the list above: the first request says only `/`. The program in the page
 reads the key, stores it in the browser, and removes it from the address. So it
 is in no log of a server, and not in the address that you may copy for somebody.
 
-### Text from a machine that may be broken
+### Untrusted log text
 
 The log comes from a kernel that we are changing all the time. Suppose it prints
 this line, by mistake or because it has read it from a card:
@@ -100,7 +100,7 @@ questions to the monitor only, so the key cannot be sent to another computer.
 The first barrier is enough. The second one is there for the day when somebody
 changes `page.js` and forgets the first.
 
-### An address belongs to a build
+### Addresses and build IDs
 
 The log can contain lines of several nuclei, one after the other. The address
 `ffffffff800032c6` in an old line may be in another function today. So a line
@@ -116,7 +116,7 @@ correction in `boot/symbols.c`. `tests/run.sh page` goes through the finished
 page in a browser without a window. It finds the parts of the page by the `id`s
 in `page.html`, and it compares the sentences that are quoted here.
 
-### Step 1: Files inside of a kernel
+### Step 1: Embed files in the kernel
 
 A kernel has no files that it could open. The assembler can put the bytes of a
 file between two labels, in the section for constant data:
@@ -143,7 +143,7 @@ routes are open without the key: `/`, `/page.css`, `/page.js` and `/colors.css`.
 
 Try it: `curl -i http://…/` shows the head and the file.
 
-### Step 2: The first sentence
+### Step 2: Status line
 
 What does somebody want to know who opens the page? Not fifteen numbers in a
 table, but whether the nucleus runs, and if not, where it stands. Everything is
@@ -180,7 +180,7 @@ while the machine is switched off. One lost answer is nothing unusual, so say it
 only after 1.5 seconds, and go on asking. If the answer is 403, the key is
 wrong: throw it away and show the form `unlock`.
 
-### Step 3: The log
+### Step 3: Log
 
 Ask for `/log?from=N`, begin with 0, and take the next N from the header
 `Glimmung-Next`. Cut the text into lines and append them. Three things need
@@ -193,7 +193,7 @@ care:
 - After a restart of the machine the log begins again, and so must you. `boot`
   in the state tells you.
 
-### Step 4: Names in memory
+### Step 4: Symbols and memory
 
 For the field under "Memory" the page asks three times:
 `/symbols?name=the_log` for the address, `/symbols?at=…` for the name, and
@@ -218,7 +218,7 @@ section contains code. `struct section` in `boot/elf.h` has what you need for
 this. Nobody had noticed the mistake, because until now we had asked only for
 the names of functions.
 
-### Step 5: Orders
+### Step 5: Commands
 
 A button sends the same request as `tools/glim`:
 

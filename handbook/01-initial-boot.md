@@ -114,7 +114,7 @@ How to use that folder is explained in the [handbook's introduction](README.md).
 
 ## What you need to know
 
-### Who runs first?
+### UEFI firmware
 
 When the laptop gets power, its processor starts executing a program from a
 chip on the main board. This program is the **firmware**. It makes the memory
@@ -156,7 +156,7 @@ It loads this file into memory and calls it like a function. That is the whole
 trick of starting an operating system: put a file with this name in the right
 place.
 
-### Why two programs?
+### Loader and kernel
 
 We could make the kernel itself the file that the firmware starts. We do not,
 because the two have opposite needs:
@@ -172,7 +172,7 @@ There is a second reason. In lab 5 a different program will put a kernel into
 memory, many times without restarting the machine. If the kernel knew about
 the firmware, that program would have to imitate one.
 
-### An address is not a place
+### Virtual and physical addresses
 
 The numbers in this lab are from our runs. On your machine, physical addresses, sizes and
 the build ID can be different.
@@ -291,7 +291,7 @@ it.
 
 <!-- both -->
 
-### The processor remembers translations
+### TLB
 
 This walk costs four reads from memory, and it would be necessary for every
 instruction and every variable. So the processor keeps the results. The place
@@ -345,7 +345,7 @@ says `tlbi vmalle1` itself, in `boot/uefi/aarch64/enter.S`.
 
 <!-- both -->
 
-### Where the loader gets both numbers from
+### Mapping the kernel
 
 An entry in these tables connects a virtual address with a physical one. The
 loader has to know both before the kernel has executed anything. This is the
@@ -463,7 +463,7 @@ So the loader can write in the same way.
 
 <!-- both -->
 
-### What the kernel sees
+### The kernel's address space
 
 The boot record's header file `boot/bootinfo.h` fixes what is where for the
 kernel. You can ask QEMU for the result:
@@ -486,7 +486,7 @@ of them: add one constant. The page below the stack is not mapped. A function
 that calls itself without end hits that gap and causes an error, instead of
 quietly overwriting something else.
 
-### The instruction after the switch
+### Switching page tables
 
 <!-- x86 -->
 
@@ -541,7 +541,7 @@ error. Our kernel stays with the first set in this lab and changes to the second
 at the beginning of lab 2. In lab 4 the kernel goes back to the first set for a
 moment, because it needs to call the firmware once more.
 
-### Leaving the firmware
+### ExitBootServices
 
 While the loader runs, the firmware is still active and uses memory. It gives
 up the machine when the loader calls `ExitBootServices`. From then on the
@@ -596,7 +596,7 @@ This is the state in which the loader hands over, whatever kernel it is:
 
 <!-- both -->
 
-### Step 1: The kernel
+### Step 1: Kernel
 
 Begin at the end, with the program that is to be started. Three files say how
 it is laid out and where it begins.
@@ -737,7 +737,7 @@ ffffffff80001208 04000000 14000000 03000000 474e5500  ............GNU.
 ffffffff80001218 b0f67d64 b34b9ed6 b1aa4a8f a067e6cf
 ```
 
-### Step 2: The boot record
+### Step 2: Boot record
 
 `boot/bootinfo.h` is the contract between the loader and the kernel. A
 kernel can find out much by itself, for example how fast its processor is.
@@ -760,7 +760,7 @@ Some fields need a source:
 | `acpi_root` | the firmware's list of tables, entry `ACPI_ID` |
 | `firmware_services` | the address of the firmware's `runtime` structure |
 
-### Step 3: From a file to an image
+### Step 3: Loading the ELF file
 
 `boot/image.c` does the work that does not depend on the firmware. It has
 five functions. Their contracts are in `boot/image.h`.
@@ -838,7 +838,7 @@ The loader then fills the two sets of tables:
 The last row includes the registers of devices, because the firmware's functions
 may use them.
 
-### Step 4: The loader
+### Step 4: Loader
 
 `boot/uefi/main.c` puts it together. The firmware calls `efi_main` with a
 table of its functions. The order matters:

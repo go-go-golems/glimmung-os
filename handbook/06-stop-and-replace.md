@@ -22,7 +22,7 @@ about 4 ms each. A restart of the machine takes 0.8 seconds in the simulator.
 
 ## What you need to know
 
-### An interrupt that cannot be refused
+### Non-maskable interrupt (NMI)
 
 The trial does this:
 
@@ -42,7 +42,7 @@ It arrives as trap number 2 and can come between any two instructions. You
 gave it a stack of its own in lab 3, because it can also come at a moment in
 which the stack pointer is invalid.
 
-### Two processors and three words
+### Stop protocol
 
 The monitor and the nucleus's processors have to come to an agreement, using
 nothing but memory. `the_stop` in the nucleus has a word `wanted`, and for each
@@ -79,7 +79,7 @@ no handler at all, and the next section says what happens then: the machine
 restarts, and the monitor is lost with it. A new nucleus can be sent in both
 cases. In the second one, send it without `freeze` before.
 
-### Whom not to interrupt
+### Processors that must not be interrupted
 
 An NMI needs a handler. A processor that the nucleus has not started yet still
 waits in the firmware's loop, and the firmware is gone. Nobody knows whether its
@@ -141,7 +141,7 @@ Our loop is `cli; hlt`, and a processor in `hlt` still answers.
 `processor_park()`, and new settings in `monitor/main.c`. `trap()` and
 `kernel_start()` get a few lines each.
 
-### Step 1: Stopping
+### Step 1: Stop
 
 In `trap()`, before anything else: if this is trap 2 and `the_stop.wanted` is
 set, call `stop_wait(t)` and return. An NMI that nobody has asked for is still a
@@ -158,7 +158,7 @@ or 10 ms are over. `nucleus_continue()` sets `wanted` back to 0 and waits until
 no processor is `STOPPED` any more. Without this second wait, the next freeze
 could take an old answer for a new one.
 
-### Step 2: Looking
+### Step 2: Inspect
 
 The monitor finds `the_stop` through its symbol. The registers contain RIP and
 RBP. RIP becomes a name with `symbol_at()`: the last function that begins at or
@@ -166,7 +166,7 @@ before the address and is long enough to reach it. For the callers follow the
 chain of saved RBP values as in lab 3, but read each step with `look()`. A
 damaged chain ends the list and does no harm to the monitor.
 
-### Step 3: Replacing
+### Step 3: Replace
 
 `processor_park()` is `processor_launch()` with another destination: a loop in
 the monitor's code, `cli`, `hlt`, and a jump back to the `cli`. It uses no
@@ -178,7 +178,7 @@ If a nucleus has been started before, `nucleus_start()` first parks every
 processor in that nucleus's boot record, one after the other. The monitor's own
 processor is not in that list. Only then may it write to the nucleus's memory.
 
-### Step 4: Orders without a keyboard
+### Step 4: Commands in glimmung.cfg
 
 There is no network yet, so `glimmung.cfg` gives the orders: `look_after=100`
 looks once, 100 ms after each start of a nucleus. `restarts=100` replaces it so

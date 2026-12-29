@@ -32,7 +32,7 @@ from a machine that has restarted in between.
 
 ## What you need to know
 
-### Where can a dying kernel put 500 bytes?
+### Where to store the record
 
 | Place | Why not |
 |---|---|
@@ -49,7 +49,7 @@ belongs to the few that stay available after the loader has
 left the firmware. In lab 2 you marked the memory of these functions as taken.
 This is the reason.
 
-### Calling the firmware from a kernel
+### UEFI runtime services
 
 The firmware's code expects the machine as it was when the firmware was in
 charge. The UEFI specification lists what a kernel has to restore before a
@@ -68,7 +68,7 @@ easy to miss. The most interesting crash to report may be a full stack. A
 kernel that then calls the firmware on the same stack crashes again, inside the
 firmware, and stores nothing.
 
-### What goes into the record
+### Record contents
 
 A firmware has room for some dozens of kilobytes, shared with its own settings,
 and every write wears out the flash chip a little. So the record has a fixed
@@ -91,7 +91,7 @@ only meaningful for one particular build. `tools/build.sh` keeps the symbols of
 every build under its number in `out/symbols/`, and `tools/where` picks the
 right one, even if you have rebuilt the kernel five times since the crash.
 
-### Print, keep, erase
+### Processing the record at boot
 
 The loader does three things with the record, and their order matters:
 
@@ -123,7 +123,7 @@ sequenceDiagram
     L->>N: start, with the number of crashes
 ```
 
-### A crash at every start
+### Repeated crashes
 
 Suppose that the kernel crashes in its first second, always. Then the machine
 starts, crashes, writes a record, restarts, crashes, and so on, and each round
@@ -146,7 +146,7 @@ variables and the owner's number that belongs to them.
 `arch/x86_64/processor.c`, and three functions in `boot/uefi/main.c`:
 `append_file()`, `count_boots()` and `report_crash()`.
 
-### Step 1: The record
+### Step 1: Record format
 
 `boot/crash.h` has the structure, and `boot/crash.c` the checksum and the text.
 Both the loader and the nucleus compile it. Let the compiler check the size:
@@ -162,7 +162,7 @@ Why a checksum? The power can fail while the firmware is writing. `tests/crash.c
 changes each of the 4,032 bits of a record, one after the other, and each
 change has to be noticed.
 
-### Step 2: Storing it
+### Step 2: Store the record
 
 Extend `trap()`. When it runs, something in the kernel is broken, and it does
 not know what. So it should depend on as little as possible. The record, the
@@ -203,7 +203,7 @@ What if the firmware does not restart the machine? `processor_reset()` does it
 without help: it tells the processor that the table of trap functions is empty
 and causes a trap. You know from lab 1 what happens then.
 
-### Step 3: Reporting it
+### Step 3: Report the record
 
 `count_boots()` keeps the number of starts in a second variable. It gives each
 run a name that a person can say: *the crash in boot 17*.
@@ -224,7 +224,7 @@ This is how the numbers travel when a kernel crashes at every start:
 | 4 | 3 in a row, erases it | nothing: it stops here | |
 | 5 | nothing | 0 | 1 in a row |
 
-### Step 4: A trial must not repeat itself
+### Step 4: Skip the trial after a crash
 
 `glimmung.cfg` still says `trial=null` after the restart. The nucleus skips the
 trial if `crashes_in_a_row` is not 0. For testing the limit of three there is a

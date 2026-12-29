@@ -26,7 +26,7 @@ of them says.
 
 ## What you need to know
 
-### Why USB, and why a driver of our own
+### USB and our own driver
 
 The laptop has no socket for a network cable. A cable is plugged into an
 adapter, and the adapter into a USB socket. Wireless would need a large driver,
@@ -36,7 +36,7 @@ The nucleus will get a USB driver as well, much later, in a program outside of
 it. The monitor cannot use that one. It has to work exactly when everything else
 does not. So it has a small one, which knows a single kind of device.
 
-### Finding the controller
+### Finding the controller (PCI)
 
 Devices inside of a PC are connected to the PCI bus. Each has 4096 bytes of
 **configuration registers**. They say who made it, what kind of device it is,
@@ -71,7 +71,7 @@ bits in the page table entry forbid that, `MAP_DEVICE`
 ([Intel manual, volume 3A, table 14-12](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3657): 1 and 1 selects PAT3, which is
 "uncacheable").
 
-### The controller works by itself
+### DMA
 
 The simplest device would have a register for each byte that arrives. At 1
 Gbit/s that is a byte every 8 nanoseconds, and the processor would do nothing
@@ -84,7 +84,7 @@ business, and the controller knows nothing of them. A wrong address in an order
 overwrites whatever is there, also in the nucleus, and no trap occurs. (There is
 a unit that can restrict devices, the IOMMU. We do not use it yet.)
 
-### Rings
+### Transfer rings
 
 Orders come one after the other, often faster than the controller executes them.
 They need a queue. Two parties work on it at the same time, and they have
@@ -122,7 +122,7 @@ wake it with a write to one of its registers, its **doorbell**
 ([section 5.6](https://cdrdv2-public.intel.com/625472/625472_xHCI_Rev1_2b.pdf#page=394)). There is one for each device, and the value says which
 of its rings has something new.
 
-### The first question, byte by byte
+### Example: first control transfer
 
 Every USB device has to answer some questions about itself, whoever made it.
 They go to its **endpoint** 0. An endpoint is a numbered place in a device where
@@ -202,7 +202,7 @@ We have no interrupts. The monitor looks at the ring of events in its loop. A
 device that interrupts us would need a table of traps that is always in order,
 and the monitor should depend on as little as possible.
 
-### How the controller gets to know a device
+### Device setup
 
 The controller must know a device before it transfers anything for it. In USB
 this needs an exact order of steps ([section
@@ -226,7 +226,7 @@ read a register. `look_at()` calls `look_behind()`, and that one calls
 `look_at()` for each socket. The way to a device is written down as one digit
 for each hub, the `route`.
 
-### Which of its descriptions?
+### Configurations
 
 A device can offer several **configurations**, and we choose one of them. Each
 is described by a list. Every entry begins with its length and its kind, so a
@@ -267,7 +267,7 @@ Setting 0 has no endpoints, so an adapter is silent until somebody chooses
 setting 1. This is easily forgotten, and the result is an adapter that accepts
 every order and never sends anything.
 
-### Which byte is what in the frame
+### Ethernet frame format
 
 Now read the 42 bytes from the beginning. The first 14 are the head of every
 **Ethernet frame**:
@@ -309,7 +309,7 @@ git show lab-07:monitor/usb/device.c
 The simulator needs it only with `BEHIND_HUB=1`. After each step, print
 something and look at it.
 
-### Step 1: The controller
+### Step 1: Find the controller
 
 `acpi_pci()` reads the table, and the loader fills in `pci`. `pci_find()` goes
 through 32 devices with 8 functions. Where nothing is, all bits are 1.
@@ -321,7 +321,7 @@ not learn why.
 Print what is at offsets `0`, `8`, `10` and `14`, and run
 `PROCESSORS=2 tools/qemu.sh monitor=on`. Compare with the table above.
 
-### Step 2: Starting it
+### Step 2: Start the controller
 
 The firmware has used the controller already, for the card in a USB reader or
 for a keyboard. It is running, and its rings lie in memory that no longer
@@ -340,14 +340,14 @@ have `000202a0` and one has `000206e1`. Bit 0 is "something is plugged in", and
 bits 10 to 13 are the speed: 1, that is 12 Mbit/s. Bit 1, "enabled", is still 0,
 because the socket needs its reset.
 
-### Step 3: Orders and events
+### Step 3: Commands and events
 
 Write `ring_start()`, `ring_order()` and `usb_look()`, then `usb_command()`. The
 first order is `ORDER_ENABLE_SLOT`. It has no arguments and does not need a
 device. If code 1 and slot 1 come back, both rings and the doorbell work, and
 you have the hardest part behind you.
 
-### Step 4: Questions
+### Step 4: Control transfers
 
 `introduce()` and `device_ask()`. Print the answer to the first question. You
 know it already.
@@ -359,7 +359,7 @@ put it in order again. `ORDER_RESET_ENDPOINT` says that we have seen it, and
 0 ([section 4.6.8](https://cdrdv2-public.intel.com/625472/625472_xHCI_Rev1_2b.pdf#page=114)). `device_ask()`
 sends both and returns -1.
 
-### Step 5: The adapter
+### Step 5: Network adapter
 
 `understand()` reads the list above. Trust nothing in it. The device wrote it,
 and it is input from outside: an entry can be longer than what is left, or have
@@ -370,7 +370,7 @@ the controller 64 buffers *before* anything arrives. A frame that finds no
 buffer is lost. `ethernet_receive()` lends one buffer to its caller and gives it
 back at the next call.
 
-### Step 6: When something goes wrong
+### Step 6: Error handling
 
 There are many ways to fail here: the plug is pulled, the adapter hangs, a
 transfer ends with an error. We have one answer to all of them. Reset the
@@ -388,7 +388,7 @@ within a second, nobody is there.
 
 At the end, `tests/run.sh frame plug` has to say `ok` twice.
 
-## How long is a millisecond?
+## Clock calibration
 
 The steps above wait: 100 ms for the sockets, 10 ms after a reset, a second for
 an answer. The monitor has no clock. It counts the processor's ticks, and the

@@ -27,7 +27,7 @@ here has 512 MiB.
 
 ## What you need to know
 
-### Who has used memory before us?
+### UEFI memory map
 
 When the nucleus begins, memory is not empty. Three parties have put something
 into it:
@@ -62,7 +62,7 @@ addresses from 0 up to the end of the highest range that it may use, here
 The first three rows add up to 121,284 frames. The nucleus says that 120,713 are
 free. Where are the other 571?
 
-### The line that says "careful"
+### Memory used by the loader
 
 The specification allows an operating system to use the loader's memory. It
 means that the *firmware* does not need it. But this is where our kernel lies.
@@ -84,7 +84,7 @@ the frame at address 0 is never handed out, because 0 means "none". Together
 
 ![The frames that the firmware allows us to use, and the 571 of them that are in use.](pictures/02-who-uses-memory.svg)
 
-### One bit for each frame
+### Frame bitmap
 
 How do we remember which frames are free? The simplest structure is a row of
 bits, one for each frame, with 1 for *taken*. We keep them in groups of 64, so
@@ -97,7 +97,7 @@ this frame free?* without walking through all of it, and that question lets us
 notice when somebody gives a frame back twice. And if a program writes into a
 frame after giving it back, it destroys the chain itself.
 
-### How would we notice a mistake in the list?
+### Checking the bitmap
 
 Suppose somebody extends the loader and forgets to add an entry. The nucleus
 reads the list, marks what it finds, and calls everything else free. It cannot
@@ -122,7 +122,7 @@ itself would always succeed.
 in this order: `processor_start()`, `frames_start()`, `frames_agree()`, and the
 trial if the settings ask for one.
 
-### Step 1: The processor's own settings
+### Step 1: Control registers
 
 Before the nucleus trusts its memory, it takes over the processor. Write
 `processor_start()` in `arch/x86_64/processor.c`. It writes four registers
@@ -152,7 +152,7 @@ does not.
 After `write_cr3` the boot record can no longer be reached at its physical
 address. Use `DIRECT + record` from the start.
 
-### Step 2: The list of frames
+### Step 2: Frame allocator
 
 `nucleus/memory/frames.h` has the contracts. The work is in `frames_start`.
 "Free after the start" are the first three rows of the table above, which
@@ -183,7 +183,7 @@ of its ranges, continue behind that range and compare with the whole list again.
 continues where the last search ended, so it does not pass the full words at
 the beginning every time. `frame_give` refuses a frame that is not taken.
 
-### Step 3: Compare with the page tables
+### Step 3: Check against the page tables
 
 `frames_agree` walks through all page tables, as the processor does, but takes
 every entry instead of one:
@@ -206,7 +206,7 @@ below this table's index: 39, 30, 21, 12. Write the first contradiction into
 Pages below `IMAGE_BASE` belong to the direct map, which shows all of memory,
 free or not. They say nothing about use.
 
-### Step 4: A trial on the real machine
+### Step 4: Memory trial
 
 The nucleus reads `trial=NAME` from `glimmung.cfg` and runs a small test of
 that name. `trial_memory` in `nucleus/trials.c` takes *every* free frame,
@@ -228,7 +228,7 @@ address and count it, remember `words[1]`, give the frame back with
 `frame_give`, and go on with the remembered one until it is 0. The test expects
 the line that you see at the top of this lab.
 
-### Step 5: The same code on the workstation
+### Step 5: Unit test on the workstation
 
 A machine that starts takes a second, and it can only show the case that it
 has. `tests/memory.c` compiles the same source for Linux and gives it a block

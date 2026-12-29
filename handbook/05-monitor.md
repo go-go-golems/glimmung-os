@@ -25,7 +25,7 @@ nucleus. The monitor found them in its memory.
 
 ## What you need to know
 
-### What the monitor must not share
+### Separate resources of the monitor
 
 The monitor is only useful if it still works when the nucleus does not. For
 everything that both could use, ask: can a mistake in the nucleus take it away?
@@ -45,7 +45,7 @@ power switch: a triple fault on any of them restarts the whole machine.
 
 ![Both kernels are linked for the same address. Each processor uses the page tables of its own kernel.](pictures/05-two-kernels.svg)
 
-### One nucleus, whoever starts it
+### Boot record from loader or monitor
 
 It is tempting to build a special nucleus for development. Then you would test
 one kernel and ship another. Here the file is the same. What differs is the boot
@@ -62,7 +62,7 @@ The nucleus follows these fields. It does not know who wrote them or why. A
 nucleus that must not call the firmware leaves its crash record in memory and
 stops. Whoever forbade it will know where to look.
 
-### Where does another processor begin?
+### Starting another processor
 
 The loader and the nucleus have used one processor so far. The others wait in a
 loop of the firmware. The first processor can send messages to the others, by
@@ -92,7 +92,7 @@ and
 A *far jump* loads a new code segment together with the address. You know the
 reason from lab 3.
 
-### One start in numbers
+### Example: starting processor 1
 
 The loader has found a free page at `9c000`. The monitor copies the code from
 `launch.S` to its beginning, and at offset `100` it puts the values that the
@@ -145,7 +145,7 @@ has only 32 bits. The nucleus's tables could lie above 4 GiB, where it cannot
 point. So the monitor copies their first page to a place below. As soon as the
 processor runs with 64 bits, it loads the real address.
 
-### Reading somebody else's memory
+### Reading the nucleus's memory
 
 The monitor's tables show all of memory at `DIRECT`. But the nucleus's variable
 `the_log` has a virtual address, for example `ffffffff80012000`, and in the
@@ -173,7 +173,7 @@ the format of symbols, and `boot/bootinfo.h` has new kinds of used memory.
 `monitor/`. The loader and `boot/image.c` change. `lib/kernel/` is given: what
 both kernels need has moved there.
 
-### Step 1: The other processors
+### Step 1: Find the processors
 
 The firmware leaves tables in memory that describe the machine. `acpi_root`
 points to the first. `boot/acpi.c` follows it. The three are described in the
@@ -198,7 +198,7 @@ first processor in the list that you return has to be the one that the loader
 runs on. Its number is in bits 24 to 31 of EBX after `cpuid` with EAX = 1. If
 the tables are missing or damaged, it is the only one in the list.
 
-### Step 2: One function that places a kernel
+### Step 2: place_kernel()
 
 In lab 1 the loader allocated the image, the stack and the tables one by one.
 Now two programs have to do this, so it becomes a function in `boot/image.c`:
@@ -214,7 +214,7 @@ The loader now reads the settings first. With `monitor=on` it starts
 the file `nucleus.elf` into `bundle`. It also sets aside 32 MiB for the nucleus
 (`USE_NEXT_KERNEL`) and, always, two pages below 1 MiB (`USE_START_CODE`).
 
-### Step 3: Messages and the start code
+### Step 3: APIC messages and start code
 
 `apic.c` is short. Bit 10 of register `1b` switches the APIC to its newer way of
 use, x2APIC, in which a message is one write to register `830`
@@ -243,7 +243,7 @@ within 100 ms, it tries once more from the beginning, with 10 ms between INIT
 and start, as the manual asks for. Linux leaves these 10 ms out for every Intel
 processor since 1995, so we try that first.
 
-### Step 4: The monitor
+### Step 4: Monitor
 
 `nucleus_start()` in `monitor/nucleus.c` copies the monitor's own boot record
 and changes the fields in the table above. Everything in its `used` list becomes
