@@ -5,8 +5,9 @@ page. It needs Python 3, git and clang.
 It listens on 127.0.0.1 only and refuses requests that name another host or
 come from another site: what is written here is read by a program that can act
 on this machine.
-With --network f.local, other computers can read under that name. They cannot
-write, and do not see the source of devloop, which is private."""
+With --network f.local, other computers can use it under that name, without a
+password: whoever is in this network can read and write comments. They do not
+see the source of devloop, which is private."""
 
 import argparse, json, os, re, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -261,7 +262,7 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass  # the page went away before it was answered
 
-    network = ()  # the names under which other computers may read
+    network = ()  # the names under which other computers may ask
 
     def asks_as(self, hosts):
         """Another site's page, or a name that resolves here, may not ask."""
@@ -275,6 +276,9 @@ class Handler(BaseHTTPRequestHandler):
         """Anybody can write any name into a request, so the address counts."""
         return self.client_address[0] == "127.0.0.1" and self.asks_as(
             ("127.0.0.1", "localhost"))
+
+    def welcome(self):
+        return self.local() or self.asks_as(self.network)
 
     def static(self, full):
         with open(full, "rb") as f:
@@ -335,7 +339,7 @@ class Handler(BaseHTTPRequestHandler):
         raise Wrong(404, "There is no such thing.")
 
     def do_GET(self):
-        if not self.local() and not self.asks_as(self.network):
+        if not self.welcome():
             return self.send({"error": "Only for this machine."}, code=403)
         u = urlsplit(self.path)
         p = unquote(u.path)
@@ -360,10 +364,9 @@ class Handler(BaseHTTPRequestHandler):
 
     def do_POST(self):
         kind = self.headers.get("Content-Type") or ""
-        if not self.local() or not kind.startswith("application/json"):
+        if not self.welcome() or not kind.startswith("application/json"):
             self.close_connection = True  # its body is not read
-            return self.send({"error": "Comments can only be written on the "
-                              "computer itself."}, code=403)
+            return self.send({"error": "Refused."}, code=403)
         n = int(self.headers.get("Content-Length") or 0)
         try:
             if n > 200_000:
@@ -375,6 +378,8 @@ class Handler(BaseHTTPRequestHandler):
                 d = None
             if not isinstance(d, dict):
                 raise Wrong(400, "This is not JSON.")
+            if not self.local() and str(d.get("path")).startswith(tree.OLD):
+                raise Wrong(403, "This is only shown on the computer itself.")
             p = urlsplit(self.path).path
             if p == "/api/threads":
                 return self.send(new_thread(d))

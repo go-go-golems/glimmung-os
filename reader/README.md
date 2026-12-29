@@ -11,9 +11,9 @@ python3 reader/server.py        # then open http://127.0.0.1:8767/
 
 It needs Python 3, git and clang, and no packages. `--port` chooses another port.
 
-`--network f.local` lets other computers read, under that name of this one: labs,
-reports, diaries, source and comments. They cannot write comments, and do not see
-the source of devloop.
+`--network f.local` lets other computers use it, under that name of this one, and
+without a password: whoever is in the network can read everything here, also notes,
+and write comments. Only the source of devloop is not shown to them.
 
 ## What you find there
 
@@ -60,8 +60,8 @@ END
 Two rules for changes: `text.js` turns every text from a file or a comment into
 harmless HTML before the page shows it. And the server listens on `127.0.0.1`
 only and refuses requests from other sites, because a program that can act on
-this computer reads what is written here. With `--network` it still accepts
-comments only from the address `127.0.0.1`.
+this computer reads what is written here. `--network` opens it to one network, and
+pages of other sites are still refused.
 
 ## Tests
 
