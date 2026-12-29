@@ -47,6 +47,11 @@ the name of the file. For another section, add a line to `TEXTS` in `files.js`.
   level. A link into a folded section opens it.
 - **Comments.** Click on the number of a line, or on the `+` beside a paragraph.
   Drag over several numbers for several lines.
+- **Several people.** Each browser is a person with a name and a colour; the circle at
+  the top right changes them. One sees who else is here, and their pointer and selection in
+  the text (`people.js`, `here.py`). A click on a circle goes to where that person is. There
+  is no password: names are not proof. Only the author changes a comment, and a note is
+  shown to nobody else.
 - **A tracker** at the bottom right: what Claude works on (●), what comes next (○) and
   which comments wait (✎). After 5 seconds it is only a circle: green if there is work,
   with the number of comments. The pointer opens it. `comments.py doing` fills it.

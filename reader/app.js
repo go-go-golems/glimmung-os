@@ -14,7 +14,7 @@ import {
   ticketHTML,
   ticketsHTML,
 } from './pages.js';
-import { app as people, drawPeople, me } from './people.js';
+import { app as people, drawPeople, me, showPeople } from './people.js';
 import { OLD, esc, known, rawURL, srcURL, tag } from './text.js';
 import {
   app as talk,
@@ -345,6 +345,7 @@ function listen() {
   }
   stream = new EventSource('/api/events');
   stream.onmessage = refresh;
+  stream.addEventListener('people', e => showPeople(JSON.parse(e.data)));
   stream.onerror = () => {
     offline();
     if (stream?.readyState === EventSource.CLOSED)
@@ -665,7 +666,13 @@ const dock = makeDock($('#dock'), {
     ),
 });
 
-people.refresh = refresh;
+Object.assign(people, {
+  refresh,
+  open,
+  viewOf,
+  used: () => views.get(dock.focus),
+  views: () => [...views.values()].filter(v => dock.shown(v.key)),
+});
 Object.assign(talk, {
   me: () => me,
   open,

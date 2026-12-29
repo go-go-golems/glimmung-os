@@ -506,6 +506,7 @@ details[open] > summary::before {
   overflow: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
+  position: relative;
 }
 .vscroll:focus {
   outline: none;
@@ -1395,6 +1396,57 @@ dd .nm {
 .face.me {
   border-style: dotted;
 }
+::highlight(person-0) {
+  background: color-mix(in srgb, light-dark(#3b6fc4, #7fa9ec) 28%, transparent);
+}
+::highlight(person-1) {
+  background: color-mix(in srgb, light-dark(#8a4fb5, #c39ae3) 28%, transparent);
+}
+::highlight(person-2) {
+  background: color-mix(in srgb, light-dark(#2f8a4c, #78c592) 28%, transparent);
+}
+::highlight(person-3) {
+  background: color-mix(in srgb, light-dark(#c2407f, #ea92b9) 28%, transparent);
+}
+::highlight(person-4) {
+  background: color-mix(in srgb, light-dark(#7d7a1e, #c9c56a) 28%, transparent);
+}
+::highlight(person-5) {
+  background: color-mix(in srgb, light-dark(#7a5236, #c49b7d) 28%, transparent);
+}
+::highlight(person-6) {
+  background: color-mix(in srgb, light-dark(#3f4a8c, #a0a9e6) 28%, transparent);
+}
+::highlight(person-7) {
+  background: color-mix(in srgb, light-dark(#5c6670, #a9b3bd) 28%, transparent);
+}
+/* the pointer of another person: a line at a character, and their name */
+.flag {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 2px;
+  background: var(--person);
+  pointer-events: none;
+  transition: transform 0.12s linear;
+  z-index: 5;
+}
+.flag span {
+  position: absolute;
+  bottom: 100%;
+  left: 0;
+  padding: 0 5px;
+  border-radius: 3px 3px 3px 0;
+  background: var(--person);
+  color: var(--paper);
+  font-size: 11px;
+  line-height: 16px;
+  white-space: nowrap;
+  transition: opacity 0.4s;
+}
+.flag.still span {
+  opacity: 0.35;
+}
 .who b[class] {
   color: var(--person);
 }
@@ -1407,11 +1459,15 @@ dd .nm {
   justify-content: space-between;
   margin: 6px 0;
 }
-.colours .face {
+.menu .colours .face {
   width: 22px;
   height: 22px;
+  padding: 0;
+  border: 2px solid var(--person);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--person) 18%, var(--paper));
 }
-.colours .face[aria-pressed='true'] {
+.menu .colours .face[aria-pressed='true'] {
   background: var(--person);
 }
 .write .field.name {

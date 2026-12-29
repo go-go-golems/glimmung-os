@@ -12,7 +12,7 @@ see the source of devloop, which is private."""
 import argparse, json, os, re, secrets, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
-import names, project, store, tree
+import here, names, project, store, tree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PARTS = (
@@ -217,10 +217,30 @@ def new_name(who, d):
         raise Wrong(400, "Load the page again first.")
     if not name:
         raise Wrong(400, "A name needs at least one letter.")
+    if name.lower() in ("claude", "you"):
+        raise Wrong(400, "This name would be mistaken for somebody else.")
     if not isinstance(colour, int) or not 0 <= colour < store.COLOURS:
         colour = store.person(who)["colour"]
     store.name_person(who, name, colour)
+    here.rename(store.person(who))
     return store.person(who)
+
+
+def new_place(who, d):
+    """A window says where its person is, or that it is gone."""
+    window, path, at = d.get("window"), d.get("path"), d.get("at") or None
+    if not who or not re.fullmatch(r"[0-9a-f]{8}", str(window)):
+        raise Wrong(400, "Load the page again first.")
+    if d.get("gone"):
+        here.drop(who, window)
+    else:
+        if at and at not in tree.tags():
+            raise Wrong(404, "There is no such lab.")
+        if path and not tree.known(path, at):
+            raise Wrong(404, "There is no such file.")
+        if not here.put(store.person(who), window, d):
+            raise Wrong(429, "Too many people are here.")
+    return {"ok": True}
 
 
 def new_thread(d, who):
@@ -258,7 +278,7 @@ def on_thread(i, act, d, who, local):
     text = str(d.get("text") or "").strip()
     kind = next((t["kind"] for t in visible(store.threads(), who, local)
                  if t["id"] == i), "")
-    if act == "withdraw" and isinstance(d.get("id"), int):
+    if kind == "comment" and act == "withdraw" and isinstance(d.get("id"), int):
         if not store.withdraw(i, d["id"], bool(d.get("value", True)),
                               who):
             raise Wrong(409, "It is not yours, or has been answered.")
@@ -297,10 +317,14 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
-        if kind.startswith("text/html") and not self.who():
+        # Lax: a link from another site must bring the cookie along, or it would
+        # be replaced here and the person would be somebody new. The same one is
+        # sent again with each page, so its year begins anew
+        if kind.startswith("text/html"):
             self.send_header(
-                "Set-Cookie", f"reader={secrets.token_hex(16)}; Path=/;"
-                " HttpOnly; SameSite=Strict; Max-Age=31536000")
+                "Set-Cookie",
+                f"reader={self.secret() or secrets.token_hex(16)}; Path=/;"
+                " HttpOnly; SameSite=Lax; Max-Age=31536000")
         self.send_header("Content-Security-Policy", "default-src 'self';"
                          " img-src 'self' data:; frame-ancestors 'none';"
                          " style-src 'self' 'unsafe-inline'")
@@ -326,11 +350,15 @@ class Handler(BaseHTTPRequestHandler):
         return self.client_address[0] == "127.0.0.1" and self.asks_as(
             ("127.0.0.1", "localhost"))
 
-    def who(self):
-        """The public id of the person, from the cookie of their browser."""
+    def secret(self):
         m = re.search(r"(?:^|; )reader=([0-9a-f]{32})(?:;|$)",
                       self.headers.get("Cookie") or "")
-        return m and store.public(m[1])
+        return m and m[1]
+
+    def who(self):
+        """The public id of the person, from the cookie of their browser."""
+        s = self.secret()
+        return s and store.public(s)
 
     def welcome(self):
         return self.local() or self.asks_as(self.network)
@@ -341,25 +369,35 @@ class Handler(BaseHTTPRequestHandler):
             self.send(f.read(), kind)
 
     def events(self):
-        """Server-sent events: one now, then one whenever something changes,
-        until the page goes away."""
+        """Server-sent events: one now, then one whenever something changes, and
+        "people" whenever somebody else moves, until the page goes away."""
         self.close_connection = True
         self.send_response(200)
         self.send_header("Content-Type", "text/event-stream")
         self.send_header("Cache-Control", "no-cache")
         self.send_header("Connection", "close")
         self.end_headers()
-        was, spoke = None, 0
+        was, spoke, look = None, 0, 0
+        seen, them, who, local = -1, None, self.who(), self.local()
         try:
             while self.command != "HEAD":
-                now = pulse()
+                people = [
+                    p if local or not p["path"].startswith(tree.OLD)
+                    else {**p, "path": ""} for p in here.others(who)]
+                if people != them:
+                    self.wfile.write(b"event: people\ndata: "
+                                     + json.dumps(people).encode() + b"\n\n")
+                    them, spoke = people, time.time()
+                if time.time() < look:
+                    seen = here.wait(seen, look - time.time())
+                    continue
+                now, look = pulse(), time.time() + 0.4  # this reads the disk
                 if now != was:
                     self.wfile.write(f"data: {json.dumps(now)}\n\n".encode())
                     was, spoke = now, time.time()
                 elif time.time() - spoke > 10:
                     self.wfile.write(b": still here\n\n")  # fails if not
                     spoke = time.time()
-                time.sleep(0.4)
         except OSError:
             pass
 
@@ -442,6 +480,8 @@ class Handler(BaseHTTPRequestHandler):
             p = urlsplit(self.path).path
             if p == "/api/threads":
                 return self.send(new_thread(d, self.who()))
+            if p == "/api/here":
+                return self.send(new_place(self.who(), d))
             if p == "/api/me":
                 return self.send(new_name(self.who(), d))
             m = re.fullmatch(r"/api/threads/([0-9a-f]+)/(\w+)", p)

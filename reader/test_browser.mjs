@@ -219,11 +219,42 @@ async function people() {
   check((await here.locator('.edit').count()) === 1, 'and she can change it');
   // the name, by the circle at the top
   await b.locator('#people .me').click();
-  await b.locator('.menu.who input').fill('  Bob   B. ');
+  await b.keyboard.type('  Bob   B. '); // the field has the keyboard
+  const dots = b.locator('.menu.who .colours .face');
+  const edges = await dots.evaluateAll(es =>
+    es.map(e => getComputedStyle(e).borderTopWidth + e.offsetWidth),
+  );
+  check(edges.join() === Array(8).fill('2px22').join(), 'eight colours: ' + edges);
+  await dots.nth(3).click();
   await b.locator('.menu.who .primary').click();
   await b.locator('#people .me[title="You are Bob B."]').waitFor();
   await write(b, 'And this from Bob?');
   await a.locator('.msg', { hasText: /^Bob B\. / }).waitFor();
+  const named = await b.evaluate(() =>
+    fetch('/api/me', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"name":"claude"}',
+    }).then(r => r.status),
+  );
+  check(named === 400, 'nobody else is called Claude');
+  bad.splice(0, bad.length, ...bad.filter(x => !/status of 400/.test(x)));
+  // a link from another site leads to the same person
+  const who = p =>
+      p.evaluate(() =>
+        fetch('/api/state')
+          .then(r => r.json())
+          .then(s => s.me.name),
+      ),
+    c = await b.context().newPage();
+  await c.route('http://other.example/', r =>
+    r.fulfill({ contentType: 'text/html', body: `<a href="${AT}/">go</a>` }),
+  );
+  await c.goto('http://other.example/');
+  await c.click('a');
+  await c.waitForURL(AT + '/');
+  check((await who(c)) === 'Bob B.', 'still Bob after a link');
+  await c.close();
   // a note is for its author only
   const all = p => p.evaluate(() => fetch('/api/threads').then(r => r.json()));
   await a.evaluate(() =>
@@ -237,7 +268,51 @@ async function people() {
     (await all(p)).filter(t => t.messages[0].text === 'secret').length;
   check((await notes(a)) === 1, 'Ann has her note');
   check((await notes(b)) === 0, 'and Bob has not');
+  // who is here, and where they point and select. The windows differ in width
+  await a.locator('#people .face[title*="Bob B. is reading"]').waitFor();
+  const word = p =>
+      p.locator('.blk.p', { hasText: 'Two owners write' }).first(),
+    spotOf = (p, text) =>
+      word(p).evaluate((e, text) => {
+        const w = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+        while (w.nextNode()) {
+          const i = w.currentNode.data.indexOf(text);
+          if (i < 0) continue;
+          const r = document.createRange();
+          r.setStart(w.currentNode, i);
+          r.setEnd(w.currentNode, i + text.length);
+          const b = r.getBoundingClientRect();
+          return { x: b.left, y: b.top, h: b.height, w: b.width };
+        }
+      }, text),
+    from = await spotOf(b, 'owners');
+  await b.mouse.move(from.x + 1, from.y + from.h / 2);
+  await a.locator('.flag', { hasText: 'Bob B.' }).waitFor();
+  await a.waitForTimeout(700); // it glides to its place
+  const want = await spotOf(a, 'owners'),
+    got = await a.locator('.flag').boundingBox();
+  check(
+    Math.abs(got.x - want.x) < 3 && Math.abs(got.y - want.y) < 5,
+    `the flag is at ${got.x},${got.y} and not ${want.x},${want.y}`,
+  );
+  const to = await spotOf(b, 'same page');
+  await b.mouse.down();
+  await b.mouse.move(to.x + to.w, to.y + to.h / 2, { steps: 5 });
+  await b.mouse.up();
+  const chosen = await b.evaluate(() => String(getSelection()));
+  const seen = await a
+    .waitForFunction(
+      n =>
+        [...CSS.highlights].flatMap(([, h]) => [...h]).map(String)
+          .find(t => t.replace(/\s+/g, ' ') === n.replace(/\s+/g, ' ')),
+      chosen,
+    )
+    .then(h => h.jsonValue());
+  check(/^owners .*page$/s.test(seen), 'the selection is there: ' + seen);
   await picture(a, 'people');
+  await b.close();
+  await a.locator('.flag').waitFor({ state: 'detached' });
+  check((await a.locator('#people .face').count()) === 1, 'Bob is gone');
   await Promise.all([a, b].map(p => p.context().close()));
 }
 
