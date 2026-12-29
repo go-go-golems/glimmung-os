@@ -118,11 +118,11 @@ async function reading() {
   await part('Reports').locator('a').first().waitFor();
   // one lab for two processors
   const shown = async () => [
-    await p.locator('.blk.only-arm:visible').count(),
-    await p.locator('.blk.only-x86:visible').count(),
+    await p.locator('.callout.only-arm:visible').count(),
+    await p.locator('.callout.only-x86:visible').count(),
   ];
   await p.goto(AT + '/lab/01-initial-boot');
-  await p.locator('.blk.only-arm').first().waitFor();
+  await p.locator('.callout.only-arm').first().waitFor();
   const [arm, x86] = await shown();
   check(arm > 0 && x86 > 0, 'at first the text for both is there');
   await p.locator('#cpu button', { hasText: 'x86' }).click();
@@ -131,9 +131,15 @@ async function reading() {
   await p.locator('#cpu button', { hasText: 'Arm' }).click();
   check(`${await shown()}` === `${arm},0`, 'and the other way round');
   await p.reload();
-  await p.locator('.blk.only-arm').first().waitFor();
+  await p.locator('.callout.only-arm').first().waitFor();
   check(`${await shown()}` === `${arm},0`, 'the choice is remembered');
   await p.locator('#cpu button', { hasText: 'Both' }).click();
+  // such a part is one piece, and can be folded
+  const piece = p.locator('.callout.only-x86').first();
+  check((await piece.locator('.blk').count()) > 0, 'its paragraphs are inside');
+  await piece.locator('summary').first().click();
+  check(await piece.locator('.blk').first().isHidden(), 'it can be folded');
+  await piece.locator('summary').first().click();
   // find a name, by the keyboard
   await p.keyboard.press('/');
   await p.keyboard.type('kernel_main');

@@ -24,6 +24,9 @@ const cut = (s, n = 32) =>
 
 // ---- moving in a view
 export function scrollTo(v, e, room = 30) {
+  // it may be in a part that is folded
+  for (let c = e; (c = c?.parentElement.closest('details.callout')); )
+    c.open = true;
   if (e)
     v.sc.scrollTop +=
       e.getBoundingClientRect().top - v.sc.getBoundingClientRect().top - room;
@@ -339,22 +342,35 @@ export function drawDoc(v, f, labs) {
   if (heads.length > 2) side(v, head, body, docSideHTML(f, heads), 'Outline');
   if (lab) box.append(make('footer', 'end', labEndHTML(f, labs)));
 }
+// Text for one processor: one line at its side, and it can be folded. Which ones
+// are, is remembered until the page is loaded again
+const folded = new Set();
+function callout(only, id) {
+  const e = make('details', 'callout only-' + only);
+  e.append(make('summary', '', only === 'arm' ? 'Arm' : only));
+  e.open = !folded.has(id);
+  e.ontoggle = () => folded[e.open ? 'delete' : 'add'](id);
+  return e;
+}
 // Each paragraph has a + for a comment. v.ask(first, last, sel) starts one on
 // some paragraphs, or on words in them
 function paragraphs(v, box, f, ctx) {
+  let part = null, // the callout that we are in, and for whom it is
+    whose = '';
   const key = 'doc:' + f.path,
-    els = blocks(f.text).map((b, i, all) => {
-      // text for one processor. The first paragraph of such a part has its name
-      const only = !b.only
-          ? ''
-          : ` only-${b.only}${all[i - 1]?.only === b.only ? '' : ' begins'}`,
-        d = make('div', 'blk ' + b.kind + only, blockHTML(b, ctx)),
+    els = blocks(f.text).map(b => {
+      if ((b.only || '') !== whose) {
+        whose = b.only || '';
+        part = whose && callout(whose, `${f.path}#${b.a}`);
+        if (part) box.append(part);
+      }
+      const d = make('div', 'blk ' + b.kind, blockHTML(b, ctx)),
         add = button('+', 'add', () => v.ask(d, d).focus());
       add.setAttribute('aria-label', 'Comment on this paragraph');
       d.dataset.a = b.a;
       if (/^h\d$/.test(b.kind)) d.dataset.slug = slug(b.text);
       d.prepend(add);
-      box.append(d);
+      (part || box).append(d);
       return [b, d];
     }),
     of = d => els.find(e => e[1] === d)[0];

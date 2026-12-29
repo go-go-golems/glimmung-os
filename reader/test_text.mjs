@@ -44,6 +44,13 @@ known.files = [
 ];
 known.old = ['devloop/loader.c', 'devloop/kernel/main.c', 'devloop/build.sh'];
 
+// ---- callouts
+same(
+  one('> [!summary]\n> a'),
+  '<details class="callout" open><summary>Summary</summary><p>a</p></details>',
+);
+same(one('> a'), '<blockquote><p>a</p></blockquote>');
+
 // ---- text for one processor
 same(
   blocks('a\n\n<!-- arm -->\n\nb\n\n```\nc\n```\n\n<!-- both -->\nd')

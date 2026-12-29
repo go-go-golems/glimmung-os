@@ -291,35 +291,15 @@ details[open] > summary::before {
 }
 /* each has its colour, here and in the switch: x86 orange, Arm teal */
 .only-x86,
-[data-cpu='x86'] {
+.switch [data-cpu='x86'] {
   --cpu: var(--wait);
 }
 .only-arm,
-[data-cpu='arm'] {
+.switch [data-cpu='arm'] {
   --cpu: var(--link);
 }
-[data-cpu='both'] {
+.switch [data-cpu='both'] {
   --cpu: var(--ink);
-}
-.blk:is(.only-arm, .only-x86) {
-  border-left: 3px solid var(--cpu);
-  padding-left: 13px;
-  margin-left: -16px;
-  background: linear-gradient(
-    to right,
-    color-mix(in srgb, var(--cpu) 7%, transparent),
-    transparent
-  );
-}
-.blk.begins::before {
-  content: 'Arm';
-  display: block;
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--cpu);
-}
-.blk.only-x86.begins::before {
-  content: 'x86';
 }
 .switch {
   flex: none;
@@ -786,6 +766,25 @@ code {
   padding: 2px 0 2px 18px;
   border-left: 2px solid var(--line);
   color: var(--quiet);
+}
+.callout {
+  margin: 0 0 18px -16px;
+  padding: 4px 0 1px 13px;
+  border-left: 3px solid var(--cpu, var(--quiet));
+  background: linear-gradient(
+    to right,
+    color-mix(in srgb, var(--cpu, var(--quiet)) 7%, transparent),
+    transparent
+  );
+}
+.callout > summary {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--cpu, var(--quiet));
+}
+.callout:not([open]) > summary {
+  margin-bottom: 3px;
 }
 .prose hr {
   border: 0;

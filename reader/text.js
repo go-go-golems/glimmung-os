@@ -578,10 +578,21 @@ function partHTML(b, ctx, join) {
   if (b.kind === 'hr') return '<hr>';
   if (b.kind === 'ul' || b.kind === 'ol') return listHTML(b.text, one);
   if (b.kind === 'table') return tableHTML(b.text, one);
-  if (b.kind === 'quote')
-    return `<blockquote>${blocks(b.text.replace(/^\[!\w+\]\s*/, ''), true)
-      .map(x => partHTML(x, ctx, join))
-      .join('')}</blockquote>`;
+  if (b.kind === 'quote') {
+    // > [!summary] and the like can be folded, and may have a title behind it
+    const [all, name, title] = /^\[!(\w+)\][+-]? *(.*)\s*/.exec(b.text) || [''],
+      inner = blocks(b.text.slice(all.length), true)
+        .map(x => partHTML(x, ctx, join))
+        .join('');
+    return name
+      ? tag(
+          'details.callout',
+          { open: true },
+          tag('summary', {}, one(title || name[0].toUpperCase() + name.slice(1))),
+          inner,
+        )
+      : `<blockquote>${inner}</blockquote>`;
+  }
   // a picture alone is a figure, and the text in the brackets its caption
   const alone = /^!\[([^\]]+)\]\([^()\s]+\)$/.exec(b.text.trim());
   if (alone && one(b.text).startsWith('<img'))
