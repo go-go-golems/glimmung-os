@@ -1,0 +1,98 @@
+I am reading this as a report from a team that has already built and enabled something, not as an implementation proposal. That distinction matters, because several paragraphs mix observed behavior, design reasoning, and future work.
+
+## What problem it solves
+
+The reader is a Python server plus a browser page. It shows lessons and source code, lets people attach comments to paragraphs, and lets an LLM read and answer those comments. Before this change, it effectively had one anonymous reader.
+
+The new problem is shared reference. If Bob says “this sentence” while pointing at his screen, Ann needs to see which sentence he means even though her window is a different width, comments may be open, and sections may be collapsed. Pixel coordinates do not survive those differences.
+
+The central move is to stop treating a place as a screen position and treat it as a position in the source text: the file path, the line where the paragraph begins, and a character offset inside that paragraph. A selection is the same idea with two offsets, `from` and `to`. Both browsers can map between that source anchor and their own DOM. The server does not need to understand layout; it only relays small messages.
+
+The other problem is social rather than geometric: people need names and stable identity so that comments have authors, private notes stay private, and not every human-to-human message starts the LLM. The draft solves that with a cookie, a small set of authorship rules, and an “Ask LLM” choice on each message.
+
+## A normal use
+
+Bob opens the reader, receives a cookie, chooses a name and colour, and opens `handbook/02-physical-memory.md`. Each paragraph element in his page knows the source line where it starts. When he points at a word, the browser gives him a text node and an offset inside it. Because a paragraph may contain links or bold text, the page walks the preceding text pieces and adds their lengths, producing an offset such as 212 from the paragraph start. If he selects text, it computes both ends of the range.
+
+The page sends that place to the server no more than once every 80 milliseconds. The server keeps the current places of windows in memory and broadcasts a `people` event to connected pages. It does not poll the disk for every pointer movement: each long-lived server-sent-event request waits until somebody moves or until the 0.4-second disk-check interval expires. A window that says nothing for 15 seconds is forgotten.
+
+Ann’s page receives Bob’s event, finds the paragraph beginning on the same source line, walks the same text pieces to offset 212, asks the browser where that character lies in her layout, and draws the pointer line there. For a selection, it paints a range without wrapping or splitting the text, using the CSS Custom Highlight API. That is why the same selected words stay highlighted when one window becomes narrow.
+
+For comments, the cookie identifies the author. Anyone can read, reply, or mark resolved; an author can change or withdraw an unanswered comment; a private note is visible only to its author. The “Ask LLM” box starts ticked. A reply inherits the previous message’s choice, and writing `@llm` forces the request. A comment is waiting for the LLM if any message since the last LLM answer asked for it, so a later human “good question” does not erase Ann’s earlier request.
+
+## A failure
+
+The clearest failure trace is the name field. Manuel typed and nothing appeared. The code was:
+
+```js
+m.onkeydown = e => e.key === 'Escape' && off();
+```
+
+For Escape this runs `off()`. For every other key the expression evaluates to `false`. In an assigned `onkeydown` handler, returning `false` means “cancel the browser’s default action,” so the browser suppressed the letters. Wrapping the body in braces makes the handler return nothing, and typing works. The existing test passed because it set the field’s value directly rather than pressing keys. It tested saving, not typing. The corrected test types.
+
+Two other failures are worth separating. The cookie failure was a design failure: `SameSite=Strict` would omit the cookie when someone followed a link from a chat into the reader. The server would see a visitor without a cookie, treat them as new, and issue a new cookie that replaced the old one, losing the person’s name and their right to edit their own comments. `Lax` is correct here because a missing cookie creates a new identity rather than merely requiring login again, and a test now follows such a link.
+
+The stale-file failure was operational. The browser page’s JavaScript was read from disk on every request, but the server’s list of allowed files was read only at startup. A newly changed page asked for a new `people.js`; the old server refused it and returned an error in JSON format, so the browser rejected it with “disallowed mimetype for people.js: application/json.” Restarting fixed it. A test on another port did not expose it because that test had started a fresh server.
+
+## What ran, and what is still only proposed
+
+I would treat the following as implemented and reported as exercised: source-anchored pointer and selection events; the 80 ms page throttle; in-memory presence with a 15-second timeout; server-sent-event wakeup on movement with 0.4-second disk checks; cookie identity; the authorship and private-note rules; the migration lock/copy/version check; the “Ask LLM” checkbox and pending-message rule; and the two-person browser test with different window widths. The draft also reports all 212 reader checks passing, a keyboard-typing test, a cookie-link test, a six-thread migration test, and measurements of 40 places in each of two runs: half under 3 ms and a slowest event of 16 ms, excluding network and the 80 ms collection interval.
+
+The earlier 1.2-second outlier is reported as appearing about four seconds after a fresh server start and disappearing after waiting 12 seconds before measuring. The draft attributes it to the new server reading all source code to build its index of names. That is a reasonable inference from the timing, though it is not a direct profile.
+
+What is not established is at least as important. Two real devices, a phone, and a browser other than Chromium in the test have not been tried. For 64 windows the draft says the server “would have to send only what changed”; that is a proposed optimization, not a demonstrated behavior. The colour-menu bug is described and explained, but the draft does not report a specific test that now opens the menu and checks that all eight colours are visible. “All 212 checks” is an assertion without the command, test list, or output. I also cannot tell from the text whether those 212 checks include every new browser, cookie, keyboard, and migration test mentioned.
+
+The draft is appropriately explicit about accepted limits: a file changing between capture and rendering can make a place temporarily wrong; the cookie scheme is not security against a malicious listener or someone who chooses a false name; old comments without authors remain editable by everyone. Those are decisions, not unfinished implementation.
+
+## Where I first had to guess
+
+My first guess came in the summary bullet:
+
+> “A place in the text is sent as a line of the file and a number of characters, because the two windows differ in width.”
+
+I guessed that “characters” means visible characters in the rendered paragraph, not raw Markdown bytes, and that a “paragraph” is the block element the reader already tags. The draft later says buttons are excluded, but it never says whether Markdown syntax, Unicode code points, UTF-16 code units, headings, list items, or code blocks use the same rule. I needed the anchor definition earlier.
+
+> “The buttons that the page adds to a paragraph are not counted. Otherwise a button that only one of them has would move the place.”
+
+I read this as: annotation controls are injected into the paragraph’s DOM, and the offset calculation walks only prose text nodes. But I do not know which buttons appear conditionally, or why one person would have a button that another does not. That needed a short description of the injected controls before the offset algorithm.
+
+> “`at` is empty, because Bob reads the present text and not the state of an earlier lesson.”
+
+I guessed `at` is an optional content-version identifier, and that the reader can show a lesson in an older state. Nothing before this explains that lessons have states or versions. I needed the event-schema explanation to say what `at` identifies and how it is calculated.
+
+> “A place becomes wrong when the file changes between the two steps.”
+
+The draft has just described three steps, so “the two steps” is ambiguous. I guessed it means between Bob’s page capturing the place and Ann’s page applying it, not between the line number and character offset. It should say that directly.
+
+> “It looked at the disk every 0.4 seconds to find out.”
+
+The preceding sentence begins with “Each page,” so “It” could be the page, the open request, or the server. I read it as the server-side request loop. A clearer subject would avoid the guess.
+
+> “change or take back a comment without an answer — its author”
+
+“Answer” could mean an LLM answer or any human reply. I initially guessed any reply, because that is the usual rule for editing a comment, but later the draft says “since the last answer of the LLM.” The authorisation rule needs that distinction stated explicitly; it changes who may edit.
+
+> “Comments from before have no author. Everybody can still change those, and old notes are shown only on the computer itself.”
+
+I could not tell whether “the computer itself” means the server machine, the author’s own machine, or simply a local-only display. “Notes” also seems to mean private notes, not comments, but that was a guess. I needed an earlier explanation of how private notes were stored before identity existed.
+
+> “For the 64 windows that it allows, it would have to send only what changed.”
+
+I read this as a proposed future optimization, because the preceding sentence says a full list is small “for a handful.” But “would have to” could also be read as a requirement already imposed by the design. The 64-window limit itself has not been introduced. I needed its status and the current measured payload or cost.
+
+## What I would try first
+
+Before changing code, I would repeat the two-window manual check exactly as described: open the reader in a normal and a private window, give both a name and colour, open the same lesson, select a sentence in one, and narrow the other window. That tests the core claim directly.
+
+Then I would test the three things the draft says were previously missed: type the name with the keyboard, open the colour menu and inspect all eight buttons, and follow a link into the reader from another site before checking that the cookie and name survive. I would also watch the `people` stream in browser developer tools to see whether a movement produces one event and whether an idle page waits before polling. After that I would ask for the command behind the 212 checks, read the ticket’s design and diary, and only then try a phone or a second browser engine. The 64-window optimization would come after measuring the actual broadcast size.
+
+## Figures I could not see
+
+I cannot see either referenced image. The first, `_assets/glimmung-reader-two-people.png`, is said to show Ann’s 1300-pixel window with Bob’s selection from a 700-pixel window, plus a pointer line and two coloured circles. The second, `_assets/glimmung-reader-ask-llm.png`, is said to show the “LLM is not asked” comment and the `@llm` reply with its locked checkbox. I can review the captions and the prose around them, but not the screenshots or the claimed automatic-test provenance. I also cannot see the ticket `GLIM-READER-PEOPLE`, so the design, diary, and DeepSeek review are not independently available to me.
+
+<summary>
+This turn: Reviewed the draft as a newcomer, tracing the normal flow, failures, evidence status, ambiguities, and missing figures.
+Session so far: First review turn; no files or tools were used.
+Issues: Anchor units/versioning, “answer” permissions, old-note locality, and 64-window status are under-specified; images and ticket are unavailable.
+Next steps: Repeat the two-window, keyboard, colour-menu, and cookie-link checks, then obtain the 212-check command and ticket evidence.
+</summary>

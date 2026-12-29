@@ -1,7 +1,7 @@
 ---
 Title: Several people in one document of the reader
 Ticket: GLIM-READER-PEOPLE
-Status: active
+Status: complete
 Topics:
     - reader
 DocType: index
@@ -18,7 +18,7 @@ RelatedFiles:
       Note: the test with two people
 ExternalSources: []
 Summary: ""
-LastUpdated: 2026-12-29T12:48:03.659574265-05:00
+LastUpdated: 2026-12-29T13:08:41.994141701-05:00
 WhatFor: ""
 WhenToUse: ""
 ---

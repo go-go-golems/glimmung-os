@@ -251,3 +251,49 @@ The design let every comment wait for Claude. Manuel saw at once that people als
 
 ### Technical details
 - `(?<!\w)@claude\b`, without regard to capitals, so an address like `me@claude.example` does not ask.
+
+## Step 6: LLM instead of a name, the report and its review
+
+The reader said "Claude" in many places. It says "LLM" now, and the mention is `@llm`. Then the report
+was written, read by DeepSeek without any other knowledge, and corrected.
+
+### Prompt Context
+**User prompt (verbatim):** "replae "Claude" with "LLM" and @llm to make it more generic"
+**Assistant interpretation:** Every text that the reader shows, and the mention.
+**Inferred user intent:** The reader should not depend on one product.
+**Commit (code):** 9855562 — "Reader: say LLM and @llm instead of a product's name"
+
+### What I did
+- Changed the texts, comments and tests in `reader/`.
+- Measured the time of an event with `scripts/02-time-of-an-event.mjs`.
+- `scripts/03-newcomer.sh`; the review is in `sources/report-review.txt`.
+
+### Why
+- The author of an answer is still stored as "claude". Changing it would need a new version of the
+  comments' file, and nobody sees it.
+
+### What worked
+- After 12 seconds: median 2.9 and 2.8 ms, at most 15.9 and 11.6 ms, 40 events each.
+
+### What didn't work
+- The first measurement had one event of about 1200 ms in each run, some four seconds after the start.
+  The new server was probably still building its index of names. I did not profile it; after waiting,
+  it was gone.
+
+### What I learned
+- The reviewer could not tell whether "answer" in the rules means one from the LLM or from anybody.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- N/A
+
+### What should be done in the future
+- Try it with two people on two devices, on a phone, and in Firefox.
+
+### Code review instructions
+- `reader/check.sh`
+
+### Technical details
+- 212 checks in the browser.
