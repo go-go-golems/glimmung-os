@@ -115,8 +115,10 @@ size={STORE_SIZE // SECTOR}, type={STORE_TYPE}, name="GLIMMUNG STORE"
     # would mount them while we write.
     run("sfdisk", "--no-reread", "--no-tell-kernel", "--wipe", "always", path,
         text=table)
-    run("mkfs.vfat", "-F", 32, "-n", "GLIMMUNG", "--offset", BOOT_AT // SECTOR,
-        path, BOOT_SIZE // 1024)
+    # -I: Linux still knows the partitions of before, and mkfs.vfat would refuse a
+    # disk that has some. objection() has made sure that none of them is in use.
+    run("mkfs.vfat", "-I", "-F", 32, "-n", "GLIMMUNG", "--offset",
+        BOOT_AT // SECTOR, path, BOOT_SIZE // 1024)
     fat = f"{path}@@{BOOT_AT}"
     card = os.path.join(here, "out/card")
     files = sorted(os.path.join(card, f) for f in os.listdir(card))
