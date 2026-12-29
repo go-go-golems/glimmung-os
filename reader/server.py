@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """server.py — the reader: labs, source, documents and diaries on one local
 page. It needs Python 3, git and clang.
-  python3 reader/server.py [--port 8767]
+  python3 reader/server.py [--port 8767] [--network NAME ...]
 It listens on 127.0.0.1 only and refuses requests that name another host or
 come from another site: what is written here is read by a program that can act
-on this machine."""
+on this machine.
+With --network f.local, other computers can read under that name. They cannot
+write, and do not see the source of devloop, which is private."""
 
 import argparse, json, os, re, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -259,13 +261,20 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass  # the page went away before it was answered
 
-    def local(self):
+    network = ()  # the names under which other computers may read
+
+    def asks_as(self, hosts):
         """Another site's page, or a name that resolves here, may not ask."""
-        host = (self.headers.get("Host") or "").rsplit(":", 1)[0]
+        host = (self.headers.get("Host") or "").rsplit(":", 1)[0].lower()
         origin = self.headers.get("Origin")
-        return host in ("127.0.0.1", "localhost") and (
+        return host in hosts and (
             not origin or urlsplit(origin).netloc == self.headers.get("Host")
         )
+
+    def local(self):
+        """Anybody can write any name into a request, so the address counts."""
+        return self.client_address[0] == "127.0.0.1" and self.asks_as(
+            ("127.0.0.1", "localhost"))
 
     def static(self, full):
         with open(full, "rb") as f:
@@ -300,6 +309,11 @@ class Handler(BaseHTTPRequestHandler):
         base, at = tree.commit_ok(one.get("base")), one.get("at") or None
         if at and at not in tree.tags():
             raise Wrong(404, "There is no such lab.")
+        if not self.local():
+            if p == "/api/old":
+                return []
+            if any(v.startswith(tree.OLD) for vs in q.values() for v in vs):
+                raise Wrong(403, "This is only shown on the computer itself.")
         if p == "/api/state":
             return state(base, q.get("path", []))
         if p == "/api/file":
@@ -321,7 +335,7 @@ class Handler(BaseHTTPRequestHandler):
         raise Wrong(404, "There is no such thing.")
 
     def do_GET(self):
-        if not self.local():
+        if not self.local() and not self.asks_as(self.network):
             return self.send({"error": "Only for this machine."}, code=403)
         u = urlsplit(self.path)
         p = unquote(u.path)
@@ -333,7 +347,8 @@ class Handler(BaseHTTPRequestHandler):
             if p.startswith("/reader/") and p[8:] in PARTS:
                 return self.static(tree.full(part(p[8:])))
             if p.startswith("/picture/") and PICTURE.search(p):
-                if tree.known(p[9:]):
+                if tree.known(p[9:]) and (
+                        self.local() or not p[9:].startswith(tree.OLD)):
                     return self.static(tree.full(p[9:]))
             elif PAGES.fullmatch(p):
                 return self.static(os.path.join(HERE, "app.html"))
@@ -346,7 +361,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_POST(self):
         kind = self.headers.get("Content-Type") or ""
         if not self.local() or not kind.startswith("application/json"):
-            return self.send({"error": "Refused."}, code=403)
+            self.close_connection = True  # its body is not read
+            return self.send({"error": "Comments can only be written on the "
+                              "computer itself."}, code=403)
         n = int(self.headers.get("Content-Length") or 0)
         try:
             if n > 200_000:
@@ -379,10 +396,14 @@ def warm():
 if __name__ == "__main__":
     a = argparse.ArgumentParser()
     a.add_argument("--port", type=int, default=8767)
+    a.add_argument("--network", nargs="+", default=[], metavar="NAME")
     a = a.parse_args()
+    Handler.network = [n.lower() for n in a.network]
     threading.Thread(target=warm, daemon=True).start()
-    print(f"reader: http://127.0.0.1:{a.port}/", flush=True)
+    for n in ["127.0.0.1", *a.network]:
+        print(f"reader: http://{n}:{a.port}/", flush=True)
     try:
-        ThreadingHTTPServer(("127.0.0.1", a.port), Handler).serve_forever()
+        ThreadingHTTPServer(("0.0.0.0" if a.network else "127.0.0.1", a.port),
+                            Handler).serve_forever()
     except KeyboardInterrupt:
         pass
