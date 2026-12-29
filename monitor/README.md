@@ -15,13 +15,23 @@ tools/glim open                 # the page
 tools/glim freeze               # the same in the terminal
 ```
 
-## The Arm experiment
+## On AArch64
 
-[Arm lab 5](../handbook/aarch64/05-two-kernels.md) gives CPU 1 to a small
-[second kernel](aarch64/main.c) with its own image and translation root.
-It answers over PL011 when the nucleus faults or stops answering.
-Linux checks its replies. The rest of this page describes the x86
-implementation, including replacement, USB, the network and history.
+```sh
+python3 tools/aarch64/build.py
+UEFI=1 KEEP=1 WAIT=600 PROCESSORS=3 RUN=arm tools/aarch64/qemu.sh monitor=on trial=hang &
+export NUCLEUS=out/arm64/card/nucleus.elf CARD=out/arm64/card
+RUN=arm tools/glim freeze
+```
+
+It is the same monitor. One thing is different, and it matters. On x86-64 a message (INIT)
+stops another processor, whatever it does. AArch64 has no such message: a processor can only
+switch itself off. So the monitor asks for it, with a signal that arrives even if the nucleus
+has switched its interrupts off, and the firmware says whether the processor is off. If it
+hears nothing at all, the monitor says "does not let go", and only `tools/glim reset` helps.
+
+`observer/` is another, small monitor, from [Arm lab 5](../handbook/aarch64/05-two-kernels.md).
+It only reads, and answers over the serial port.
 
 ## How it works
 
@@ -51,6 +61,7 @@ for (;;) {
 |---|---|
 | `main.c` | the start, and the loop |
 | `nucleus.c` | start, replace, hold and continue the nucleus |
+| `others.h` | what the monitor does to other processors, in `x86_64/others.c` and `aarch64/others.c` |
 | `look.c` | read the nucleus's memory by following its page tables |
 | `routes.c` | what can be asked, and the answers |
 | `pci.c` | find the USB controller |

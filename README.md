@@ -93,7 +93,7 @@ RUN=arm tools/glim services             # and it answers over the network
 | JavaScript, and services over the network | yes | yes |
 | Start by the computer's firmware (UEFI) | yes | yes |
 | Report of a crash after the restart | yes | yes |
-| Monitor | holds, replaces, history, web page | observes, and answers over a serial port |
+| Monitor: holds, replaces, history, web page | yes | yes, the same one. A kernel that hears nothing at all needs a restart of the machine |
 | USB driver, network adapter, settings on a card | yes | yes, the same programs |
 
 [`arch/README.md`](arch/README.md) explains what a processor has to provide, and where
@@ -208,7 +208,7 @@ laptop yet**, and there is no screen.
 | M7 Compiler and self-hosting | the system builds itself | |
 
 These are the milestones on x86-64. AArch64 has M1, M3, M4, the drivers and the storage of
-M5, and a monitor that only observes, in the simulator and under KVM on an Arm computer.
+M5, and the monitor of M2, in the simulator and under KVM on an Arm computer.
 
 [The roadmap](ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
 explains the order. [AGENTS.md](AGENTS.md) says how we work.

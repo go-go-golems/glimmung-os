@@ -67,7 +67,7 @@ Most of the trials break something on purpose:
 | `breakpoint` | stops at a breakpoint, and goes on |
 | `neighbour` | writes to memory that is kept back from it |
 | `hang` | waits forever, with interrupts switched off |
-| `deaf` | the same, and has erased its table of traps before |
+| `deaf` | the same, and has erased its table of traps before. On AArch64: and hears no signal at all |
 | `tidy` | takes 100 pages and gives them back |
 | `leak` | the same, but keeps one of them |
 | `late` | only on AArch64: sets an alarm while the last one is still on its way |

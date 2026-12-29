@@ -10,13 +10,14 @@ Start with the [Arm lab commands](README.md#how-to-work-through-a-lab).
 Use this guide to choose the next change after the guest tests work.
 The [main handbook](../README.md) and
 [project roadmap](../../ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
-remain the source of the milestones. This track has M1, a part of M2, M3, M4, and
+remain the source of the milestones. This track has M1, M2, M3, M4, and
 the drivers and storage of M5, in the simulator and under KVM.
 The shared nucleus runs under QEMU TCG. See [the captured
 boots](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt).
 The first Arm monitor survives a nucleus crash and answers over serial.
 The loader starts by UEFI, and the USB driver, HTTP and the store run behind
-Arm's IOMMU. Kernel replacement and a start without a hypervisor remain open.
+Arm's IOMMU. The full monitor holds and replaces the nucleus. A start without a
+hypervisor remains open.
 
 ## 1. Two ways to run alongside Linux
 
@@ -151,7 +152,7 @@ SP, ELR, SPSR, ESR and FAR before calling C. It interprets FAR only when
 valid. TPIDR_EL1 and TPIDRRO_EL0 are reserved for entry. Programs run at EL0,
 and their SIMD registers are saved when another one gets the processor. A fault
 during a report writes one line and stops. Audit the x86 assembly in
-[the history guard](../../monitor/history/guard.S) before bringing up
+[the history guard](../../monitor/aarch64/guard.S) before bringing up
 SQLite. Build guarded recovery around the AArch64 calling convention.
 
 ## 3. What two processors can tell us
@@ -210,7 +211,11 @@ with the calculation of its address (`ldr w10, [x9, #12]!`). A hypervisor
 cannot imitate a device for such an instruction. All registers of devices go
 through [device.h](../../arch/aarch64/device.h) since then.
 
-### Next experiment for replacement
+### What replacement needs
+
+These were the open questions. [monitor/aarch64/others.c](../../monitor/aarch64/others.c)
+answers them for the full monitor: the signal is an FIQ, the order is a word in the nucleus's
+memory, and PSCI says whether a processor is off.
 
 1. Give each request an identity and distinguish a live poll, a held
    context and a fully quiescent processor. The terminal word only

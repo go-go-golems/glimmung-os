@@ -619,10 +619,10 @@ Registers of devices are only used through `arch/aarch64/device.h` now.
 **Added later on the same day** (tickets GLIM-ARM-UEFI and GLIM-ARM-DEVICES): the start by UEFI, the
 record of a crash that survives a restart, USB, the network and the store.
 
-**Missing on AArch64:** a monitor that can hold and replace the nucleus. x86-64 has an interrupt that arrives even
+The full monitor followed in GLIM-ARM-MONITOR. This is what stood in its way: x86-64 has an interrupt that arrives even
 if a kernel has switched interrupts off, the non-maskable interrupt (NMI). The Arm processors that
 we can assume have none. So holding a kernel that has switched its interrupts off
-needs another idea.
+needs another idea. It is a second kind of interrupt (FIQ), which `interrupts_off()` leaves on.
 
 ## 9. What comes next
 
@@ -631,7 +631,7 @@ In the order in which each makes the next one easier:
 1. **KVM on an Arm computer.** Done, see section 8.
 2. **A network card.** Done in GLIM-ARM-DEVICES, with the USB driver that we had instead of a new
    one for virtio-net. `http` answers, and `tools/glim js` works on both.
-3. **Hold and replace** from the monitor, first with a kernel that agrees to it.
+3. **Hold and replace** from the monitor. Done in GLIM-ARM-MONITOR.
 4. **UEFI on AArch64.** Done in GLIM-ARM-UEFI. `boot/uefi/main.c` serves both, and the crash record
    survives in the firmware's variables.
 

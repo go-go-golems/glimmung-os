@@ -29,12 +29,14 @@ before the first frame is handed out. An independent
 hang. We can now save integer state, deliver virtual timer interrupts,
 and exchange software interrupts on GICv3. The monitor answers
 questions over PL011. Linux stops both processors afterwards and checks
-the answers. Live kernel replacement remains open.
+the answers.
 
 **[Programs on Arm](programs.md)** goes further: isolated programs that send each
 other messages, are replaced while others wait, and run JavaScript. With
 `UEFI=1` the machine starts by firmware and our own loader, keeps the record of a
-crash across a restart, and answers over a USB network adapter.
+crash across a restart, and answers over a USB network adapter. With
+`monitor=on` the [full monitor](../../monitor/README.md) of the main handbook runs, and
+its labs 5 to 9 work on Arm as well.
 
 ## The labs
 
@@ -44,10 +46,10 @@ crash across a restart, and answers over a USB network adapter.
 | [2. Which memory is free?](02-which-memory-is-free.md) | Walk TTBR1 and test every free frame | Firmware memory map on real hardware |
 | [3. When an instruction fails](03-when-an-instruction-fails.md) | Explain six fatal faults and resume one breakpoint | Recovery in the middle of a kernel |
 | [4. A record that survives](04-a-record-that-survives.md) | Check saved bytes after QEMU exits, and `UEFI=1 … trial=null` for a record across the reset | The same on real firmware |
-| [5. Two kernels in one machine](05-two-kernels.md) | Fault on a store to the monitor and compare both roots | Live replacement |
-| [6. When a kernel hangs](06-when-a-kernel-hangs.md) | Ask the monitor about a masked wait | Independent native stop and replacement |
+| [5. Two kernels in one machine](05-two-kernels.md) | Fault on a store to the monitor and compare both roots. `monitor=on` replaces | A start without a hypervisor |
+| [6. When a kernel hangs](06-when-a-kernel-hangs.md) | Ask the monitor about a masked wait. `monitor=on trial=hang` holds it | A stop of a processor that hears nothing |
 | [7. The first frame from outside](07-the-first-frame.md) | Trace the virtual timer through GICv3. `network=on` receives with the USB driver | A network chip of a real computer |
-| [8. Ask from another computer](08-ask-from-another-computer.md) | Ask CPU 1 over serial, then check with QMP. `tools/glim` asks the nucleus over HTTP | The monitor's own network |
+| [8. Ask from another computer](08-ask-from-another-computer.md) | Ask CPU 1 over serial, then check with QMP. `tools/glim` asks the nucleus over HTTP | |
 | [9. Watch in the browser](09-watch-in-the-browser.md) | Read sixteen snapshots and compare memory use | Live controls and persistent history |
 
 ## How to work through a lab

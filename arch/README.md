@@ -33,7 +33,8 @@ processor has to provide would have said beforehand what was missing.
 | `arch/x86_64/`, `arch/aarch64/` | every kernel: nucleus and monitor |
 | `nucleus/x86_64/`, `nucleus/aarch64/` | only the nucleus: the unit that limits what devices reach (IOMMU), and the trials |
 | `boot/uefi/`, `boot/virt/` | what runs before the kernel: with firmware (`main.c` for both, and a file for each processor), and in QEMU's machine without |
-| `monitor/` and `monitor/observer/` | the full monitor for x86-64, and a small one that only observes |
+| `monitor/`, with `monitor/x86_64/` and `monitor/aarch64/` | the monitor, and what it does to the processors of another kernel (`monitor/others.h`) |
+| `monitor/observer/` | a small monitor for the labs on AArch64, which only observes |
 
 A build takes one folder of each pair. No file is compiled for both and then empty.
 
@@ -47,6 +48,7 @@ A build takes one folder of each pair. No file is compiled for both and then emp
 | `traps.h` | registers of what was interrupted, and why | 256 numbered functions | 16 places and a reason in `ESR_EL1` |
 | `processor.h` | known state, page tables, other processors | `CR0`, `CR3`, `CR4`; INIT and start message | `SCTLR`, `TTBR0`, `TCR`; PSCI |
 | `alarm.h` | one interrupt at a chosen time | the APIC's deadline | the virtual timer, through the GIC |
+| `hold.h` | a signal that arrives with interrupts off, too | the non-maskable interrupt | an FIQ: interrupts of group 0, which `interrupts_off()` leaves on |
 | `device.h` | registers of devices | plain loads and stores | the same with a barrier, and never joined with other work |
 | `serial.h` | text for people | 16550, by ports | PL011, in memory |
 | `call.h` | how a program asks | `int $0x80`, RAX, RDI, RSI, RDX, R10, R8 | `svc #0`, x8, x0 to x4 |

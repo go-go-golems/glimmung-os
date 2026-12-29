@@ -9,7 +9,7 @@ Intent: long-term
 Owners: []
 RelatedFiles: []
 ExternalSources: []
-Summary: ""
+Summary: "The full monitor on AArch64: hold, look and replace, without a message that stops a processor."
 LastUpdated: 2026-12-28T21:44:05.895499925-05:00
 WhatFor: ""
 WhenToUse: ""
@@ -17,36 +17,9 @@ WhenToUse: ""
 
 # Hold and replace the nucleus from the monitor on AArch64
 
-## Overview
+The full monitor on AArch64: hold, look and replace, without a message that stops a processor.
 
-<!-- Provide a brief overview of the ticket, its goals, and current status -->
-
-## Key Links
-
-- **Related Files**: See frontmatter RelatedFiles field
-- **External Sources**: See frontmatter ExternalSources field
-
-## Status
-
-Current status: **active**
-
-## Topics
-
-- kernel
-
-## Tasks
-
-See [tasks.md](./tasks.md) for the current task list.
-
-## Changelog
-
-See [changelog.md](./changelog.md) for recent changes and decisions.
-
-## Structure
-
-- design/ - Architecture and design documents
-- reference/ - Prompt packs, API contracts, context summaries
-- playbooks/ - Command sequences and test procedures
-- scripts/ - Temporary code and tooling
-- various/ - Working notes and research
-- archive/ - Deprecated or reference-only artifacts
+- [The design](design-doc/01-hold-and-replace-the-nucleus-on-aarch64.md)
+- [Its review](sources/design-review.txt) by DeepSeek. What was right is in the design now
+- [The diary](reference/01-diary.md)
+- [Tasks](tasks.md) · [Changelog](changelog.md)

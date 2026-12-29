@@ -14,7 +14,7 @@ folder.
 | `make-card` | prepares a memory card for the laptop, or the same as a file |
 | `read-card` | takes the monitor's history from such a card, as a file for `sqlite3` |
 | `lab` | prepares a folder in which you work through a lab |
-| `aarch64/build.py` | builds the nucleus, a small monitor and the programs for AArch64 into `out/arm64/` |
+| `aarch64/build.py` | builds the nucleus, the monitor and the programs for AArch64 into `out/arm64/card/`, and what the labs need into `out/arm64/` |
 | `aarch64/qemu.sh` | starts them, with the same words as `qemu.sh`. `UEFI=1` starts by firmware, and then `network=on` and `DISK` work as well |
 | `aarch64/far.sh` | the Arm tests on a computer with an Arm processor, over `ssh` |
 | `aarch64/run.py` | the Arm labs: 28 machines, stopped and compared with what they said |
