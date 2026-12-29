@@ -177,6 +177,10 @@ the firmware, that program would have to imitate one.
 
 ### Virtual and physical addresses
 
+This section has what you need for this lab. The additional document
+[Virtual memory](additional-documents/virtual-memory.md) explains the subject as a
+whole, for both processors.
+
 The numbers in this lab are from our runs. On your machine, physical addresses, sizes and
 the build ID can be different.
 
@@ -230,7 +234,8 @@ there they are:
 1c1dd218: 0xb0 0xf6 0x7d 0x64 0xb3 0x4b 0x9e 0xd6
 ```
 
-![The same translation as a picture. The numbers in the tables are the contents of the entries, without the leading zeros.](pictures/01-page-walk.svg)
+[Virtual memory](additional-documents/virtual-memory.md#page-tables) shows the same
+translation as a diagram.
 
 An address of a page always ends in three hexadecimal zeros, which are 12 bits.
 So an entry can use its lowest 12 bits for something else, and its highest bits
@@ -297,57 +302,26 @@ it.
 
 ### TLB
 
-This walk costs four reads from memory, and it would be necessary for every
-instruction and every variable. So the processor keeps the results. The place
-where it keeps them is called **TLB**, *translation lookaside buffer*
-([section 5.10.2](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3302)).
-An entry
-in it has the number of a page, where that page is, and what is allowed there.
-The numbers of the three tables on the way are not in it.
+This walk costs four reads from memory. So the processor keeps the results, in the
+**TLB** (*translation lookaside buffer*), and asks there first.
 
-![The TLB is asked first. The page tables are read only if the translation is missing there.](pictures/01-tlb.svg)
-
-This makes programs fast, but it also has a consequence for everybody who writes
-page tables: the processor does not notice when you change an entry in memory.
-It may go on using the old translation from its TLB. There are two ways to tell
-it ([section 5.10.4.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3308)):
+It does not notice when you change an entry in memory, and may go on using the old
+translation. Whoever changes page tables has to tell it. For our loader that is easy,
+because it changes to a whole new set at once:
 
 <!-- x86 -->
 
-| Instruction | What it removes from the TLB |
-|---|---|
-| `invlpg ADDRESS` | the translation of this one page |
-| `mov ..., %cr3` | all translations, except for pages that are marked as global. We never mark any. |
+Loading CR3 with the address of the new first table also empties the TLB.
 
 <!-- arm -->
 
-| Instruction | What it removes from the TLB |
-|---|---|
-| `tlbi vmalle1` | all translations of this processor for the kernel and its programs |
-
-There are others for a single page. We have not needed them yet.
+Writing TTBR0 or TTBR1 leaves the TLB as it is. So the loader empties it with the
+instruction `tlbi vmalle1`.
 
 <!-- both -->
 
-In the other direction nothing can be relied on either: the processor may forget
-a translation at any time, and it may remember one for an address that no
-program has used yet.
-
-<!-- x86 -->
-
-Our loader needs neither of these precautions. It writes its tables completely
-before the processor uses them, and loading CR3 removes what was remembered of
-the firmware's tables. In lab 2 the kernel changes to its second set of tables,
-again by loading CR3. If the old translations stayed, a null pointer would
-still work for a while, and we would search for that mistake in the wrong
-place.
-
-<!-- arm -->
-
-On Arm, writing a new address into TTBR0 or TTBR1 removes nothing. So the loader
-says `tlbi vmalle1` itself, in `boot/uefi/aarch64/enter.S`.
-
-<!-- both -->
+More about this, with a diagram:
+[Virtual memory, TLB](additional-documents/virtual-memory.md#tlb).
 
 ### Mapping the kernel
 
@@ -482,13 +456,12 @@ ffffffff80002000-ffffffff80013000 -rw    its variables
 ffffffffbfff0000-ffffffffc0000000 -rw    its stack
 ```
 
-![Two address spaces. The lines show where each part of the kernel's memory really is. The place of the stack was not in the log, so the picture names no number for it.](pictures/01-two-address-spaces.svg)
-
 A kernel often knows only a physical address, for example that of the next
 page table. The **direct map** at `DIRECT` gives it a virtual address for each
 of them: add one constant. The page below the stack is not mapped. A function
 that calls itself without end hits that gap and causes an error, instead of
-quietly overwriting something else.
+quietly overwriting something else. A diagram of this is in
+[Virtual memory](additional-documents/virtual-memory.md#address-space-of-the-kernel).
 
 ### Switching page tables
 
@@ -966,9 +939,7 @@ run it.
   [section 5.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3280),
   and the register EFER from
   [section 2.2.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215).
-  What a TLB keeps is in
-  [section 5.10.2](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3302),
-  and what removes it in
+  What removes something from the TLB is in
   [section 5.10.4.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3308).
   These links open Intel's own copy at the right page. It has 5364 pages and
   27 MB, so the first one takes a moment.
