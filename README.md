@@ -142,6 +142,8 @@ it, and what we would do again.
    (milestone 5: how a device is kept from causing any interrupt)
 10. [The same kernel on another processor](reports/10-the-same-kernel-on-another-processor.md)
    (x86-64 and AArch64 from one source, and a mistake that a simulator cannot show)
+11. [No interrupt ever came, and it worked anyway](reports/11-no-interrupt-ever-came-and-it-worked-anyway.md)
+   (USB, network and storage on AArch64, and two mistakes that only a real processor showed)
 
 **A local web page** shows labs, reports, diaries and source side by side. Every
 name in the source and in the texts is a link:

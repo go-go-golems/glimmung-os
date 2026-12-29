@@ -82,8 +82,8 @@ hypervisor can have all memory of a guest cached. Say so in a comment.
 compiler may join such an access with the calculation of its address, and KVM cannot
 imitate a register for that instruction.
 
-**A test that passes in QEMU is half of the answer.** On 28 December 2026 all device tests
-passed there that we had. On a real Arm processor under KVM an answer took 600 ms instead
-of 4, because no interrupt of the USB controller arrived, and one start of 40 slept for
-ever. Both were our mistakes. `tools/aarch64/far.sh HOST` runs the Arm tests on such a
-computer.
+**A test that passes in QEMU is half of the answer.** On 28 December 2026 everything
+worked there that we had tried with devices. On a real Arm processor under KVM an answer
+took 600 ms instead of 4, because no interrupt of the USB controller arrived, and one
+start of 40 slept for ever. Both were our mistakes. `tools/aarch64/far.sh HOST` runs the
+Arm tests on such a computer.

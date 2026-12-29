@@ -119,8 +119,8 @@ found its network adapter in QEMU without a change to the driver, and `tools/gli
 
 ### What didn't work
 
-- I wrote "interrupts work" because of that count. It counts every reason to wake up. Step 4 shows
-  what that was worth.
+- That count has every reason to wake up in it. In the simulator 10 of the 15 were interrupts, as we
+  know now. In step 4 the same counter said 50 on the real processor, and none of them was one.
 
 ### What I learned
 
@@ -462,3 +462,32 @@ processor. The tests are in `tests/run.sh`.
 ### Technical details
 
 - `CARD=out/arm64/card tools/make-card FILE`, then `DISK=FILE`.
+
+## Step 8: The report
+
+Report 11 covers this ticket and GLIM-ARM-UEFI. DeepSeek read the draft without any other knowledge
+(`sources/report-review.txt`).
+
+### Prompt Context
+
+**User prompt (verbatim):** (see Step 1)
+
+**Assistant interpretation:** One report for the vault, reviewed, with a copy in `reports/`.
+
+**Inferred user intent:** See Step 1.
+
+### Evidence and commits
+
+- The experiment in "Try it" was done: with the ring in a single page, the real processor says "the
+  ITS reads its orders elsewhere", and the simulated one shows no difference (16 and 10).
+
+### Noteworthy decisions or failures
+
+- The draft said that "woken 15 times" would have been the same without interrupts. The logs say 5 to
+  6 for a quiet machine without them. The sentence and the title were wrong and are changed.
+- From the review: what the ring's two positions mean, that Intel's timer asks once and Arm's as long as
+  its time is over, the conditions of each count, and `trial=late` with its output.
+
+### Remaining requirements and next action
+
+- Task 9pdt, the slow restarts.
