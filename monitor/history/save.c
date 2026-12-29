@@ -3,7 +3,7 @@
  * What the card has already is not written down anywhere: we ask the card. So
  * the answer is right after every accident. */
 #include "save.h"
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 #include "../../lib/kernel/log.h"
 #include "../../lib/store/files.h"
 #include "../../out/sqlite/sqlite3.h"
@@ -154,7 +154,12 @@ static void save(sqlite3 *db) {
 
 static void make_room(sqlite3 *db) {
     enum { END = 100000 }; /* events of an old run that stay */
-    more |= history_thin("kept", room, END);
+    /* One time takes 5000 events away at most, and fewer where some were lost. A
+     * fast nucleus brings AT_ONCE new ones for each time that we come here. */
+    enum { TIMES = 20 };
+    int i = 0;
+    while (i < TIMES && history_thin("kept", room, END)) i++;
+    more |= i == TIMES;
 }
 
 /* ---- the loop ---- */
