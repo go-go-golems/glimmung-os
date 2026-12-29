@@ -233,8 +233,8 @@ number denotes a milestone in the new project.
 
 **A second processor.** Since 28 December 2026 the nucleus is also built for
 AArch64. The laptop stays the target, and x86-64 decides the order of the
-milestones. AArch64 follows in the simulator: it has M1, M3, a monitor that
-only observes, and the JavaScript of M4 without a network. Its purpose is to
+milestones. AArch64 follows in the simulator and under KVM: it has M1, M3, M4,
+the drivers and storage of M5, and a monitor that only observes. Its purpose is to
 keep what depends on a processor in one place, `arch/`, and to let somebody with
 an Arm computer take part. No milestone waits for it. A change that breaks its
 build is repaired in the same piece of work. Ticket GLIM-TWO-ARCHES.

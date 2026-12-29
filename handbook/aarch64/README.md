@@ -29,24 +29,25 @@ before the first frame is handed out. An independent
 hang. We can now save integer state, deliver virtual timer interrupts,
 and exchange software interrupts on GICv3. The monitor answers
 questions over PL011. Linux stops both processors afterwards and checks
-the answers. An EFI loader, persistent crash records, live kernel
-replacement and drivers remain open.
+the answers. Live kernel replacement remains open.
 
-**[Programs on Arm](programs.md)** is the newest part: isolated programs that
-send each other messages, are replaced while others wait, and run JavaScript.
+**[Programs on Arm](programs.md)** goes further: isolated programs that send each
+other messages, are replaced while others wait, and run JavaScript. With
+`UEFI=1` the machine starts by firmware and our own loader, keeps the record of a
+crash across a restart, and answers over a USB network adapter.
 
 ## The labs
 
 | Arm chapter | What you can try now | Still to build |
 |---|---|---|
-| [1. The first line](01-the-first-line.md) | Boot a raw Arm64 Image | Arm UEFI loader |
+| [1. The first line](01-the-first-line.md) | Boot a raw Arm64 Image, or by UEFI | A start without a hypervisor |
 | [2. Which memory is free?](02-which-memory-is-free.md) | Walk TTBR1 and test every free frame | Firmware memory map on real hardware |
 | [3. When an instruction fails](03-when-an-instruction-fails.md) | Explain six fatal faults and resume one breakpoint | Recovery in the middle of a kernel |
-| [4. A record that survives](04-a-record-that-survives.md) | Check saved bytes after QEMU exits | Guest crash record across reset |
+| [4. A record that survives](04-a-record-that-survives.md) | Check saved bytes after QEMU exits, and `UEFI=1 … trial=null` for a record across the reset | The same on real firmware |
 | [5. Two kernels in one machine](05-two-kernels.md) | Fault on a store to the monitor and compare both roots | Live replacement |
 | [6. When a kernel hangs](06-when-a-kernel-hangs.md) | Ask the monitor about a masked wait | Independent native stop and replacement |
-| [7. The first frame from outside](07-the-first-frame.md) | Trace the virtual timer through GICv3 | Receive a packet via virtio-net |
-| [8. Ask from another computer](08-ask-from-another-computer.md) | Ask CPU 1 over serial, then check with QMP | Glimmung's network protocol |
+| [7. The first frame from outside](07-the-first-frame.md) | Trace the virtual timer through GICv3. `network=on` receives with the USB driver | A network chip of a real computer |
+| [8. Ask from another computer](08-ask-from-another-computer.md) | Ask CPU 1 over serial, then check with QMP. `tools/glim` asks the nucleus over HTTP | The monitor's own network |
 | [9. Watch in the browser](09-watch-in-the-browser.md) | Read sixteen snapshots and compare memory use | Live controls and persistent history |
 
 ## How to work through a lab

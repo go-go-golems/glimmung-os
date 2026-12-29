@@ -48,7 +48,8 @@ tools/qemu.sh trial=memory      # and let it try out all free memory
 | `execution/handles.c` | the numbers with which a program names things |
 | `device/interrupt.c` | interrupts for programs, and signals, which programs cause |
 | `device/device.c` | a PCI device in the hands of one program |
-| `device/iommu.c` | which memory a device can reach, and which interrupts it can cause |
+| `x86_64/iommu.c` | which memory a device can reach, and which interrupts it can cause (`device/iommu.h`) |
+| `aarch64/smmu.c`, `aarch64/its.c` | the same for the other processor, where these are two units |
 | `ipc/endpoint.c` | requests, and who may answer them |
 | `trials.c` | tests that need the real machine |
 
@@ -69,9 +70,11 @@ Most of the trials break something on purpose:
 | `deaf` | the same, and has erased its table of traps before |
 | `tidy` | takes 100 pages and gives them back |
 | `leak` | the same, but keeps one of them |
+| `late` | only on AArch64: sets an alarm while the last one is still on its way |
 
-All but `memory`, `tidy` and `leak` are in `x86_64/trials.c`. [`aarch64/trials.c`](aarch64/trials.c) has those
-of the other processor, where dividing by zero is no mistake.
+All but `memory`, `tidy` and `leak` are in `x86_64/trials.c`.
+[`aarch64/trials.c`](aarch64/trials.c) has those of the other processor, where dividing by
+zero is no mistake.
 
 ## Two processors
 

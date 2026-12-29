@@ -10,13 +10,13 @@ Start with the [Arm lab commands](README.md#how-to-work-through-a-lab).
 Use this guide to choose the next change after the guest tests work.
 The [main handbook](../README.md) and
 [project roadmap](../../ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
-remain the source of the milestones. This track has M1, a part of M2, and M3
-in the simulator, and the JavaScript of M4 without the network.
+remain the source of the milestones. This track has M1, a part of M2, M3, M4, and
+the drivers and storage of M5, in the simulator and under KVM.
 The shared nucleus runs under QEMU TCG. See [the captured
 boots](../../ttmp/2026/12/28/GLIM-TWO-ARCHES--one-nucleus-on-x86-64-and-aarch64/sources/arm-labs.txt).
 The first Arm monitor survives a nucleus crash and answers over serial.
-Kernel replacement, the UEFI application, every driver and hardware tests
-remain open.
+The loader starts by UEFI, and the USB driver, HTTP and the store run behind
+Arm's IOMMU. Kernel replacement and a start without a hypervisor remain open.
 
 ## 1. Two ways to run alongside Linux
 

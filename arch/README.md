@@ -1,8 +1,8 @@
 # Two processors, one nucleus
 
 Glimmung runs on x86-64, the processor of the Framework Laptop 12, and on AArch64, so
-far in virtual machines only. A program asks its nucleus for something with one instruction. On
-the first processor that is `int $0x80`, on the second `svc #0`. The registers that
+far in virtual machines only. A program asks its nucleus for something with one
+instruction. On the first processor that is `int $0x80`, on the second `svc #0`. The registers that
 carry the question are different as well. Yet the code that answers,
 `nucleus/execution/calls.c`, exists once. This folder makes that possible.
 
@@ -31,8 +31,8 @@ processor has to provide would have said beforehand what was missing.
 |---|---|
 | `arch/*.h` | everybody: the agreement |
 | `arch/x86_64/`, `arch/aarch64/` | every kernel: nucleus and monitor |
-| `nucleus/x86_64/`, `nucleus/aarch64/` | only the nucleus: the check of the first page tables, and the trials |
-| `boot/uefi/`, `boot/virt/` | what runs before the kernel: with firmware, and in QEMU's machine without |
+| `nucleus/x86_64/`, `nucleus/aarch64/` | only the nucleus: the unit that limits what devices reach (IOMMU), and the trials |
+| `boot/uefi/`, `boot/virt/` | what runs before the kernel: with firmware (`main.c` for both, and a file for each processor), and in QEMU's machine without |
 | `monitor/` and `monitor/aarch64/` | the full monitor for x86-64, and a small one that only observes |
 
 A build takes one folder of each pair. No file is compiled for both and then empty.
@@ -47,6 +47,7 @@ A build takes one folder of each pair. No file is compiled for both and then emp
 | `traps.h` | registers of what was interrupted, and why | 256 numbered functions | 16 places and a reason in `ESR_EL1` |
 | `processor.h` | known state, page tables, other processors | `CR0`, `CR3`, `CR4`; INIT and start message | `SCTLR`, `TTBR0`, `TCR`; PSCI |
 | `alarm.h` | one interrupt at a chosen time | the APIC's deadline | the virtual timer, through the GIC |
+| `device.h` | registers of devices | plain loads and stores | the same with a barrier, and never joined with other work |
 | `serial.h` | text for people | 16550, by ports | PL011, in memory |
 | `call.h` | how a program asks | `int $0x80`, RAX, RDI, RSI, RDX, R10, R8 | `svc #0`, x8, x0 to x4 |
 | `forbidden.h` | what a program must not get away with | `cli`, `out`, a bad RSP | `msr daifset`, the timer, a bad SP |
@@ -77,6 +78,12 @@ What QEMU cannot show has to be read in the manual. It has no caches, so a forgo
 `dc cvac` works there. It works under KVM on a new Arm processor as well, because the
 hypervisor can have all memory of a guest cached. Say so in a comment.
 
-On AArch64, use `aarch64/device.h` for the registers of a device, and not `volatile`.
-The drivers that both processors would share (`nucleus/device/`, `lib/usb/`) do not do
-that yet. They need it before they can run there under KVM.
+**Reach the registers of a device through `device.h`**, and not through `volatile`. A
+compiler may join such an access with the calculation of its address, and KVM cannot
+imitate a register for that instruction.
+
+**A test that passes in QEMU is half of the answer.** On 28 December 2026 all device tests
+passed there that we had. On a real Arm processor under KVM an answer took 600 ms instead
+of 4, because no interrupt of the USB controller arrived, and one start of 40 slept for
+ever. Both were our mistakes. `tools/aarch64/far.sh HOST` runs the Arm tests on such a
+computer.

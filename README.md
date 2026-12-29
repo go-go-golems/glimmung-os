@@ -82,16 +82,19 @@ sudo apt install qemu-system-arm        # or: tools/aarch64/get-qemu.sh
 python3 tools/aarch64/build.py
 tools/aarch64/qemu.sh demo=trouble      # six programs misbehave, and are ended
 tools/aarch64/qemu.sh demo=js           # JavaScript
+UEFI=1 KEEP=1 WAIT=600 RUN=arm tools/aarch64/qemu.sh network=on &
+RUN=arm tools/glim services             # and it answers over the network
 ```
 
 | | x86-64 | AArch64 |
 |---|---|---|
 | Where it has run | QEMU with KVM. The Framework Laptop 12 comes next | QEMU, and with KVM on a Cortex-X925 and A725 |
 | Nucleus, programs, messages, replacement, several processors | yes | yes, the same source |
-| JavaScript | yes | yes, without a network |
-| Report of a crash | after the restart, too | in the log |
+| JavaScript, and services over the network | yes | yes |
+| Start by the computer's firmware (UEFI) | yes | yes |
+| Report of a crash after the restart | yes | yes |
 | Monitor | holds, replaces, history, web page | observes, and answers over a serial port |
-| Drivers, network, settings that are kept | yes | not yet |
+| USB driver, network adapter, settings on a card | yes | yes, the same programs |
 
 [`arch/README.md`](arch/README.md) explains what a processor has to provide, and where
 code for one of them belongs.
@@ -202,8 +205,8 @@ laptop yet**, and there is no screen.
 | M6 Graphical runtime | a desktop on the Blink browser engine | |
 | M7 Compiler and self-hosting | the system builds itself | |
 
-These are the milestones on x86-64. On AArch64 the simulator has M1, M3, a monitor
-that only observes, and JavaScript without a network.
+These are the milestones on x86-64. AArch64 has M1, M3, M4, the drivers and the storage of
+M5, and a monitor that only observes, in the simulator and under KVM on an Arm computer.
 
 [The roadmap](ttmp/2026/12/27/GLIM-NUCLEUS--what-belongs-in-the-nucleus/index.md)
 explains the order. [AGENTS.md](AGENTS.md) says how we work.

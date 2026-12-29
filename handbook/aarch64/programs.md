@@ -111,9 +111,30 @@ question and its answer in `replace` took 7.8 µs with one processor and 28.8 µ
 (Linux calls it "Stage-2 Force Write-Back"). We took two of the cache instructions out again, and
 75 starts of two kernels worked all the same. Only a start without a hypervisor will tell.
 
-Not there yet: a network, the USB driver and the store. Without a trial or a demo, `init`
-starts its services, says that HTTP and the store are missing, and `counter` and `shell`
-serve inside the machine without anybody who could ask them.
+## Ask it over the network
+
+A start by firmware brings the USB driver, HTTP and the store as well:
+
+```sh
+UEFI=1 KEEP=1 WAIT=600 RUN=arm tools/aarch64/qemu.sh network=on &
+RUN=arm tools/glim services
+RUN=arm tools/glim js 'const c = await use("counter"); await c.increment(1)'
+```
+
+The three programs are the same source as on x86-64. What differs is below them: Arm has one
+unit that limits which memory a device reaches (SMMU), and another one that turns a write of
+the device into an interrupt (ITS). `nucleus/aarch64/smmu.c` and `its.c` drive them.
+
+**Experiment.** Start it with `usb=foreign` instead. The driver then gives the controller an
+address that belongs to others. Which line does the nucleus write, and does the machine go on?
+
+**Experiment.** `UEFI=1 tools/aarch64/qemu.sh trial=late` sets an alarm while the last one is
+still on its way. In `gic_take()`, take the condition away with which the timer is switched
+off, and start it again: with KVM on an Arm computer, and without. Only one of the two
+notices.
+
+Without `UEFI=1` there are no devices. `init` says that HTTP and the store are missing, and
+`counter` and `shell` serve inside the machine without anybody who could ask them.
 
 ## Answers
 

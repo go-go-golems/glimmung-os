@@ -616,9 +616,10 @@ Registers of devices are only used through `arch/aarch64/device.h` now.
   either. An older Arm processor under KVM might show it, and a start without a hypervisor will.
 - *An Arm machine without a hypervisor*, with its firmware, more than 256 MiB, or interrupts of devices.
 
-**Missing on AArch64:** network, USB, the store (the program that keeps settings and installed
-services on a card), a record of a crash that survives a restart, and
-a monitor that can hold and replace the nucleus. x86-64 has an interrupt that arrives even
+**Added later on the same day** (tickets GLIM-ARM-UEFI and GLIM-ARM-DEVICES): the start by UEFI, the
+record of a crash that survives a restart, USB, the network and the store.
+
+**Missing on AArch64:** a monitor that can hold and replace the nucleus. x86-64 has an interrupt that arrives even
 if a kernel has switched interrupts off, the non-maskable interrupt (NMI). The Arm processors that
 we can assume have none. So holding a kernel that has switched its interrupts off
 needs another idea.
@@ -628,11 +629,11 @@ needs another idea.
 In the order in which each makes the next one easier:
 
 1. **KVM on an Arm computer.** Done, see section 8.
-2. **A network card.** QEMU's virtio-net, as a program. `lib/net/` is shared already. Then `http`
-   can answer, and `tools/glim js` works on both.
+2. **A network card.** Done in GLIM-ARM-DEVICES, with the USB driver that we had instead of a new
+   one for virtio-net. `http` answers, and `tools/glim js` works on both.
 3. **Hold and replace** from the monitor, first with a kernel that agrees to it.
-4. **UEFI on AArch64.** `boot/uefi/main.c` can serve both, if the memory map and the ACPI tables of
-   an Arm computer are read. Then the crash record has a place to survive.
+4. **UEFI on AArch64.** Done in GLIM-ARM-UEFI. `boot/uefi/main.c` serves both, and the crash record
+   survives in the firmware's variables.
 
 ### Your first change
 

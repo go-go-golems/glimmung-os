@@ -21,7 +21,8 @@ could no longer follow.
 - **Nothing depends on the monitor.** It observes, loads, stops and restarts.
 - **Two processors, one source.** x86-64 is the laptop and leads. AArch64 follows in a simulator. Only `arch/*.h` asks which
   processor it is ([arch/README.md](arch/README.md)). A change to the nucleus has to build for both, and
-  `tests/run.sh one_place arm_labs arm_programs arm_many` runs here, not on `uu`.
+  `tests/run.sh one_place` runs here. The tests `arm_*` go to a real Arm processor:
+  `tools/aarch64/far.sh n16`. QEMU without KVM has hidden three of our mistakes there.
 
 ## Progress over caution
 

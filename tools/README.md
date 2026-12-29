@@ -15,7 +15,8 @@ folder.
 | `read-card` | takes the monitor's history from such a card, as a file for `sqlite3` |
 | `lab` | prepares a folder in which you work through a lab |
 | `aarch64/build.py` | builds the nucleus, a small monitor and the programs for AArch64 into `out/arm64/` |
-| `aarch64/qemu.sh` | starts them, with the same words as `qemu.sh` |
+| `aarch64/qemu.sh` | starts them, with the same words as `qemu.sh`. `UEFI=1` starts by firmware, and then `network=on` and `DISK` work as well |
+| `aarch64/far.sh` | the Arm tests on a computer with an Arm processor, over `ssh` |
 | `aarch64/run.py` | the Arm labs: 28 machines, stopped and compared with what they said |
 | `aarch64/get-qemu.sh` | the simulator for Arm without being root |
 | `careful.sh` | runs a command with little memory and processor time. For the computer that we work on; you can leave it out |
@@ -93,6 +94,8 @@ lsblk
 tools/make-card --check /dev/sdX        # only say whether it would be accepted
 sudo tools/make-card /dev/sdX            # or with settings: … /dev/sdX trial=null
 ```
+
+`CARD=out/arm64/card` before it makes one for an Arm computer.
 
 ## The key
 
