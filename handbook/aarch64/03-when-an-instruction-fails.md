@@ -1,6 +1,6 @@
 # Lab 3 · When an instruction fails
 
-[Arm handbook](README.md) · [Main lab 3](../03-when-an-instruction-fails.md) · [Previous](02-which-memory-is-free.md) · [Next](04-a-record-that-survives.md)
+[Arm handbook](README.md) · [Main lab 3](../03-exceptions.md) · [Previous](02-which-memory-is-free.md) · [Next](04-a-record-that-survives.md)
 
 Where do you save a processor's registers if its stack just failed?
 We will put the stack pointer inside the guard page, attempt one store,
@@ -29,7 +29,7 @@ code that reported it.
 
 ## What you need to know
 
-Read [main lab 3](../03-when-an-instruction-fails.md) for the reason to
+Read [main lab 3](../03-exceptions.md) for the reason to
 keep the failed instruction and a matching build. On Arm a vector is a
 short sequence of instructions. The processor selects a slot according
 to the origin and kind of exception. This kernel runs at EL1 with its

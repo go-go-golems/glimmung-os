@@ -1,6 +1,6 @@
 # Lab 2 · Which memory is free?
 
-[Arm handbook](README.md) · [Main lab 2](../02-which-memory-is-free.md) · [Previous](01-the-first-line.md) · [Next](03-when-an-instruction-fails.md)
+[Arm handbook](README.md) · [Main lab 2](../02-physical-memory.md) · [Previous](01-the-first-line.md) · [Next](03-when-an-instruction-fails.md)
 
 The guest owns 256 MiB. Why does the nucleus report 327,680 frame indices
 and only 64,789 free frames? A second question is more important. Who
@@ -18,7 +18,7 @@ the first trial write.
 
 ## What you need to know
 
-[Main lab 2](../02-which-memory-is-free.md) asks the allocator and the
+[Main lab 2](../02-physical-memory.md) asks the allocator and the
 page tables the same question independently. The allocator reads the
 boot record. The Arm walker starts at the actual `TTBR1_EL1` register
 and checks the addresses used by the running kernel.

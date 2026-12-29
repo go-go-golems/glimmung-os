@@ -1,4 +1,4 @@
-# Lab 5: Two kernels in one machine
+# Lab 5: Monitor: a second kernel
 
 The reports of lab 4 come after the crash. While a kernel is running, you cannot
 ask it anything, and if it stands still without a crash, you learn nothing at

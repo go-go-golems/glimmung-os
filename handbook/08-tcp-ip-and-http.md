@@ -1,4 +1,4 @@
-# Lab 8: Ask from another computer
+# Lab 8: TCP/IP and HTTP
 
 Lab 7 ended with a question that nobody answered. In this lab the monitor
 answers it, and then everything that is needed until a program on another

@@ -1,6 +1,6 @@
 # Lab 9 · Watch in the browser
 
-[Arm handbook](README.md) · [Main lab 9](../09-watch-in-the-browser.md) · [Previous](08-ask-from-another-computer.md)
+[Arm handbook](README.md) · [Main lab 9](../09-monitor-web-page.md) · [Previous](08-ask-from-another-computer.md)
 
 Which processor handled an interrupt? Which memory frame did the kernel
 keep? We can answer both questions by opening a saved run and comparing
@@ -27,7 +27,7 @@ Every cell in the second set has been returned.
 
 ## What you need to know
 
-[Main lab 9](../09-watch-in-the-browser.md) asks a live monitor to freeze
+[Main lab 9](../09-monitor-web-page.md) asks a live monitor to freeze
 a kernel and serve a page. Our page reads a saved run. It works offline
 after QEMU exits. There is no server, command button or upload endpoint.
 That lets us solve a smaller problem first. How can a browser explain a

@@ -1,4 +1,4 @@
-# Lab 7: The first frame from outside
+# Lab 7: USB network adapter
 
 So far our machine only talks through a log. In lab 6 the orders for the
 monitor stood in a file on the card, and each new order needed a restart. A

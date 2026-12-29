@@ -1,4 +1,4 @@
-# Lab 3: When an instruction fails
+# Lab 3: Exceptions and crash reports
 
 In lab 1 you removed one line from the loader, and the machine restarted
 without a word. Something had gone wrong, the processor knew exactly what, and

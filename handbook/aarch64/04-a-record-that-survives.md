@@ -1,6 +1,6 @@
 # Lab 4 · A record that survives
 
-[Arm handbook](README.md) · [Main lab 4](../04-a-record-that-survives.md) · [Previous](03-when-an-instruction-fails.md) · [Next](05-two-kernels.md)
+[Arm handbook](README.md) · [Main lab 4](../04-crash-record.md) · [Previous](03-when-an-instruction-fails.md) · [Next](05-two-kernels.md)
 
 A run is over and the VM has disappeared. Can we still decide whether
 its fourth event was complete? Start with the bytes Linux kept.
@@ -19,7 +19,7 @@ Your counter and seal will differ. The reconstructed number should be 4.
 
 ## What you need to know
 
-[Main lab 4](../04-a-record-that-survives.md) makes a crash record survive
+[Main lab 4](../04-crash-record.md) makes a crash record survive
 a guest reset. In this exercise the host saves a prefix of the event ring
 before ending the VM. The guest never asks firmware to write a variable.
 A snapshot answers what was in RAM when the host stopped the processor.

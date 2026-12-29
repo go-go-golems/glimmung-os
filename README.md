@@ -107,14 +107,14 @@ need to know C and what a pointer is, nothing about kernels.
 | Lab | Afterwards the machine can … |
 |---|---|
 | [1. Initial boot: loader + nucleus](handbook/01-initial-boot.md) | start our own loader and our own kernel |
-| [2. Which memory is free?](handbook/02-which-memory-is-free.md) | hand out memory without giving away a page that is in use |
-| [3. When an instruction fails](handbook/03-when-an-instruction-fails.md) | say what went wrong, and at which line |
-| [4. A record that survives](handbook/04-a-record-that-survives.md) | report a crash after the restart |
-| [5. Two kernels in one machine](handbook/05-two-kernels.md) | run a second kernel that watches the first |
-| [6. When a kernel hangs](handbook/06-when-a-kernel-hangs.md) | stop it, say where it stands, and replace it |
-| [7. The first frame from outside](handbook/07-the-first-frame.md) | find a USB network adapter and receive |
-| [8. Ask from another computer](handbook/08-ask-from-another-computer.md) | answer questions over the network |
-| [9. Watch in the browser](handbook/09-watch-in-the-browser.md) | show all of this on a page of its own |
+| [2. Physical memory: free pages](handbook/02-physical-memory.md) | hand out memory without giving away a page that is in use |
+| [3. Exceptions and crash reports](handbook/03-exceptions.md) | say what went wrong, and at which line |
+| [4. Crash record across a restart](handbook/04-crash-record.md) | report a crash after the restart |
+| [5. Monitor: a second kernel](handbook/05-monitor.md) | run a second kernel that watches the first |
+| [6. Monitor: stop, inspect and replace the nucleus](handbook/06-stop-and-replace.md) | stop it, say where it stands, and replace it |
+| [7. USB network adapter](handbook/07-usb-network.md) | find a USB network adapter and receive |
+| [8. TCP/IP and HTTP](handbook/08-tcp-ip-and-http.md) | answer questions over the network |
+| [9. Monitor web page](handbook/09-monitor-web-page.md) | show all of this on a page of its own |
 
 **[The Arm handbook](handbook/aarch64/README.md)** asks the same nine questions on the
 other processor, and has a chapter about [programs](handbook/aarch64/programs.md).

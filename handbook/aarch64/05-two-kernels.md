@@ -1,6 +1,6 @@
 # Lab 5 · Two kernels in one machine
 
-[Arm handbook](README.md) · [Main lab 5](../05-two-kernels.md) · [Previous](04-a-record-that-survives.md) · [Next](06-when-a-kernel-hangs.md)
+[Arm handbook](README.md) · [Main lab 5](../05-monitor.md) · [Previous](04-a-record-that-survives.md) · [Next](06-when-a-kernel-hangs.md)
 
 Can the nucleus destroy its observer with one bad store? First use two
 CPUs in a single kernel. Then use two separately linked kernels and
@@ -46,7 +46,7 @@ smp: CPU 0 -> 1 -> 0, both handlers returned
 
 ## What you need to know
 
-In [main lab 5](../05-two-kernels.md) the monitor reads the nucleus.
+In [main lab 5](../05-monitor.md) the monitor reads the nucleus.
 That now works on Arm. On the F12 the monitor starts the nucleus.
 Here the Arm bootstrap starts the monitor on CPU 1 and enters the
 nucleus on CPU 0. Linux can check both from outside the VM.

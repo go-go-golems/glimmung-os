@@ -1,4 +1,4 @@
-# Lab 2: Which memory is free?
+# Lab 2: Physical memory: free pages
 
 A kernel needs memory all the time: for a program's stack, for a page table,
 for a message. It has to pick pages that nobody else uses. If it picks wrongly,

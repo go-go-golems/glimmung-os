@@ -1,4 +1,4 @@
-# Lab 6: When a kernel hangs
+# Lab 6: Monitor: stop, inspect and replace the nucleus
 
 A crash is the friendly kind of failure: the processor itself says that
 something is wrong. A kernel that waits forever for something that never comes

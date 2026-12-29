@@ -1,4 +1,4 @@
-# Lab 4: A record that survives
+# Lab 4: Crash record across a restart
 
 Lab 3 ends with a good report on the serial port. The laptop has no serial
 port. When the nucleus crashes there, nobody sees the report, and after the

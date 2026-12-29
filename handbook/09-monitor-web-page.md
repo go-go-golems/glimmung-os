@@ -1,4 +1,4 @@
-# Lab 9: Watch in the browser
+# Lab 9: Monitor web page
 
 Since lab 8 you can ask the monitor everything, one question at a time. In this
 lab it gets a page that asks by itself and shows the answers together: what the

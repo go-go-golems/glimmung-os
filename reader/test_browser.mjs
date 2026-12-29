@@ -94,7 +94,7 @@ async function reading() {
   await p.locator('.name .uses tr').first().waitFor();
   await picture(p, 'name');
   // the list at the left: each file once, in sections that can be folded
-  await p.goto(AT + '/lab/03-when-an-instruction-fails');
+  await p.goto(AT + '/lab/03-exceptions');
   const part = n => p.locator(`#tree [data-part="${n}"]`),
     fold = n => part(n).locator('summary').first().click();
   await part('Labs').locator('a').nth(3).waitFor();

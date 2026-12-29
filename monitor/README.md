@@ -168,8 +168,8 @@ because the program `store` uses them as well.
 
 ## Read on
 
-- Labs [5](../handbook/05-two-kernels.md) to
-  [9](../handbook/09-watch-in-the-browser.md) build it.
+- Labs [5](../handbook/05-monitor.md) to
+  [9](../handbook/09-monitor-web-page.md) build it.
 - [A second kernel that answers over the network](../reports/03-a-second-kernel-that-answers-over-the-network.md)
   and [Holding, reading and replacing a running kernel](../reports/04-holding-reading-and-replacing-a-running-kernel.md)
   tell how it came about.

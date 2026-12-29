@@ -1,6 +1,6 @@
 # Lab 7 · The first frame from outside
 
-[Arm handbook](README.md) · [Main lab 7](../07-the-first-frame.md) · [Previous](06-when-a-kernel-hangs.md) · [Next](08-ask-from-another-computer.md)
+[Arm handbook](README.md) · [Main lab 7](../07-usb-network.md) · [Previous](06-when-a-kernel-hangs.md) · [Next](08-ask-from-another-computer.md)
 
 The virtual computer describes 32 transports and has no network card.
 What exactly have we discovered? That distinction comes before the first
@@ -13,7 +13,7 @@ with `-nic none`. No packet was sent or received.
 
 ## What you need to know
 
-[Main lab 7](../07-the-first-frame.md) discovers a USB controller and
+[Main lab 7](../07-usb-network.md) discovers a USB controller and
 an Ethernet adapter. Keep its questions about queue ownership and when a
 buffer can be used again. In a VM we can first work on virtio-net.
 A transport provides registers that let the guest discover and operate a

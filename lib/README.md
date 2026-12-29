@@ -55,6 +55,6 @@ with that kernel, and what depends on this kind of processor is in `arch/`. Ther
 is no C library.
 
 Labs [1](../handbook/01-initial-boot.md),
-[3](../handbook/03-when-an-instruction-fails.md),
-[4](../handbook/04-a-record-that-survives.md) and
-[6](../handbook/06-when-a-kernel-hangs.md) explain these files.
+[3](../handbook/03-exceptions.md),
+[4](../handbook/04-crash-record.md) and
+[6](../handbook/06-stop-and-replace.md) explain these files.

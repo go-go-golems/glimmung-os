@@ -1,6 +1,6 @@
 # Lab 6 · When a kernel hangs
 
-[Arm handbook](README.md) · [Main lab 6](../06-when-a-kernel-hangs.md) · [Previous](05-two-kernels.md) · [Next](07-the-first-frame.md)
+[Arm handbook](README.md) · [Main lab 6](../06-stop-and-replace.md) · [Previous](05-two-kernels.md) · [Next](07-the-first-frame.md)
 
 The last log line says the guest is about to wait. Did it actually get
 there? Compare the address it announced with the processor's current
@@ -22,7 +22,7 @@ masked: SGI 1 pending on CPU 1, no reply in 10 ms
 
 ## What you need to know
 
-[The main lab](../06-when-a-kernel-hangs.md) sends an x86 non-maskable
+[The main lab](../06-stop-and-replace.md) sends an x86 non-maskable
 interrupt. In our guest the D, A, I and F bits in the processor state mask
 debug exceptions, SError, IRQ and FIQ in the ordinary case. A normal GIC
 software-generated IRQ cannot guarantee a stop while IRQs are masked.

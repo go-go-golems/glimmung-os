@@ -15,7 +15,7 @@ introduces what it uses.
 These labs build the system for x86-64. The [Arm handbook](aarch64/README.md) has the
 same nine chapter numbers for AArch64, and each chapter there links to the one here that
 explains the shared idea. Begin here. Then read a chapter of both side by side, for
-example [lab 3](03-when-an-instruction-fails.md) and
+example [lab 3](03-exceptions.md) and
 [its Arm version](aarch64/03-when-an-instruction-fails.md): what is different is the
 processor, and what is equal is the system.
 
@@ -50,14 +50,14 @@ about. You do not need it.
 | Lab | Afterwards the machine can … |
 |---|---|
 | [1. Initial boot: loader + nucleus](01-initial-boot.md) | start our own loader and our own kernel |
-| [2. Which memory is free?](02-which-memory-is-free.md) | hand out memory without giving away a page that is in use |
-| [3. When an instruction fails](03-when-an-instruction-fails.md) | say what went wrong and at which line, instead of restarting silently |
-| [4. A record that survives](04-a-record-that-survives.md) | report a crash after the restart |
-| [5. Two kernels in one machine](05-two-kernels.md) | run a second kernel that watches the first |
-| [6. When a kernel hangs](06-when-a-kernel-hangs.md) | stop a kernel that hangs, say where, and replace it without a restart |
-| [7. The first frame from outside](07-the-first-frame.md) | find a USB network adapter and show what arrives there |
-| [8. Ask from another computer](08-ask-from-another-computer.md) | say over the network where the nucleus stands, and exchange it while it runs |
-| [9. Watch in the browser](09-watch-in-the-browser.md) | show all of this on a page that lies inside of the monitor |
+| [2. Physical memory: free pages](02-physical-memory.md) | hand out memory without giving away a page that is in use |
+| [3. Exceptions and crash reports](03-exceptions.md) | say what went wrong and at which line, instead of restarting silently |
+| [4. Crash record across a restart](04-crash-record.md) | report a crash after the restart |
+| [5. Monitor: a second kernel](05-monitor.md) | run a second kernel that watches the first |
+| [6. Monitor: stop, inspect and replace the nucleus](06-stop-and-replace.md) | stop a kernel that hangs, say where, and replace it without a restart |
+| [7. USB network adapter](07-usb-network.md) | find a USB network adapter and show what arrives there |
+| [8. TCP/IP and HTTP](08-tcp-ip-and-http.md) | say over the network where the nucleus stands, and exchange it while it runs |
+| [9. Monitor web page](09-monitor-web-page.md) | show all of this on a page that lies inside of the monitor |
 
 ## How to work through a lab
 

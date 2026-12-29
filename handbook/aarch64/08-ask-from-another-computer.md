@@ -1,6 +1,6 @@
 # Lab 8 · Ask from another computer
 
-[Arm handbook](README.md) · [Main lab 8](../08-ask-from-another-computer.md) · [Previous](07-the-first-frame.md) · [Next](09-watch-in-the-browser.md)
+[Arm handbook](README.md) · [Main lab 8](../08-tcp-ip-and-http.md) · [Previous](07-the-first-frame.md) · [Next](09-watch-in-the-browser.md)
 
 Suppose no code in the stopped system will run again. Which program can
 still answer our request to read its memory?
@@ -14,7 +14,7 @@ PASS host recovered 3 sealed events and matched log
 
 ## What you need to know
 
-[Main lab 8](../08-ask-from-another-computer.md) carries a request through
+[Main lab 8](../08-tcp-ip-and-http.md) carries a request through
 Ethernet, IP, TCP and HTTP to the monitor. On Arm we now use two local
 channels. PL011 reaches the monitor running inside the VM. QEMU's
 machine protocol (QMP) reaches the process hosting it. It can still
