@@ -2,11 +2,11 @@
  * reads a kernel, puts it into memory, writes down what a kernel has to know
  * (bootinfo.h), leaves the firmware and jumps. The kernel is the nucleus, or
  * for development the monitor, which then starts the nucleus. */
-#include "../../arch/x86_64/cpu.h"
-#include "../acpi.h"
+#include "../../arch/cpu.h"
 #include "../crash.h"
 #include "../image.h"
 #include "efi.h"
+#include "machine.h"
 
 static struct efi_system *efi;
 /* 1 after the first attempt to leave: from then on the firmware may only be
@@ -28,7 +28,7 @@ static void say_text(const char *text, size_t length) {
     }
 }
 
-static void say(const char *format, ...) {
+void say(const char *format, ...) {
     char line[200];
     struct text t = { line, sizeof line, 0 };
     va_list args;
@@ -38,20 +38,19 @@ static void say(const char *format, ...) {
     say_text(line, t.length);
 }
 
-_Noreturn static void give_up(const char *why) {
+_Noreturn void give_up(const char *why) {
     say("loader: %s. Nothing is started.\n", why);
     stop_here();
 }
 
 /* n pages below the address highest. Their contents are random. */
-static u64 pages(u64 n, u64 highest) {
+u64 pages(u64 n, u64 highest) {
     enum { AT_MOST = 1, LOADER_DATA = 2 };
     u64 memory = highest;
     if (efi->boot->allocate_pages(AT_MOST, LOADER_DATA, n, &memory) || !memory)
         give_up("the firmware has no memory left");
     return memory;
 }
-#define ANYWHERE (~0ull)
 
 /* ---- files on the partition that the loader came from ---- */
 static struct efi_file *open_root(void *image) {
@@ -161,7 +160,7 @@ static u64 read_map(struct boot_info *boot, u64 room) {
     return key;
 }
 
-static void use(struct boot_info *boot, u64 start, u64 pages, enum use what) {
+void use(struct boot_info *boot, u64 start, u64 pages, enum use what) {
     boot->used[boot->used_count++] =
         (struct used_range){ .start = start, .pages = pages, .use = what };
 }
@@ -219,7 +218,7 @@ static int monitor_wanted(const char *settings, u64 *memory) {
 
 EFI efi_status efi_main(void *self, struct efi_system *system) {
     static u8 settings[PAGE], map[8 * PAGE];
-    enum { NEXT_KERNEL = 32 << 20, LOW_END = 0xa0000 };
+    enum { NEXT_KERNEL = 32 << 20 };
     u64 started = ticks();
     efi = system;
     efi->boot->set_watchdog(0, 0, 0, 0);
@@ -239,18 +238,13 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
         .firmware_services = (u64)efi->runtime,
         .acpi_root = find_acpi(),
         .settings = (u64)settings,
-        .serial_port = 0x3f8,
         .loader_started = started,
         .clock = read_clock(),
         .ticks_per_ms = measure_clock(),
     };
     draft.settings_bytes =
         read_file(root, L"glimmung.cfg", settings, sizeof settings - 1);
-    draft.pci = acpi_pci(draft.acpi_root);
-    draft.iommu = acpi_iommu(draft.acpi_root);
-    draft.processor_count =
-        acpi_processors(draft.acpi_root, this_processor(), draft.processors,
-                        COUNT(draft.processors));
+    machine_describe(&draft);
 
     /* the kernel that this loader starts */
     u64 memory = 0;
@@ -276,7 +270,7 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
     } else /* what is left over belongs to the nucleus like all other memory */
         memory = (image.pages + 1024) * PAGE +
                  ROUND_UP(programs.bytes, PAGE);
-    use(&draft, pages(START_PAGES, LOW_END), START_PAGES, USE_START_CODE);
+    machine_reserve(&draft);
 
     /* Everything that the kernel gets lies together. From here on, allocating
      * more would only change how the map is divided, not where memory is. */
@@ -303,17 +297,7 @@ EFI efi_status efi_main(void *self, struct efi_system *system) {
     } while (status == EFI_INVALID_PARAMETER && ++tries < 4);
     if (status) give_up("the firmware does not let go");
 
-    /* From here on there is no firmware to print with. Bit 11 of this register
-     * allows page tables to say "do not run" (SDM volume 3A, 2.2.1). */
-    enum { EFER = 0xc0000080 };
-    write_msr(EFER, read_msr(EFER) | 1 << 11);
+    /* From here on there is no firmware to print with. */
     boot->loader_finished = ticks();
-    __asm__ volatile("cli\n\t"
-                     "mov %0, %%cr3\n\t"
-                     "mov %1, %%rsp\n\t"
-                     "jmp *%2"
-                     ::"r"(boot->firmware_tables), "r"(STACK_TOP),
-                     "r"(image.entry), "D"(record)
-                     : "memory");
-    __builtin_unreachable();
+    machine_enter(boot, record, image.entry, begin, room.next);
 }

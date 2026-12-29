@@ -1,6 +1,7 @@
 /* kernel.ld — where the parts of a kernel go. Each kind of content starts on a
  * page of its own, so that each can get its own rights: code may run and not
- * change, constants may do neither, data may change and not run. */
+ * change, constants may do neither, data may change and not run.
+ * It is for kernels that a loader starts, on both processors. */
 ENTRY(start)
 PHDRS {
 	text PT_LOAD FLAGS(5);
@@ -12,7 +13,7 @@ SECTIONS {
 	. = 0xffffffff80000000;
 	.text : { *(.text.start) *(.text .text.*) } :text
 	. = ALIGN(4096);
-	.rodata : { *(.rodata .rodata.*) } :rodata
+	.rodata : { *(.rodata .rodata.*) *(.got .got.*) } :rodata
 	.note.gnu.build-id : {
 		build_id_note = .;
 		*(.note.gnu.build-id)

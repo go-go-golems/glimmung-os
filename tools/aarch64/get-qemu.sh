@@ -6,6 +6,7 @@ set -eu
 cd "$(dirname "$0")/../.."
 mkdir -p out/arm-sim/packages
 cd out/arm-sim/packages
-apt-get download qemu-system-arm qemu-system-common qemu-system-data
+apt-get download qemu-system-arm qemu-system-common qemu-system-data \
+    qemu-efi-aarch64 ipxe-qemu
 for package in *.deb; do dpkg-deb -x "$package" ..; done
 ../usr/bin/qemu-system-aarch64 --version | head -1

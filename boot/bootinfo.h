@@ -8,7 +8,7 @@
 #include "../lib/base/base.h"
 
 #define BOOT_MAGIC 0x544f4f424d494c47ull /* "GLIMBOOT" */
-enum { BOOT_VERSION = 7 };
+enum { BOOT_VERSION = 8 };
 
 /* ---- how a kernel sees memory ----
  *
@@ -35,8 +35,11 @@ enum {
     RANGE_RUNTIME_DATA,
     RANGE_FREE,
     RANGE_ACPI_TABLES = 9,
-    RANGE_ACPI_KEPT = 10
+    RANGE_ACPI_KEPT = 10,
+    RANGE_REGISTERS = 11
 };
+/* in attributes: the firmware's functions need it as long as they are called */
+#define RANGE_FOR_RUNTIME (1ull << 63)
 
 /* 1 if it is memory: not registers of a device and not a hole */
 static inline int is_memory(u32 type) {
@@ -103,7 +106,8 @@ struct boot_info {
     u32 used_count, kept_device_count;
     struct kept_device kept_devices[8];
 
-    /* the local APIC numbers of the processors this kernel may use. The one
+    /* the local APIC numbers of the processors this kernel may use. On AArch64 they
+     * are 0, 1, 2 … and struct board has the affinities. The one
      * that executes its first instruction is the first of them. */
     u32 processor_count, unused1;
     u32 processors[64];
@@ -138,6 +142,13 @@ struct boot_info {
     /* the registers of the unit that limits which memory devices can reach, or 0.
      * One that only serves the graphics is left out. */
     u64 iommu;
+
+    /* Registers of devices that a kernel uses before it can map them by itself.
+     * The first tables show them at DIRECT. pages is 0: nothing. */
+    struct used_range registers[4];
+    /* AArch64: struct board of arch/aarch64/board.h, or 0. x86-64 finds the same
+     * things at places that never change. */
+    u64 board, board_bytes;
 };
 
 /* The first of the used ranges with this use, or 0 */

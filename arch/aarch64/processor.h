@@ -13,6 +13,11 @@
 
 struct boot_info;
 void processor_start(u64 tables, u32 i);
+/* TCR_EL1 for both roots, with physical addresses as large as this processor has. */
+u64 translation_control(void);
+/* SYSTEM_CONTROL without its last rule. For the moments in which code lies on pages
+ * that can be written: the loader's, and the firmware's. */
+#define SYSTEM_CONTROL_LOOSE (SYSTEM_CONTROL & ~0x80000)
 void processor_for_firmware(u64 tables);
 void tables_use(u64 tables);
 _Noreturn void call_on(void *stack, void (*function)(void));

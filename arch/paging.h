@@ -3,6 +3,7 @@
  * differently. So the nucleus speaks of rights, and these translate:
  *
  *   page_entry(physical, rights)   an entry that ends the translation
+ *   large_entry(physical, rights)  the same for 2 MiB, one table earlier
  *   table_entry(physical, user)    one that leads to the next table; user is
  *                                  MAP_USER or 0
  *   entry_rights(entry)            the rights in it; 0: nothing is there

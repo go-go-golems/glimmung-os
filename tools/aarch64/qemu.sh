@@ -8,6 +8,12 @@
 # NAME is $RUN or "arm". Runs with different names can go on at the same time.
 # PROCESSORS is 1 to 4. MORE has further options for the simulator.
 #
+# UEFI=1 starts as a real computer does: the firmware, then our loader from a disk
+# with out/arm64/card, and MEMORY is 1024 MiB unless it is set. After a crash the
+# machine restarts and goes on. The firmware's variables stay in that folder from
+# one run to the next. network=on gives it a USB network adapter and DISK=FILE a
+# card reader, as in tools/qemu.sh. With KEEP=1 it runs until WAIT is over.
+#
 # If no simulator for Arm is installed, the one of tools/aarch64/get-qemu.sh is
 # taken.
 set -eu
@@ -15,22 +21,47 @@ cd "$(dirname "$0")/../.."
 PATH=$PATH:$PWD/out/arm-sim/usr/bin
 run=out/run/${RUN:-arm}
 log=$run/serial.txt
+sim=$PWD/out/arm-sim
 mkdir -p "$run"
 : >"$log"
-accel="tcg -cpu cortex-a72"
+accel="tcg -cpu ${CPU:-cortex-a72}"
 [ "$(uname -m)" = aarch64 ] && [ -w /dev/kvm ] && accel="kvm -cpu host"
+start="-kernel out/arm64/Image -initrd out/arm64/programs.bin"
+machine=virt,gic-version=3
+memory=256
+if [ -n "${UEFI:-}" ]; then
+    memory=${MEMORY:-1024}
+    : >"$run/glimmung.cfg"
+    for line; do echo "$line" >>"$run/glimmung.cfg"; done
+    fat=$run/card.img
+    rm -f "$fat" "$run/crashes.txt"
+    truncate -s 64M "$fat"
+    mformat -i "$fat" -F ::
+    mcopy -s -i "$fat" out/arm64/card/* "$run/glimmung.cfg" ::
+    firmware=/usr/share/AAVMF
+    [ -e $firmware/AAVMF_CODE.no-secboot.fd ] ||
+        firmware=$sim/usr/share/AAVMF
+    [ -e "$run/arm-variables.fd" ] ||
+        cp --sparse=always "$firmware/AAVMF_VARS.fd" "$run/arm-variables.fd"
+    start="-drive if=pflash,format=raw,unit=0,readonly=on,file=$firmware/AAVMF_CODE.no-secboot.fd
+        -drive if=pflash,format=raw,unit=1,file=$run/arm-variables.fd
+        -drive if=none,id=card,format=raw,file=$fat
+        -device virtio-blk-device,drive=card,bootindex=1"
+fi
 # without quotes: the options are words
-qemu-system-aarch64 -machine virt,gic-version=3 -accel $accel \
-    -m 256M -smp "${PROCESSORS:-1}" -display none -nodefaults -nic none \
-    -monitor none -no-reboot -serial "file:$log" -kernel out/arm64/Image \
-    -initrd out/arm64/programs.bin -append "$*" ${MORE:-} \
-    </dev/null 2>"$run/qemu.txt" &
+[ -n "${UEFI:-}" ] && append= || append="-append"
+qemu-system-aarch64 -machine $machine -accel $accel \
+    -m "$memory" -smp "${PROCESSORS:-1}" -display none -nodefaults -nic none \
+    -monitor none -serial "file:$log" $start $append ${append:+"$*"} \
+    ${MORE:-} </dev/null 2>"$run/qemu.txt" &
 machine=$!
 # KILL, because a guest that faults in a loop keeps this simulator from hearing TERM
 trap 'kill -9 $machine 2>/dev/null || true; wait $machine 2>/dev/null || true' EXIT
 tries=$((${WAIT:-20} * 20)) good=1
+until="${UNTIL:-end of run}"
+[ -z "${UEFI:-}" ] || until="$until|Nothing is started"
 while [ $tries -gt 0 ]; do
-    if grep -qF "${UNTIL:-end of run}" "$log"; then
+    if [ -z "${KEEP:-}" ] && grep -aqE "$until" "$log"; then
         good=0
         break
     fi
@@ -39,6 +70,16 @@ while [ $tries -gt 0 ]; do
     tries=$((tries - 1))
 done
 sleep 0.05 # the rest of the line
-cat "$log" "$run/qemu.txt"
-[ $good = 0 ] || echo "qemu.sh: the log does not say \"${UNTIL:-end of run}\""
+kill -9 $machine 2>/dev/null || true
+wait $machine 2>/dev/null || true
+if [ -n "${UEFI:-}" ]; then # without the firmware's own lines and its colours
+    sed -i 's/\x1b\[[0-9;=?]*[A-Za-z]//g; s/\r//g; /^BdsDxe: /d' "$log"
+    sed -n '/^loader:/,$p' "$log"
+    mcopy -n -i "$fat" ::crashes.txt "$run/crashes.txt" 2>/dev/null || true
+else
+    cat "$log"
+fi
+cat "$run/qemu.txt"
+[ $good = 0 ] || [ -n "${KEEP:-}" ] ||
+    echo "qemu.sh: the log does not say \"$until\""
 exit $good

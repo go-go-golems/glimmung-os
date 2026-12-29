@@ -1,5 +1,6 @@
 /* image.c — see image.h */
 #include "image.h"
+#include "../arch/cpu.h"
 #include "elf.h"
 
 static const struct part *part_of(const struct image *image, int i) {
@@ -15,8 +16,8 @@ const char *image_check(struct image *image, const void *file, size_t bytes) {
     *image = (struct image){ .file = file, .bytes = bytes };
     if (bytes < sizeof *e || memcmp(e->magic, "\177ELF", 4))
         return "this is not an ELF file";
-    if (e->class != 2 || e->order != 1 || e->machine != 62 || e->type != 2)
-        return "this is not a linked program for x86-64";
+    if (e->class != 2 || e->order != 1 || e->machine != ELF_MACHINE || e->type != 2)
+        return "this is not a linked program for " MACHINE_NAME;
     if (e->part_size != sizeof(struct part) || e->parts > bytes ||
         e->part_count * sizeof(struct part) > bytes - e->parts)
         return "the list of its parts is damaged";
@@ -87,15 +88,14 @@ int map(struct region *r, u64 root, u64 v, u64 p, u64 bytes, u64 rights) {
             if (!*entry) {
                 u64 next = take_pages(r, 1);
                 if (!next) return 0;
-                /* all rights: the last entry decides */
-                *entry = next | MAP_WRITE | PRESENT;
+                *entry = table_entry(next, 0);
             }
             /* somebody mapped a large page here before */
-            if (*entry & LARGE) return 0;
+            if (entry_is_large(*entry)) return 0;
             table = at(r, *entry & ENTRY_ADDRESS);
         }
         table[v >> last & (TABLE_ENTRIES - 1)] =
-            p | rights | PRESENT | (last == LARGE_SHIFT ? LARGE : 0);
+            last == LARGE_SHIFT ? large_entry(p, rights) : page_entry(p, rights);
         u64 step = 1ull << last;
         v += step, p += step, bytes -= step;
     }
@@ -140,13 +140,20 @@ static int build_tables(struct region *r, struct boot_info *boot,
     if (!own || !firmware || !map_image(r, own, image, copied_to) ||
         !map(r, own, STACK_TOP - STACK_PAGES * PAGE, stack, STACK_PAGES * PAGE,
              MAP_WRITE | MAP_NO_RUN) ||
-        !map(r, firmware, 0, 0, low_end, MAP_WRITE))
+        (ONE_ROOT && !map(r, firmware, 0, 0, low_end, MAP_WRITE)))
         return 0;
     const void *ranges = at(r, boot->map);
     u64 count = boot->map_bytes / boot->map_stride;
     for (u64 i = 0; i < count;) {
         const struct firmware_range *f =
             range_at(ranges, boot->map_stride, i++);
+        /* Registers that the firmware's functions use, such as those of its flash
+         * memory. On x86-64 the first 4 GiB are mapped anyway. */
+        if (f->type == RANGE_REGISTERS && f->attributes & RANGE_FOR_RUNTIME &&
+            !ONE_ROOT &&
+            !map(r, firmware, f->start, f->start, f->pages * PAGE,
+                 MAP_WRITE | MAP_NO_RUN | MAP_DEVICE))
+            return 0;
         if (!is_memory(f->type)) continue;
         /* neighbours together, so that large pages fit more often */
         u64 start = f->start, end = start + f->pages * PAGE;
@@ -157,15 +164,23 @@ static int build_tables(struct region *r, struct boot_info *boot,
         if (!map_memory(r, own, DIRECT, start, end, MAP_WRITE | MAP_NO_RUN,
                         boot))
             return 0;
-        if (start < low_end) start = low_end;
+        if (ONE_ROOT && start < low_end) start = low_end;
         if (end > start && !map(r, firmware, start, start, end - start,
                                 MAP_WRITE))
             return 0;
     }
-    /* the kernel's half is the same in both */
+    for (u32 i = 0; i < COUNT(boot->registers); i++) {
+        const struct used_range *g = &boot->registers[i];
+        if (g->pages && !map(r, own, DIRECT + g->start, g->start,
+                             g->pages * PAGE,
+                             MAP_WRITE | MAP_NO_RUN | MAP_DEVICE))
+            return 0;
+    }
+    /* With one root, the kernel's half has to be the same in both. */
     enum { HALF = TABLE_ENTRIES / 2 };
-    memcpy((u64 *)at(r, firmware) + HALF, (u64 *)at(r, own) + HALF,
-           HALF * sizeof(u64));
+    if (ONE_ROOT)
+        memcpy((u64 *)at(r, firmware) + HALF, (u64 *)at(r, own) + HALF,
+               HALF * sizeof(u64));
     boot->tables = own;
     boot->firmware_tables = firmware;
     return 1;
@@ -201,6 +216,9 @@ u64 place_kernel(struct region *r, const struct image *image,
     boot->map = copy(r, draft->map, draft->map_bytes, MAP_SPARE);
     boot->settings = copy(r, draft->settings, draft->settings_bytes, 1);
     if (!boot->map || !boot->settings) return 0;
+    if (draft->board_bytes &&
+        !(boot->board = copy(r, draft->board, draft->board_bytes, 0)))
+        return 0;
     u64 record_end = r->next;
     if (draft->bundle_bytes) {
         boot->bundle = copy(r, draft->bundle, draft->bundle_bytes, 0);

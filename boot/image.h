@@ -5,7 +5,7 @@
  * It works in a region of memory that the caller provides, and takes pages
  * from it one after the other. It never gives one back. */
 #pragma once
-#include "../arch/x86_64/paging.h"
+#include "../arch/paging.h"
 #include "bootinfo.h"
 
 struct region {

@@ -4,6 +4,12 @@
 #pragma once
 #include "../lib/base/base.h"
 
+/* The table with this name, or 0: there is none, or it is damaged. */
+const u8 *acpi_table(u64 root, const char *name);
+enum { ACPI_HEADER = 36 }; /* what every table begins with */
+/* Nothing in a table is aligned, so numbers are copied out. */
+u64 acpi_number(const u8 *at, size_t bytes);
+
 /* Writes the numbers of all usable processors into list, first before all
  * others, and returns how many there are. root is the physical address of the
  * first table. Without readable tables, first is the only one. */

@@ -47,6 +47,9 @@ static inline u64 page_entry(u64 physical, u64 rights) {
     if (!runs || !(rights & MAP_USER)) e |= PTE_NO_USER_RUN;
     return e;
 }
+static inline u64 large_entry(u64 physical, u64 rights) {
+    return (page_entry(physical, rights) & ~PTE_PAGE) | PTE_BLOCK;
+}
 static inline u64 table_entry(u64 physical, u64 user) {
     return physical | PTE_PAGE | (user ? TABLE_NO_KERNEL_RUN : TABLE_NO_USER);
 }

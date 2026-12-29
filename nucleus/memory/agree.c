@@ -1,6 +1,7 @@
-/* agree.c — frames_agree() of ../memory/frames.h, for this processor's tables. The
- * AArch64 one (../aarch64/walk.c) checks the rights of each page as well. */
-#include "../memory/frames.h"
+/* agree.c — frames_agree() of frames.h, for tables that a loader has built. The
+ * AArch64 nucleus that starts without one has its own (../aarch64/walk.c), which
+ * also checks the rights of each page. */
+#include "frames.h"
 #include "../../arch/paging.h"
 
 static int must_be_taken(const struct frames *f, u64 physical, const char *what,
@@ -19,11 +20,11 @@ static int table_agrees(const struct frames *f, u64 table, u64 v, int shift,
     const u64 *entries = (const u64 *)(f->seen_at + table);
     for (u64 i = 0; i < TABLE_ENTRIES; i++) {
         u64 entry = entries[i], here = v + (i << shift);
-        if (!(entry & PRESENT)) continue;
+        if (!entry_rights(entry)) continue;
         /* the upper half of the first table: bits 48 to 63 repeat bit 47 */
         if (shift == FIRST_SHIFT && i >= TABLE_ENTRIES / 2)
             here |= 0xffffull << 48;
-        if (shift > LAST_SHIFT && !(entry & LARGE)) {
+        if (shift > LAST_SHIFT && !entry_is_large(entry)) {
             if (!table_agrees(f, entry & ENTRY_ADDRESS, here,
                               shift - SHIFT_STEP, why))
                 return 0;

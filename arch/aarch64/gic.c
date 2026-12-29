@@ -42,7 +42,7 @@ static int distributor(void) {
 static u64 redistributor(void) {
     u64 id = affinity();
     u32 target = (u32)(id >> 32) << 24 | (id & 0xffffff);
-    for (u32 i = 0; i < board.cpus; ++i) {
+    for (u32 i = 0; (i + 1) * RD_SIZE <= board.redist_bytes; ++i) {
         u64 rd = board.gicr + i * RD_SIZE;
         u64 typer = device_read64((void *)(DIRECT + rd + 8));
         if (typer & 2) return 0; /* VLPIs require a different stride */

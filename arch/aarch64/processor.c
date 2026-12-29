@@ -20,16 +20,22 @@ u32 this_processor(void) {
 
 /* The translation control register, TCR_EL1. For each of the two roots: how many
  * bits of an address have to be equal (16), that the tables are read through the
- * caches, and pages of 4096 bytes. Physical addresses have 32 bits. */
+ * caches, and pages of 4096 bytes. */
 enum { NO_LOW_ADDRESSES = 1 << 7 };
 #define TRANSLATION (16 | 1 << 8 | 1 << 10 | 3 << 12 | 16 << 16 | 1 << 24 | \
                      1 << 26 | 3 << 28 | 2ull << 30)
+
+u64 translation_control(void) {
+    u64 sizes, most = 5; /* 48 bits: more need other page tables */
+    READ(id_aa64mmfr0_el1, sizes);
+    return TRANSLATION | MIN(sizes & 15, most) << 32;
+}
 
 void processor_start(u64 tables, u32 i) {
     (void)i;
     WRITE(sctlr_el1, SYSTEM_CONTROL);
     WRITE(ttbr1_el1, tables);
-    WRITE(tcr_el1, TRANSLATION | NO_LOW_ADDRESSES);
+    WRITE(tcr_el1, translation_control() | NO_LOW_ADDRESSES);
     WRITE(cpacr_el1, 0); /* whoever uses fractions gets a trap */
     WRITE(cntkctl_el1, 2); /* programs may read the counter, not set the alarm */
     WRITE(mdscr_el1, 0);
@@ -37,7 +43,11 @@ void processor_start(u64 tables, u32 i) {
     /* from now on we hear of it if the memory reports an error */
     __asm__ volatile("msr daifclr, #4");
 }
-void processor_for_firmware(u64 tables) { (void)tables; }
+void processor_for_firmware(u64 tables) {
+    WRITE(sctlr_el1, SYSTEM_CONTROL_LOOSE);
+    tables_use(tables);
+    processor_with_fractions();
+}
 
 /* The processor may read a table at any time, also for an address that no
  * instruction has used. So the root changes while it is switched off. */
@@ -45,10 +55,10 @@ void tables_use(u64 tables) {
     u64 kernel;
     READ(ttbr1_el1, kernel);
     __asm__ volatile("dsb ishst" ::: "memory");
-    WRITE(tcr_el1, TRANSLATION | NO_LOW_ADDRESSES);
+    WRITE(tcr_el1, translation_control() | NO_LOW_ADDRESSES);
     WRITE(ttbr0_el1, tables == kernel ? 0 : tables);
     __asm__ volatile("tlbi vmalle1; dsb nsh; isb" ::: "memory");
-    if (tables != kernel) WRITE(tcr_el1, TRANSLATION);
+    if (tables != kernel) WRITE(tcr_el1, translation_control());
 }
 
 /* A trap has a stack of its own here (traps.S), so we are on it already. */

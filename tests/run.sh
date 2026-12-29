@@ -53,7 +53,7 @@ test_none() { with_nucleus none "nucleus.elf is missing"; }
 test_memory() {
     clang -std=gnu11 -g -Wall -Wextra -Werror -Wno-unused-parameter \
         -fsanitize=address,undefined -o "$out/memory" tests/memory.c \
-        boot/image.c nucleus/memory/frames.c nucleus/x86_64/agree.c \
+        boot/image.c nucleus/memory/frames.c nucleus/memory/agree.c \
         lib/base/base.c \
         lib/kernel/events.c && "$out/memory"
 }
@@ -217,6 +217,34 @@ test_arm_replace() { arm_ready && arm_shows 1 replace; }
 test_arm_many() {
     arm_ready || return 1
     for demo in trouble fates thousand; do arm_shows 4 $demo || return 1; done
+}
+# The same nucleus, started by firmware and our loader from a disk
+arm_starts() { # PROCESSORS SETTING...: the rest is as for qemu.sh
+    count=$1
+    shift
+    log=out/run/test-$name/serial.txt
+    UEFI=1 PROCESSORS=$count RUN=test-$name WAIT=50 tools/aarch64/qemu.sh "$@"
+}
+test_arm_uefi() {
+    arm_ready && rm -rf "out/run/test-$name" &&
+        arm_starts 1 trial=memory && grep "^nucleus: .* 10[0-9][0-9] MiB" "$log" &&
+        awk '/^trial memory/ { ok = $3 == $5 && $3 == $11 } END { exit !ok }' \
+            "$log" && arm_starts 4 demo=trouble &&
+        grep "init: trouble: good" "$log" && grep "4 processors run" "$log"
+}
+# it crashes, restarts the machine, and the loader reports it, once
+test_arm_crash() {
+    arm_ready && rm -rf "out/run/test-$name" && arm_starts 4 trial=null &&
+        grep "^loader: page fault .*writing to 10, where nothing" \
+            "out/run/test-$name/crashes.txt" &&
+        [ "$(grep -c "^nucleus: page fault" "$log")" = 1 ] &&
+        grep "4 processors run" "$log"
+}
+test_arm_repeat() {
+    arm_ready && rm -rf "out/run/test-$name" &&
+        arm_starts 1 trial=null repeat=yes &&
+        grep "it crashed too often in a row" "$log" && arm_starts 1 trial=tidy &&
+        grep "^nucleus: end of run" "$log"
 }
 # Only arch/*.h may ask which processor this is
 test_one_place() {

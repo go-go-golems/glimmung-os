@@ -27,6 +27,9 @@ enum { ONE_ROOT = 1 };
 static inline u64 page_entry(u64 physical, u64 rights) {
     return physical | rights | PRESENT;
 }
+static inline u64 large_entry(u64 physical, u64 rights) {
+    return physical | rights | PRESENT | LARGE;
+}
 /* The last entry decides about the rights. Only whether programs may come here at
  * all has to be allowed in each: user is MAP_USER or 0. */
 static inline u64 table_entry(u64 physical, u64 user) {

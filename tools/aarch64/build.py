@@ -75,11 +75,11 @@ def flags_for(what):
                      if what == "kernel" else [])
 
 
-def compile_all(units, what, tmp, cc):
+def compile_all(units, what, tmp, cc, kind=None):
     """{source: object}, some at once. A kernel and a program get different objects
     of the same source."""
     flags = flags_for(what) if isinstance(what, str) else what
-    kind = what if isinstance(what, str) else "runtime"
+    kind = kind or (what if isinstance(what, str) else "runtime")
 
     def one(unit):
         obj = tmp / (kind + "-" + str(unit).replace("/", "-") + ".o")
@@ -91,6 +91,42 @@ def compile_all(units, what, tmp, cc):
 
 def find(*patterns):
     return [str(p) for pattern in patterns for p in sorted(Path().glob(pattern))]
+
+
+def build_for_uefi(tmp, cc, ld, prefix, made):
+    """The nucleus as a file that a loader starts, and that loader. All objects are
+    those of the Image, except the first instructions and the check of the tables."""
+    apart = compile_all(["boot/uefi/aarch64/start.S", "boot/uefi/aarch64/launch.c",
+                         "nucleus/memory/agree.c"], "kernel", tmp, cc)
+    objects = [o for u, o in made.items() if not u.startswith("boot/virt/")
+               and u != "nucleus/aarch64/walk.c"]
+    elf = tmp / "nucleus.elf"
+    sp.run([ld, "-static", "--build-id=sha1", "-T", "arch/kernel.ld", "-z",
+            "max-page-size=4096", *apart.values(), *objects, "-o", elf],
+           check=True)
+    # the loader is a Windows program, as the firmware wants it
+    flags = ["--target=aarch64-pc-windows-msvc", "-std=c11", "-O2", "-g",
+             "-ffreestanding", "-fno-stack-protector", "-mno-stack-arg-probe",
+             "-mgeneral-regs-only", "-fshort-wchar", "-Wall", "-Wextra",
+             "-Werror", "-Wno-unused-parameter", f"-ffile-prefix-map={ROOT}=.",
+             "-gno-record-command-line"]
+    units = compile_all(["boot/uefi/main.c", "boot/uefi/aarch64.c",
+                         "boot/uefi/aarch64/enter.S", "boot/acpi.c",
+                         "boot/image.c", "boot/crash.c", "lib/base/base.c",
+                         "arch/aarch64/traps_text.c"], flags, tmp, cc, "loader")
+    card = Path("out/arm64/card")
+    (card / "EFI/BOOT").mkdir(parents=True, exist_ok=True)
+    sp.run(["lld-link", "/nologo", "/subsystem:efi_application",
+            "/entry:efi_main", "/nodefaultlib", "/machine:arm64", "/Brepro",
+            f"/out:{card}/EFI/BOOT/BOOTAA64.EFI", *units.values()], check=True)
+    # without the numbers of source lines, which stay in out/symbols
+    sp.run([prefix + "objcopy", "--strip-debug", elf, card / "nucleus.elf"],
+           check=True)
+    shutil.copyfile(tmp / "programs.bin", card / "programs.bin")
+    note = sp.check_output([prefix + "readelf", "-n", elf], text=True)
+    identity = note.split("Build ID: ")[1][:16]
+    Path("out/symbols").mkdir(exist_ok=True)
+    shutil.copyfile(elf, f"out/symbols/{identity}.elf")
 
 
 def check_early(objects, prefix):
@@ -186,7 +222,8 @@ def main():
         units = both + [u for u in find(
             "nucleus/*.c", "nucleus/*/*.[cS]", "lib/program/*.c",
             "boot/virt/*.[cS]")
-            if not u.startswith("nucleus/x86_64/") and u not in both]
+            if not u.startswith("nucleus/x86_64/") and u not in both
+            and u != "nucleus/memory/agree.c"]
         made = compile_all(units, "kernel", t, cc)
         objects = list(made.values())
         shared = [made[u] for u in both]
@@ -231,6 +268,7 @@ def main():
         meta["symbols"]["wait_sites"] = locations
         meta["monitor"] = build_monitor(t, cc, ld, flags, prefix,
                                         syms, shared)
+        build_for_uefi(t, cc, ld, prefix, made)
         for name in ["Image", "lab.elf", "Monitor", "monitor.elf",
                      "programs.bin"]:
             meta[name] = digest(t / name)

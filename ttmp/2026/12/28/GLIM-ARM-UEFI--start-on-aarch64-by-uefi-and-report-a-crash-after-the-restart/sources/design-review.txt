@@ -1,0 +1,125 @@
+## Certain
+
+**1. The firmware table and the kernel table cannot coexist under one `MAIR_EL1`/`TCR_EL1`.**
+
+> “TTBR0 = boot->firmware_tables identity, so that this code stays visible”
+> “TTBR1 = boot->tables            the kernel”
+> “Our tables have another meaning for some of their bits (the list `MAIR_EL1`), and another size of addresses.”
+
+As written, `firmware_tables` is the firmware’s own table: the risk paragraph calls it “the firmware’s own page tables.” `MAIR_EL1` and `TCR_EL1` are not per-TTBR; they apply to the whole EL1&0 regime. If you change them to the kernel’s values, the firmware table in TTBR0 is misinterpreted. If you leave the firmware’s values, the kernel table in TTBR1 is wrong. The loader or kernel will fault during or after the enable.
+
+Build a transition identity table in the kernel’s `MAIR`/`TCR` format, covering the loader, jump code, and secondary trampoline, and use that in TTBR0. Alternatively, save and restore the entire firmware translation state and use a low stack. Do not mix the firmware’s original table with the kernel’s TTBR1.
+
+**2. The enable sequence omits the translation-regime registers and barriers.**
+
+> “TTBR0 = boot->firmware_tables identity … TTBR1 = boot->tables … page tables and caches on”
+
+Writing TTBR0 and TTBR1 is not enough. The sequence must program `MAIR_EL1`, `TCR_EL1` including the TTBR0 and TTBR1 size fields, invalidate stale TLB entries, and use `DSB`/`ISB` around the changes. `SCTLR_EL1.I` also has to be set if instruction caches are to be enabled. Without these, stale translations or wrong memory attributes remain, and the next instruction fetch can fault.
+
+Program `MAIR`/`TCR` while the MMU is off, set both TTBRs, issue `TLBI`, `DSB`, `ISB`, enable `M`/`C`/`I`, and `ISB` again.
+
+**3. “No memory” is contradicted by the stated sequence.**
+
+> “The instructions between ‘off’ and ‘on’ use no stack and no memory.”
+
+The immediately preceding lines read `boot->firmware_tables` and `boot->tables`. After `SCTLR_EL1.M` is cleared, those are physical memory accesses unless the values were preloaded. If the loader is not identity-mapped, the access itself faults.
+
+Load both TTBR values, the entry address, the record pointer, and any `TCR`/`MAIR` values into general-purpose registers before clearing `M`. Keep the off-to-on sequence to register moves and barriers.
+
+**4. Cache maintenance is incomplete.**
+
+> “for all memory that we have written, and for this code: clean the caches to memory”
+
+Cleaning the data cache makes data visible at the point of coherency; it does not invalidate the instruction cache. The nucleus code is copied into memory by the loader, and those physical pages may already have stale instruction-cache lines from earlier firmware use. The same applies to any copied range before enabling caches and jumping.
+
+Clean the data cache to PoC, `DSB`, invalidate the instruction cache for the copied code, `DSB`, and `ISB` before execution. Page tables and the boot record also need cleaning. For the secondary CPU, clean the record and issue `DSB` before the PSCI call; cleaning the record alone is not a sufficient publication barrier.
+
+**5. The deliberate write to `0x10` may not fault.**
+
+> “TTBR0 = boot->firmware_tables identity, so that this code stays visible”
+> “The nucleus writes to address 0x10 on purpose”
+
+No step replaces TTBR0 after the jump. If TTBR0 remains the firmware’s identity table, low physical memory—including page zero—may be mapped. Writing `0x10` can then succeed or fault only because of permissions, not because “nothing is mapped.” The crash report’s central claim is not guaranteed.
+
+Define the nucleus’s normal TTBR0 as a kernel-owned table that leaves address zero unmapped, install it before the test, and switch TTBR0 to the firmware-compatible table only in the crash path. That normal TTBR0 also needs to provide any low identity mapping required by the secondary trampoline.
+
+**6. The PSCI record and trampoline are under-specified and arithmetically inconsistent.**
+
+> “It gets the address of one record of 56 bytes in x0: both roots, the translation control value, stack, function and argument.”
+
+The listed fields are six 8-byte values: 48 bytes, not 56. `MAIR_EL1` is missing, and without it the secondary cannot interpret the supplied page tables. A 56-byte record suggests an unnamed eighth field. The record’s pointer must be physical, not the kernel’s high virtual address.
+
+Also, after the secondary enables the MMU its PC is still a physical address. If TTBR0 is the firmware table selected only to keep loader code visible, the nucleus’s physical entry page may not be mapped. Define an explicit record layout including `MAIR`, `TCR`, both TTBRs, stack, entry, argument, and any enable flags; confirm its size; identity-map the physical trampoline in TTBR0 until it branches to the high mapping.
+
+**7. Switching only to `firmware_tables` is not enough for the crash path.**
+
+> “lib/kernel/faults.c already does it: change to firmware_tables, call the firmware’s set_variable(), restart.”
+
+If `firmware_tables` is the firmware’s original table, changing TTBR is insufficient while `MAIR`/`TCR` remain the kernel’s. If you restore the firmware’s translation regime, the high kernel stack remains in TTBR1 and may become invalid while the firmware call is using it. Clearing WXN is also not enough if the firmware code pages are marked non-executable by PXN/UXN.
+
+Either construct a runtime table in the kernel’s format with runtime code/data executable and runtime MMIO mapped as Device memory, or fully save and restore the firmware translation state and switch to a low stack for the firmware call. Verify the execute bits, not only WXN.
+
+## Needs checking
+
+**`agree.c` may not be an AArch64 checker.**
+
+> “Check of the page tables | `nucleus/aarch64/walk.c` | `nucleus/memory/agree.c`, the one of x86-64”
+
+If `agree.c` validates x86 page-table levels and bits, it cannot validate AArch64 tables unchanged. Check whether it is arch-neutral or port it through `arch/paging.h`.
+
+**The AArch64 fault report needs more than the two listed changes.**
+
+> “Two things are needed on AArch64”
+
+The AArch64 exception path must capture `ESR_EL1`, `FAR_EL1`, and the saved PC, distinguish data versus instruction aborts, and avoid recursion when the firmware call fails. Verify whether `faults.c` already abstracts this; if not, the fault report will be wrong or absent.
+
+**Runtime-service mapping must include all runtime regions.**
+
+> “The map marks such ranges (type 11, with the bit ‘runtime’). boot/image.c maps them in firmware_tables.”
+
+Type 11 is MMIO. Runtime services also need runtime code and data regions, and the firmware code must be executable with the chosen attributes. Map every `EFI_MEMORY_RUNTIME` region, not only type 11, and map MMIO as Device memory.
+
+**Crash persistence depends on a writable UEFI variable store.**
+
+> “a crash is reported after the restart”
+
+QEMU needs a persistent varstore; otherwise variables disappear on reset. Also verify that `SetVariable` is durable across the exact PSCI reset used, rather than assuming it is flushed. Add the varstore to the test harness and read the variable back after restart.
+
+**The EL2 claim is configuration-dependent.**
+
+> “QEMU and KVM start at EL1.”
+
+A QEMU configuration with virtualization enabled and an EL2-capable firmware, or a different firmware build, may present the loader at EL2. Test the exact `qemu.sh` and n16 firmware configurations, and fail explicitly when EL2 is detected rather than assuming EL1.
+
+**Four register ranges may not cover GICv3 redistributors.**
+
+> “registers, lists up to four ranges of device registers”
+
+GICR frames need not be one contiguous range, and four CPUs plus GICD plus UART can exceed four entries. Check the QEMU and n16 layouts and either allow more ranges or describe GICR as a contiguous region with a stride.
+
+**The 1 GiB memory trial under UEFI has different expectations.**
+
+> “`nucleus.elf` runs `trial=memory` with 1 GiB”
+
+UEFI reserves firmware, ACPI, and runtime regions; the nucleus will not see a clean 1 GiB of conventional memory. Verify what `trial=memory` asserts and adjust it for the UEFI memory map.
+
+**The build command does not select UEFI.**
+
+> “`python3 tools/aarch64/build.py`”
+
+If that default build produces only the raw `Image`, the following `UEFI=1 qemu.sh` has no `nucleus.elf` or disk image. Verify that `build.py` builds both artifacts or add the missing flag.
+
+## Newcomer guesses
+
+1. Whether `firmware_tables` means the firmware’s original TTBR0 table or a loader-built runtime table; the text uses it both ways.
+2. Whether “the image’s address” in the secondary-CPU table is a physical load address or the high link-time virtual address.
+3. What `trial=null` selects and why it causes the deliberate write to `0x10`.
+4. Whether `agree.c` is architecture-neutral or specifically the x86-64 page-table checker.
+5. Whether each entry in `registers` carries a memory type, and whether the GIC redistributors for all CPUs are included.
+
+<summary>
+This turn: Reviewed the AArch64 UEFI design for hardware, firmware, ordering, and test gaps.
+Session so far: Identified shared-translation, cache, secondary-CPU, crash-path, and persistence issues.
+Issues: Several certain design errors and items requiring platform verification.
+Next steps: Revise the transition table, PSCI record, cache sequence, and crash path, then validate exact QEMU/KVM configurations.
+</summary>

@@ -1,5 +1,7 @@
-/* board.h — what boot/virt/tree.c has read about the machine, for the few files
- * that use its devices. The machine is QEMU's "virt" with 256 MiB. */
+/* board.h — what a loader has read about the machine, for the few files that use its
+ * devices: boot/virt/tree.c from a device tree, boot/uefi/aarch64.c from ACPI. The
+ * constants and the first five numbers are only for the start without firmware, on
+ * QEMU's machine "virt" with 256 MiB. */
 #pragma once
 #include "../../boot/bootinfo.h"
 #include "traps.h"
@@ -12,10 +14,10 @@ enum { RD_SIZE = 0x20000, SGI_OFFSET = 0x10000 };
 
 struct board {
     u64 uart, ram, bytes, dt_block, kept;
-    u64 gicd, gicr, redist_bytes, mpidr[PROCESSORS];
+    u64 gicd, gicr, redist_bytes, its, mpidr[PROCESSORS];
     u64 bundle, bundle_end;
     u32 cpus, ppi;
-    int hvc;
+    int hvc; /* PSCI is called by HVC, and otherwise by SMC (psci.h) */
     char settings[256]; /* the command line of the kernel */
     char trial[24];
 };

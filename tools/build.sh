@@ -94,7 +94,7 @@ compile() {
 }
 
 # in lines of their own, so that an error ends this script
-loader_objects=$(compile loader boot/uefi/main.c boot/acpi.c boot/image.c \
+loader_objects=$(compile loader boot/uefi/main.c boot/uefi/x86_64.c boot/acpi.c boot/image.c \
     boot/crash.c arch/x86_64/traps_text.c lib/base/base.c)
 shared_objects=$(compile kernel arch/x86_64/*.S arch/x86_64/*.c boot/crash.c \
     lib/base/base.c lib/kernel/*.c)
@@ -109,7 +109,7 @@ monitor_objects="$(compile kernel monitor/*.c monitor/history/*.[cS] monitor/pag
 
 lld-link /nologo /subsystem:efi_application /entry:efi_main /nodefaultlib \
     /machine:x64 /Brepro /out:out/card/EFI/BOOT/BOOTX64.EFI $loader_objects
-link="ld.lld -static -T arch/x86_64/kernel.ld --build-id=sha1
+link="ld.lld -static -T arch/kernel.ld --build-id=sha1
     -z max-page-size=4096"
 $link -o out/nucleus.elf $shared_objects $nucleus_objects
 $link -o out/monitor.elf $shared_objects $monitor_objects

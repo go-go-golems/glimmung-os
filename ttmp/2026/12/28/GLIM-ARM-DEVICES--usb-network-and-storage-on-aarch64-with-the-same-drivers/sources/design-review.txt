@@ -1,0 +1,54 @@
+Certain failures
+
+The MSI interface is wrong. The document says, "On x86-64 it stays `0xfee…` with the line's number," and also, "The device is told to write the number 0 to `0xfee00040`." On x86, the MSI address carries the destination APIC ID and flags; the vector is in the data payload, not the address. On Arm, the address is fixed at `GITS_TRANSLATER`, and the EventID is in the data payload. Therefore `interrupt_address(n)` alone cannot describe both machines. A shared driver that writes a fixed data value 0 will send vector 0 on x86, not line `n`; a driver that writes `n` as data will use an unmapped EventID on Arm. Add `interrupt_data(n)` or return an address/data pair. On x86 return the APIC address plus vector `n`; on Arm return the `GITS_TRANSLATER` IOVA plus EventID 0.
+
+Mapping the ITS page gives the device write access to the whole ITS control page. The document says, "Each domain gets one page more: at the device's address `0xfee00000` lies the page of the ITS with the register `GITS_TRANSLATER`," and "`domain_add` refuses this page to the driver." A 4 KiB page containing `GITS_TRANSLATER` also contains `GITS_CTLR`, `GITS_CBASER`, `GITS_CWRITER`, `GITS_BASER`, and other control registers. The SMMU stage 2 granule cannot map only the 4-byte `GITS_TRANSLATER` register. "Refusing the page to the driver" does not help: the device has the page mapped, so a malicious or buggy device can write the ITS command queue base or disable the ITS. Use an SMMU MSI-doorbell or other hardware facility that exposes only the doorbell, or explicitly treat devices as trusted and drop the isolation claim.
+
+Stage 2 needs page tables, not merely a 64-byte entry. The document says, "Stage 2 alone is enough ... and its configuration is one entry of 64 bytes without a further table." The 64-byte stream table entry points to a stage 2 translation table root (`S2TTB`) and a VMID; the actual stage 2 mappings are page-table entries. `domain_add` must allocate and update those tables and perform the correct invalidations. Implement a stage 2 page-table walker and allocator, put the root in the STE, and treat `domain_add` as a mapping operation rather than an STE operation.
+
+The LPI path is incomplete. The document maps `interrupt_allow` to "`MAPD`, `MAPTI`, `INV`, `SYNC`" and says "`gic_take(): 8192 + 1 -> TRAP_DEVICE + 1`." `MAPTI` only creates the ITS translation. Before an LPI can be delivered, the GIC redistributor needs `GICR_PROPBASER` and `GICR_PENDBASER` configured, the LPI configuration table entry enabled with a valid priority, `GICR_CTLR.EnableLPIs` set, and the ITS itself enabled and quiescent. Otherwise `MAPTI` succeeds but no interrupt reaches the CPU. Add an LPI allocator and redistributor setup step before any `MAPTI`, and make `gic_take` handle the configured LPI range.
+
+The "every device is refused" claim needs explicit SMMU abort configuration. The document says, "the nucleus finds the SMMU and switches it on; every device is refused," and later, "No device without an SMMU." The design does not say it programs the SMMU global bypass attribute to abort, initializes all stream table entries as invalid/abort, or sets `SMMU_CR0.SMMUEN` and enables the SMMU in the right order. Depending on reset state and firmware, unmatched streams can bypass or behave differently, so step 2 may not actually refuse all devices. Program `SMMU_GBPA` to abort, initialize the stream table to abort, then enable the SMMU, and test an unmapped StreamID explicitly.
+
+The "one line" statement conflicts with per-line allow/forbid. The document says, "It looks into the table of this device, which has one line. All other numbers are dropped," while the table promises `interrupt_allow` and `interrupt_forbid` per line. If the shared driver ever asks for more than one MSI-X vector or interrupt line, all EventIDs except 0 will be dropped and only one line can work. Either enforce that the USB controller is configured with exactly one interrupter and make the API say so, or allocate distinct EventIDs per line and size the ITT accordingly.
+
+Driver exit is not covered. The document claims, "the driver ends in the middle of its work, again and again | `arm_driver_ends`." `domain_end` removes translations and invalidates, but it does not stop the device. A device with bus mastering enabled can continue DMA into memory that the nucleus has already freed or reused. On driver exit, forbid its interrupts, stop or reset the device, wait for outstanding DMA, clear PCI bus mastering, then remove the domain and free the stage 2 tables.
+
+Needs checking
+
+The QEMU ECAM address is suspicious. The document says, "QEMU puts the configuration registers at 256 GiB, below the 512 GiB that `space_show_kernel()` allows." On QEMU `virt`, PCIe ECAM is commonly at `0x3f000000` or at a high alias around `0x800000000`, depending on the machine configuration; 256 GiB does not match the usual layout I know. Read the ECAM base from `MCFG` and verify it against the actual `qemu.sh` command line instead of assuming 256 GiB.
+
+The QEMU SMMUv3 claim needs verification. The document says, "Stage 2 came in version 8.1 and has to be asked for (`-global arm-smmuv3.stage=2`)." Confirm the property name and that QEMU 8.2's SMMUv3 stage 2 supports the commands and PCIe topology used here. Also confirm that `qemu.sh` actually instantiates `arm-smmuv3`; `-global` alone does not create the device.
+
+IORT ID mapping is not described. The document says, "On a real computer several devices may share one SMMU stream, or none. IORT says so. We read only the simple case, and refuse the others." IORT can also contain RequesterID-to-StreamID mappings. If the code indexes the stream table with the raw PCI RequesterID and ignores those mappings, the wrong STE is used; the same ID must be used for the ITS `MAPD`. Parse and apply IORT ID mappings, refuse non-1:1 cases, and verify the ITS DeviceID matches the StreamID.
+
+The claim that a device without the mapping "can cause no interrupt" may be false if SMMU MSI bypass or doorbell controls are enabled. The document says, "A device whose tables do not show that register can cause no interrupt." Check whether this SMMU has MSI doorbell or bypass controls and ensure stage 2 translation is actually applied to MSI writes. If those controls bypass stage 2, the isolation argument does not hold.
+
+DMA memory coherency and attributes are unspecified. The document gives the driver "memory that the device can reach, too" and relies on barriers, but it does not say whether DMA buffers are mapped non-cacheable, whether the platform is coherent, or where cache maintenance occurs. On a non-coherent AArch64 machine, the device may read stale data even with `dmb oshst`. Define the DMA memory attributes and cache-maintenance policy; QEMU may conceal this problem.
+
+The x86 side may still have a compiler-ordering bug. The document says, "On x86-64 they are the plain accesses of today." x86 TSO orders hardware accesses, but a plain or volatile MMIO store does not prevent the compiler from moving ordinary ring writes after the doorbell store. If `device_write` and `device_read` do not contain a compiler barrier on x86, the shared driver can fail there while working on Arm. Put a compiler barrier in both implementations, or use release/acquire atomics for the ring publication.
+
+The `TLBI_S12_VMALL` choice should be verified for a stage-2-only domain. The document lists "`CFGI_STE`, `TLBI_S12_VMALL`, `CMD_SYNC`, wait" in `domain_end`. Confirm the exact SMMUv3 invalidate command and VMID operand for stage 2 only, and confirm that the tables are freed only after `CMD_SYNC` completes. Using the wrong invalidation can leave stale translations.
+
+The example does not prove that a USB network adapter exists. The document says, "USB and not virtio," but the example only says `network=on`. If `qemu.sh` attaches a virtio-net device, the USB driver will never see a network adapter. Verify that the QEMU command line includes an xHCI controller and a USB network adapter and a USB card reader for the `arm_services` and `arm_keeps` tests.
+
+"Under KVM on n16" is not a test. The document says, "under KVM on n16 | by hand." This does not say whether QEMU is emulating SMMUv3 for the guest or whether the host SMMU is being passed through, nor what result is expected. Define the exact QEMU/KVM command and the expected stage-2 and ITS behavior before counting this step as validation.
+
+Newcomer guesses
+
+"Line" is used for an MSI-X vector, an interrupt number, an LPI, and an ITS EventID. I had to guess that "a line in the table" means one MSI-X vector mapped to one LPI.
+
+`domain_add` is ambiguous: the table sounds as if it adds a device or stream entry, while "`domain_add` refuses this page to the driver" sounds as if it adds a memory mapping. I had to guess that `domain_start` creates the domain and `domain_add` maps physical pages.
+
+"the driver ends in the middle of its work" is unclear. I had to guess that a driver process is killed or returns an error while its device may still have DMA in flight.
+
+"its tables" in `iommu_start` is vague. I had to guess whether this means the ITS device table and ITT only, or also the LPI configuration and pending tables in the redistributor.
+
+"`usb=foreign` says so" is unexplained. I had to guess that `foreign` means a device not assigned to the driver, and that the test expects the nucleus to refuse the assignment.
+
+<summary>
+This turn: Reviewed the AArch64 SMMUv3/ITS design in prose, separating certain failures from items needing verification.
+Session so far: One design-review response; no files or tools used.
+Issues: MSI address/data mismatch, whole ITS page exposed, stage 2 tables omitted, LPI setup incomplete, SMMU abort/LPI/driver-exit steps missing, plus several QEMU/IORT/coherency items to verify.
+Next steps: Fix the interface and isolation assumptions, add stage-2/LPI/abort/teardown details, and verify QEMU and IORT behavior against the actual test setup.
+</summary>

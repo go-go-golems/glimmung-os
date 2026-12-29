@@ -68,7 +68,8 @@ static void await_phase(u32 goal) {
 }
 
 static void launch(void) {
-    if (board.cpus != 2 || (board.mpidr[0] & 255) >= 16 ||
+    /* the second stack is in the tables of boot/virt only */
+    if (!board.ram || board.cpus != 2 || (board.mpidr[0] & 255) >= 16 ||
         (board.mpidr[1] & 255) >= 16) refuse("need two SGI targets");
     if (!gic_start(0)) refuse("GIC startup");
     interrupt_watcher = count_message;
