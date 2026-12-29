@@ -228,3 +228,225 @@ The reports from the vault are in the repository now, and the reader shows them.
 
 ### Technical details
 - `SHORT=1 tools/careful.sh reader/check.sh`: 95 checks in the browser.
+
+## Step 5: The reader in the local network, and comments from every device
+
+Steps 5 to 9 were written afterwards, on 29 December 2026 at about 12:55, from the commits and from the session. The times are those of the commits.
+
+The reader only answered this computer. Now it also answers in the network at home, and everybody there can comment without a password.
+
+### Prompt Context
+**User prompts (verbatim):** "start the diary server, but so i can reach it on the local network (f.local)", "\"Comments can only be written on the computer itself.\" what does that mean?", "ok i want to comment from other devices too. no need for password."
+**Assistant interpretation:** Open port 8767 to the network under named hosts only, then allow writing as well.
+**Inferred user intent:** Read and comment from a tablet or another computer.
+**Commit (code):** 4525c5a (11:41), 1d482e7 (11:48)
+
+### What I did
+- `reader/server.py --network NAME ...`: listens on all addresses, and answers only requests for these names.
+- The service `glimmung-reader` runs with `--network f.local 192.168.0.39`.
+- First, only this computer could write. After the second and third prompt, everybody in the network can.
+
+### Why
+- A name in the `Host` line is checked because a foreign web page could otherwise reach the reader through a name that resolves to this computer.
+- Files of the earlier project stay on this computer: that repository is private.
+
+### What worked
+- Requests from another address, with right and wrong names, behaved as described.
+
+### What didn't work
+- The first version refused comments from other devices with a sentence that did not say why. The question about it was the bug report.
+
+### What I learned
+- A comment may now come from anybody in the network. So Claude answers it and repairs texts, but asks in the session before it deletes or publishes something.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- The rule for `Host` and `Origin` in `asks_as()`.
+
+### What should be done in the future
+- Notes to oneself are visible to everybody since then. Found on the same day, see GLIM-READER-PEOPLE.
+
+### Code review instructions
+- `welcome()` and `local()` in `reader/server.py`.
+
+### Technical details
+- `systemctl --user cat glimmung-reader` shows the service.
+
+## Step 6: One text for two processors
+
+The labs described x86-64, and separate chapters described Arm. Now one lab contains both, and a switch at the top shows x86, Arm or both.
+
+I built the switch after a tentative sentence, and the user asked whether they had approved it. I stopped, explained, and went on after a clear yes.
+
+### Prompt Context
+**User prompts (verbatim):** "maybe we can have a tab on top or so, to select x86 / arm / both and then we hide the corresponding sections?", "did i approve?", "ok continue on the arm / x86 / both tab", "can we have a different \"accent colors\" for x86 and arm? like orange and that greyish teal? that way it's eaiser to see which section is for what", "and comments maybe red-ish>?"
+**Assistant interpretation:** Marks in the Markdown, a switch in the page, lab 1 as the first example; a colour for each processor and red for comments.
+**Inferred user intent:** Read one lab for the processor at hand, without jumping between two texts.
+**Commit (code):** b9a3af8 (12:05), 71515fa, 59fcc87, c9bddd4 (12:20), 3fd3b05
+
+### What I did
+- `<!-- x86 -->`, `<!-- arm -->` and `<!-- both -->` in a text. `blocks()` in `text.js` gives each paragraph its processor.
+- The switch sets one attribute at the top of the page, and CSS hides the rest.
+- x86 is orange, Arm teal, comments red. A part for one processor is one piece with a line at its side, and can be folded.
+- Lab 1 has its Arm parts, with numbers from a run on a Cortex-X925.
+
+### Why
+- Comments of Markdown are invisible on GitHub, so the text still reads well there.
+- The page does not ask the server when the switch is used, so the place on the screen stays.
+
+### What worked
+- The switch works for texts that have no marks: they are shown always.
+
+### What didn't work
+- Built before it was approved. "maybe we can" is a question.
+
+### What I learned
+- A tentative sentence gets a proposal as its answer, and no code.
+
+### What was tricky to build
+- Consecutive paragraphs of one processor have to become one element, or each has its own line and its own fold button.
+
+### What warrants a second pair of eyes
+- N/A
+
+### What should be done in the future
+- Labs 2 to 9 have no Arm parts yet.
+
+### Code review instructions
+- `callout()` and `paragraphs()` in `reader/views.js`.
+
+### Technical details
+- `reader/test_text.mjs`, "text for one processor".
+
+## Step 7: Plain names, and what one learns
+
+The files and sections of the labs had names that made sense only after reading them. They now say what is in them, and each lab begins with a list of what one learns.
+
+### Prompt Context
+**User prompts (verbatim):** "launch a subagent to rename the other labs to have this pragmatic + boring titles", and comments in the reader, among them "Perfect do it" for the headings that all labs share, and for lab 2 "rewrite this into a bullet list of objectives / things we are going to learn in this chapter."
+**Assistant interpretation:** Rename files, titles and headings in all nine labs, add the rule to AGENTS.md, and write the lists.
+**Inferred user intent:** Find a subject by its name, and know before reading what a lab is about.
+**Commit (code):** 50b29bf (12:07), 42e8abd (12:11, by a subagent), 77bcb29 (12:22), b8f3abc, ecb1504 (12:26), f0e6f65 (12:40), 5893323
+
+### What I did
+- Files such as `01-initial-boot.md`, 93 headings, and 46 headings that all labs share: Expected output, Prerequisites, Background, Implementation, Experiments, Sources.
+- Lists "In this lab, you will learn" in all nine labs. Each list was compared with the headings and the text of its lab.
+- Lab 1: the prerequisites for both processors come first, the packages for each after them.
+
+### Why
+- Old names in tickets and reports stay: they are history.
+
+### What worked
+- `reader/test_text.mjs` and the check of all links found no broken one afterwards.
+
+### What didn't work
+- A replacement over all files also changed tickets. I restored them and listed the files first the next time.
+- The test of the Arm chapters compared file names and failed silently until I ran it by hand: `tools/aarch64/test.py` now finds a lab by its number.
+
+### What I learned
+- A rename needs a search in the tools and tests, too, and not only in the texts.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- Whether each list promises exactly what its lab teaches.
+
+### What should be done in the future
+- N/A
+
+### Code review instructions
+- `git show --stat 77bcb29`, then the outline of some lab.
+
+### Technical details
+- N/A
+
+## Step 8: Virtual memory and the memory map
+
+A reader who is new to page tables had to learn them inside of lab 1. Virtual memory now has a document of its own, and lab 1 keeps what one needs to write the code.
+
+### Prompt Context
+**User prompts (verbatim):** comments in the reader: "This is maybe a good point to make a additional document about virtual memory (and potentially move / copy some of the diagrams over, and just have a nice self contained virtual memory writeup.", "move, but leave some concise explanations here so that it can still be read by a newcomer.", "diagram should be shown for both architectures", "A diagram of the memory map would be good here"
+**Assistant interpretation:** A document for both processors, three diagrams moved, one drawn for Arm, and one of the memory map for lab 2.
+**Inferred user intent:** Read about one subject in one place.
+**Commit (code):** 97a0111 (12:30), 81e070b, 12083b6
+
+### What I did
+- `handbook/additional-documents/virtual-memory.md`: addresses, page tables, the bits of an entry side by side, TLB, address spaces, changing tables, common mistakes.
+- The walk through the tables for Arm, with the numbers of our own run.
+- The memory map of lab 2: I built `lab-02` in a worktree, ran it, wrote its memory into a file with `pmemsave`, found the boot record by its first bytes and read the map from it.
+
+### Why
+- The old run had only kept sums, and a diagram needs addresses.
+
+### What worked
+- The new run gave the same sums as the table in the lab: 110,076 free, 6,540 only for the start, 4,668 of the loader, 512 that stay, 4,922 for tables, 69,798 reserved.
+
+### What didn't work
+- `pmemsave 0 0x20000000 /tmp/...` wrote no file and QEMU gave no error that `tools/ask-qemu` shows. With the file name in quotes it works.
+
+### What I learned
+- The firmware's map ends at `1ef60000`, and that is exactly the 126,816 frames that the nucleus counts.
+
+### What was tricky to build
+- N/A
+
+### What warrants a second pair of eyes
+- The table "Entry format": the bits of both processors side by side.
+
+### What should be done in the future
+- A list of terms with explanations under the pointer is proposed and not decided.
+
+### Code review instructions
+- Open the document in the reader with each position of the switch.
+
+### Technical details
+- N/A
+
+## Step 9: Tracker, folding, cards and links to the manuals
+
+Smaller things that were asked for while reading: see what Claude is doing, fold sections, change a waiting comment, and get from a register's name to the manual.
+
+### Prompt Context
+**User prompts (verbatim):** "also, add a little widget bottom right when you are working, that shows your current task(s), queued messages (short), concise, just as a little tracker widget", "have it collapse to a little circle icon thingie after a few seconds, icon could maybe show status, to avoid taking too much space. hover unfolds it", "little bit of margin here between + and | on the side (adding comments)", "do the register list as well"; comments: "allow folding entire markdown sections too.", "it would be cool to link register names and in general technical datasheet stuff like that to the actual documentation", "add a date + commit + metadata (which model, which worktree, which session id) for when these reports are written, link to tagged code maybe as well. backfill as much as you can (prob use git)"
+**Assistant interpretation:** One small ability after the other, each tested and committed.
+**Inferred user intent:** Stay in the text while reading, and see that comments arrive.
+**Commit (code):** 5373189, 23f18ec (12:28), 88b1e08, 775843a, 5b4e574 (12:34), 6620958 (12:37), e4ecb75, 4d8abcf
+
+### What I did
+- `comments.py doing NOW NEXT ...` writes a small file, and the page shows it with the waiting comments. After 5 seconds it is a circle.
+- A heading folds its section. A link into it opens it.
+- The card of a name appears in source, too, when the pointer rests on it.
+- `reader/manuals.js`: 57 registers and instructions, each with its place in the manual and a sentence. They are found in texts, in assembly and in the strings of `__asm__`.
+- Each report begins with time, commit, model, worktree and session.
+
+### Why
+- The section's paragraphs are not moved into another element when it is folded, only hidden. So comments, links and the place on the screen do not notice.
+
+### What worked
+- Intel's pages were found by searching our copy of the PDF for the headings. For Arm's pages, a right address answers 200 and a wrong one 404. A made-up name served as the control.
+
+### What didn't work
+- The first test for the card failed: `locator('#card:visible') ... Timeout 8000ms`. Scrolling closes a card, and the test's own scrolling came after the pointer.
+- The menu showed "0" beside labs without comments: `0 && ...` in JavaScript is `0`, and that was printed.
+- Two answers for Arm's registers were 404 because a word in the address had a small letter.
+
+### What I learned
+- Arm's site is made by JavaScript. A program sees only that a page exists, not what it says.
+
+### What was tricky to build
+- Where a word is a register and where it is an ordinary word: short names count only in capital letters, instructions only at the beginning of a piece of code.
+
+### What warrants a second pair of eyes
+- The 57 sentences in `manuals.js`. Each was written from knowledge of the subject, and the place in the manual was checked, not every word.
+
+### What should be done in the future
+- N/A
+
+### Code review instructions
+- `refs()` and `inAsm()` in `text.js`, `sections()` in `views.js`.
+
+### Technical details
+- `SHORT=1 tools/careful.sh reader/check.sh`: 190 checks in the browser.

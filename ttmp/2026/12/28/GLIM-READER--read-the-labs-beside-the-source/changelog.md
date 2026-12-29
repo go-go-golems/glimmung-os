@@ -23,3 +23,7 @@ The reports from the Obsidian vault are in `reports/`, unchanged, and the reader
 ## 2026-12-28
 
 READMEs in `nucleus/`, `monitor/`, `lib/`, `tools/` and `reader/`. All four reports are in `reports/`. The browser's test waits until its server knows the names.
+
+## 2026-12-29
+
+29 December: the reader in the network, a switch for x86 and Arm, folding, tracker, links to the manuals, plain names in the labs, an additional document about virtual memory. The diary's steps 5 to 9 were written afterwards.
