@@ -2,9 +2,15 @@
 
 In lab 1 you removed one line from the loader, and the machine restarted
 without a word. Something had gone wrong, the processor knew exactly what, and
-nobody was listening. In this lab the nucleus learns to listen. Afterwards a
-null pointer produces a report with the instruction, the reason and the line of
-source code.
+nobody was listening.
+
+In this lab, you will learn:
+
+- what the processor does when an instruction fails, and what it puts on the stack
+- how to set up the IDT, the GDT and the TSS
+- how to write the code that receives all 256 exceptions and interrupts
+- how to print a crash report with the instruction, the reason and the line of source code
+- why some exceptions need a stack of their own
 
 ## Expected output
 

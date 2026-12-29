@@ -2,8 +2,15 @@
 
 Lab 3 ends with a good report on the serial port. The laptop has no serial
 port. When the nucleus crashes there, nobody sees the report, and after the
-restart it is gone. In this lab the nucleus stores a small record in a place
-that survives the restart, and the loader shows it at the next start.
+restart it is gone.
+
+In this lab, you will learn:
+
+- which places keep data across a restart, and why we use a variable of the firmware
+- how to call the firmware while the kernel is running
+- what belongs in a crash record, and how to recognize a damaged one
+- how the loader shows the record at the next start
+- how to keep a kernel that always crashes from restarting forever
 
 ## Expected output
 

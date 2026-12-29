@@ -3,7 +3,15 @@
 The reports of lab 4 come after the crash. While a kernel is running, you cannot
 ask it anything, and if it stands still without a crash, you learn nothing at
 all. A debugger inside the kernel would share its fate. So you start a second
-kernel beside it, on a processor of its own and in memory of its own.
+kernel beside it, the **monitor**.
+
+In this lab, you will learn:
+
+- how to divide processors and memory between two kernels
+- how to find the machine's processors, and how to start one of them
+- how a processor gets from its first instruction in 16-bit mode to 64-bit code
+- how one kernel can load and start another one
+- how the monitor reads the nucleus's log from its memory
 
 ## Expected output
 

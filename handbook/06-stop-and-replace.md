@@ -2,9 +2,15 @@
 
 A crash is the friendly kind of failure: the processor itself says that
 something is wrong. A kernel that waits forever for something that never comes
-does nothing wrong. No trap occurs, no report is written. In this lab the
-monitor stops such a kernel, finds out where it stands and puts a new one in its
-place, without restarting the machine.
+does nothing wrong. No trap occurs, no report is written.
+
+In this lab, you will learn:
+
+- how to interrupt a processor that has switched interrupts off
+- how the monitor and the nucleus agree that a processor is held
+- how to find out in which function a held processor stands, and who called it
+- when a processor must not be interrupted
+- how to replace a kernel without restarting the machine
 
 ## Expected output
 

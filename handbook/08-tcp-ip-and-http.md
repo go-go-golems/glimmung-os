@@ -1,10 +1,18 @@
 # Lab 8: TCP/IP and HTTP
 
-Lab 7 ended with a question that nobody answered. In this lab the monitor
-answers it, and then everything that is needed until a program on another
-computer can ask: what runs, where does it stand, what does its memory contain?
-It can also send a new nucleus, which then runs a tenth of a second later. From
-now on this is how we work on the nucleus.
+Lab 7 ended with a question from the network that nobody answered. At the end of
+this lab, a program on another computer can ask the monitor what runs, where it
+stands and what its memory contains. It can also send a new nucleus, which then
+runs a tenth of a second later. From now on this is how we work on the nucleus.
+
+In this lab, you will learn:
+
+- how ARP, IP, TCP and HTTP build on each other
+- how to answer an ARP request, and how to compute a checksum
+- how TCP numbers its bytes, and what happens when a packet is lost
+- how to write a small HTTP server, and how to protect it with a key
+- how to send a new nucleus over the network and start it
+- how to find the cause when a network connection works, but slowly
 
 ## Expected output
 

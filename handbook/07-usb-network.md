@@ -3,8 +3,15 @@
 So far our machine only talks through a log. In lab 6 the orders for the
 monitor stood in a file on the card, and each new order needed a restart. A
 developer wants to ask from another computer, so the monitor needs a network.
-In this lab it finds a network adapter at the USB, starts it, and shows the
-first bytes that arrive from outside.
+
+In this lab, you will learn:
+
+- how to find a device on the PCI bus, and how to reach its registers
+- how a device reads and writes memory by itself (DMA)
+- how a driver and a USB controller exchange work through rings in memory
+- how to set up a USB device, here a network adapter
+- how to read an Ethernet frame, byte by byte
+- how to measure the speed of the processor's clock
 
 ## Expected output
 

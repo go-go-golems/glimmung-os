@@ -1,9 +1,16 @@
 # Lab 9: Monitor web page
 
-Since lab 8 you can ask the monitor everything, one question at a time. In this
-lab it gets a page that asks by itself and shows the answers together: what the
-nucleus does, its log, where each processor stands. The page lies inside of the
-monitor. Nothing has to be installed, and no other server is needed.
+Since lab 8 you can ask the monitor everything, one question at a time. Now it
+gets a page that asks by itself and shows the answers together: what the nucleus
+does, its log, where each processor stands.
+
+In this lab, you will learn:
+
+- how to build files into a kernel and serve them, without another server
+- how the page gets the access key, and how it does not become visible to others
+- how to show a log safely that may contain anything
+- how to show the names of functions and variables for addresses
+- how to stop, start and configure the nucleus from the page
 
 ## Expected output
 
