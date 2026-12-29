@@ -425,16 +425,21 @@ export const rich = (text, ctx = {}) =>
 export const frontLines = ls =>
   ls[0] === '---' ? ls.indexOf('---', 1) + 1 : 0;
 // A document, block by block. A comment has nothing hidden: neither lines at
-// its top nor <!-- -->
+// its top nor <!-- -->. Some of these say for which processor the text is from there
+// on: <!-- x86 -->, <!-- arm --> and <!-- both -->
 export function blocks(text, comment) {
   const out = [],
     ls = text.split('\n');
-  let i = comment ? 0 : frontLines(ls);
-  const add = (kind, a, more) => out.push({ kind, a: a + 1, b: i, ...more });
+  let i = comment ? 0 : frontLines(ls),
+    only = '';
+  const add = (kind, a, more) =>
+    out.push({ kind, a: a + 1, b: i, ...(only && { only }), ...more });
   while (i < ls.length) {
     const a = i,
       l = ls[i];
     if (!l.trim() || (!comment && /^<!--.*-->\s*$/.test(l))) {
+      const m = /^<!-- (x86|arm|both) -->/.exec(l);
+      if (m) only = m[1] === 'both' ? '' : m[1];
       i++;
       continue;
     }

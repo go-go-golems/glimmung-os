@@ -343,8 +343,12 @@ export function drawDoc(v, f, labs) {
 // some paragraphs, or on words in them
 function paragraphs(v, box, f, ctx) {
   const key = 'doc:' + f.path,
-    els = blocks(f.text).map(b => {
-      const d = make('div', 'blk ' + b.kind, blockHTML(b, ctx)),
+    els = blocks(f.text).map((b, i, all) => {
+      // text for one processor. The first paragraph of such a part has its name
+      const only = !b.only
+          ? ''
+          : ` only-${b.only}${all[i - 1]?.only === b.only ? '' : ' begins'}`,
+        d = make('div', 'blk ' + b.kind + only, blockHTML(b, ctx)),
         add = button('+', 'add', () => v.ask(d, d).focus());
       add.setAttribute('aria-label', 'Comment on this paragraph');
       d.dataset.a = b.a;

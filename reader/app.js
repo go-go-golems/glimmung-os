@@ -397,6 +397,21 @@ $('#theme').onclick = () => {
 };
 theme(store.get('theme'));
 
+// ---- the processor: parts of a text can be for one of them (blocks() in text.js)
+function cpu(which) {
+  root.dataset.cpu = which;
+  $$('#cpu button').forEach(b =>
+    b.setAttribute('aria-pressed', b.dataset.cpu === which),
+  );
+}
+$('#cpu').onclick = e => {
+  const which = e.target.dataset.cpu;
+  if (!which) return;
+  cpu(which);
+  store.set('cpu', which);
+};
+cpu(store.get('cpu') || 'both');
+
 // ---- the card of a name
 const card = $('#card');
 let soon = 0;

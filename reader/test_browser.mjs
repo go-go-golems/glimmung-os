@@ -93,6 +93,23 @@ async function reading() {
   await p.goto(AT + '/name/boot/image.c/map');
   await p.locator('.name .uses tr').first().waitFor();
   await picture(p, 'name');
+  // one lab for two processors
+  const shown = async () => [
+    await p.locator('.blk.only-arm:visible').count(),
+    await p.locator('.blk.only-x86:visible').count(),
+  ];
+  await p.goto(AT + '/lab/01-the-first-line');
+  await p.locator('.blk.only-arm').first().waitFor();
+  const [arm, x86] = await shown();
+  check(arm > 0 && x86 > 0, 'at first the text for both is there');
+  await p.locator('#cpu button', { hasText: 'x86' }).click();
+  check(`${await shown()}` === `0,${x86}`, 'x86 hides what is for Arm');
+  await p.locator('#cpu button', { hasText: 'Arm' }).click();
+  check(`${await shown()}` === `${arm},0`, 'and the other way round');
+  await p.reload();
+  await p.locator('.blk.only-arm').first().waitFor();
+  check(`${await shown()}` === `${arm},0`, 'the choice is remembered');
+  await p.locator('#cpu button', { hasText: 'Both' }).click();
   // find a name, by the keyboard
   await p.keyboard.press('/');
   await p.keyboard.type('kernel_main');

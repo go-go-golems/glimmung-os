@@ -8,6 +8,8 @@ and stops. But from then on every instruction is yours.
 
 ## What you will see
 
+<!-- x86 -->
+
 ```text
 $ tools/build.sh
 build.sh: out/card/EFI/BOOT/BOOTX64.EFI, 9216 bytes
@@ -20,17 +22,43 @@ nucleus: boot 0, 1 processors
 nucleus: end of run
 ```
 
+<!-- arm -->
+
+```text
+$ python3 tools/aarch64/build.py
+$ UEFI=1 tools/aarch64/qemu.sh trial=tidy
+loader: Glimmung OS
+loader: 1 processors, GIC at 8000000 and 80a0000, timer 27, PSCI by HVC
+loader: PCI at 4010000000, SMMU at 0, ITS at 8080000
+loader: nucleus.elf, 79192 bytes, goes to 7c199000 and starts at ffffffff80000000
+nucleus: build 2d5a8a5505054c5e
+nucleus: boot 1, start 1, 1 processors, 39 ms after the loader began
+nucleus: 260063 of 524288 frames are free, 1015 MiB
+trial tidy: 260063 frames are free
+nucleus: 1 processors run programs
+nucleus: end of run, 260063 frames are free
+```
+
+This is the version of today, and not that of this lab. So it says more than you
+will need: later labs explain free frames, and devices such as the SMMU. The lines
+for this lab are the fourth and the fifth.
+
+<!-- both -->
+
 Two programs speak here. The line that begins with `loader:` twice is printed
 with the help of the firmware. When the first `nucleus:` line appears, the
 firmware is gone.
 
-Follow one thing through the whole lab: the number `b0f67d64b34b9ed6`. It is
+Follow one thing through the whole lab: the number `b0f67d64b34b9ed6`, or on Arm
+`2d5a8a5505054c5e`. It is
 the **build ID**, a hash that the linker computes over the finished kernel and
 stores inside it. Your number will differ, because your kernel differs. By the
 end you can say where these eight bytes were in the file, where they are in
 memory, and how the processor found them.
 
 ## Before you start
+
+<!-- x86 -->
 
 You need a computer with Linux and an Intel or AMD processor. On Ubuntu, this
 installs everything that the labs use:
@@ -57,6 +85,23 @@ test -w /dev/kvm && echo yes
 If that does not say `yes`, run `sudo usermod -aG kvm $USER`, log out and in
 again, and repeat the test. If the file `/dev/kvm` does not exist,
 virtualization is switched off in your computer's firmware settings.
+
+<!-- arm -->
+
+For the parts about Arm, any computer with Linux will do. If its processor is one
+from Intel or AMD, QEMU reads each Arm instruction and does what an Arm processor
+would do. On a computer with an Arm processor, the script uses that one, by KVM.
+
+```sh
+sudo apt install qemu-system-arm qemu-efi-aarch64 clang lld llvm mtools unzip python3
+```
+
+**You write this lab's files for Intel, and read and run the version for Arm.** The
+folder that you prepare below has the source as it was at the end of this lab, and
+there was no version for Arm yet. So run the commands for Arm in the repository
+itself.
+
+<!-- both -->
 
 Now prepare a folder to work in. Run this in the folder of this repository, and
 it makes a new one beside it:
@@ -87,6 +132,19 @@ the file
 ```text
 EFI/BOOT/BOOTX64.EFI
 ```
+
+<!-- arm -->
+
+For an Arm processor the same section of the specification has another name:
+
+```text
+EFI/BOOT/BOOTAA64.EFI
+```
+
+Both of our loaders are compiled from the same `boot/uefi/main.c`. What each
+processor needs for itself is in `boot/uefi/x86_64.c` and `boot/uefi/aarch64.c`.
+
+<!-- both -->
 
 It loads this file into memory and calls it like a function. That is the whole
 trick of starting an operating system: put a file with this name in the right
@@ -127,6 +185,8 @@ and the kernel decides what is in them. Memory is translated in pieces of 4096
 bytes, called **pages**. Our kernel is linked for `ffffffff80000000`, and the
 loader writes tables that translate this address to wherever the kernel really
 is.
+
+<!-- x86 -->
 
 Here is one translation, read from a running machine. The build ID is stored at
 the virtual address `ffffffff80001218`. The processor cuts this number into
@@ -175,6 +235,53 @@ The last entry in our example has bit 63 set (`8…`) and bit 1 clear
 (`…021`): the build ID can be neither changed nor executed. Bit 5 is set in all
 four entries. The processor sets it when it uses an entry.
 
+<!-- arm -->
+
+An Arm processor cuts the address into the same four pieces. This is the build ID
+from the log for Arm, at `ffffffff8000d458`:
+
+```text
+ ffffffff8000d458
+ = 1111111111111111 111111111 111111110 000000000 000001101 010001011000
+   which root       511       510       0         13        0x458
+                    table 1   table 2   table 3   table 4   place in the page
+```
+
+The first 16 bits have a use here. There are two first tables, each with a register
+for its address. TTBR1 is for addresses that begin with ones, such as those of the
+kernel. TTBR0 is for addresses that begin with zeros.
+
+| Table at | Entry | Contents | Meaning |
+|---|---|---|---|
+| `7c418000` (TTBR1) | 511 | `200000007c41a003` | the next table is at `7c41a000` |
+| `7c41a000` | 510 | `200000007c41b003` | the next table is at `7c41b000` |
+| `7c41b000` | 0 | `200000007c41c003` | the next table is at `7c41c000` |
+| `7c41c000` | 13 | `006000007c1a6787` | the page is at `7c1a6000` |
+
+And at `7c1a6000 + 458` there it is:
+
+```text
+7c1a6458: 0x2d 0x5a 0x8a 0x55 0x05 0x05 0x4c 0x5e
+```
+
+The idea of an entry is the same, an address and some bits for the rights. The bits
+are different ones:
+
+| Bit | Name here | Meaning if it is 1 |
+|---|---|---|
+| 0 | `PRESENT` | The entry is valid. |
+| 1 | | It leads to a table or, in the last table, to a page. If it is 0, the entry stands for 2 MiB at once. |
+| 7 | `PTE_READ_ONLY` | The page may **not** be changed. |
+| 10 | `PTE_USED` | The entry has been used. If it is 0, the first use is an error. |
+| 53, 54 | `PTE_NO_KERNEL_RUN`, `PTE_NO_USER_RUN` | The kernel, or a program, may not execute instructions in this page. |
+
+Look at bit 7. On Intel a 1 *allows* writing, and here a 1 *forbids* it. So our
+kernel never sets such a bit directly. It calls `page_entry(address, MAP_WRITE)`,
+and `arch/x86_64/paging.h` and `arch/aarch64/paging.h` each make their own bits of
+it.
+
+<!-- both -->
+
 ### The processor remembers translations
 
 This walk costs four reads from memory, and it would be necessary for every
@@ -192,14 +299,28 @@ page tables: the processor does not notice when you change an entry in memory.
 It may go on using the old translation from its TLB. There are two ways to tell
 it ([section 5.10.4.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3308)):
 
+<!-- x86 -->
+
 | Instruction | What it removes from the TLB |
 |---|---|
 | `invlpg ADDRESS` | the translation of this one page |
 | `mov ..., %cr3` | all translations, except for pages that are marked as global. We never mark any. |
 
+<!-- arm -->
+
+| Instruction | What it removes from the TLB |
+|---|---|
+| `tlbi vmalle1` | all translations of this processor for the kernel and its programs |
+
+There are others for a single page. We have not needed them yet.
+
+<!-- both -->
+
 In the other direction nothing can be relied on either: the processor may forget
 a translation at any time, and it may remember one for an address that no
 program has used yet.
+
+<!-- x86 -->
 
 Our loader needs neither of these precautions. It writes its tables completely
 before the processor uses them, and loading CR3 removes what was remembered of
@@ -207,6 +328,13 @@ the firmware's tables. In lab 2 the kernel changes to its second set of tables,
 again by loading CR3. If the old translations stayed, a null pointer would
 still work for a while, and we would search for that mistake in the wrong
 place.
+
+<!-- arm -->
+
+On Arm, writing a new address into TTBR0 or TTBR1 removes nothing. So the loader
+says `tlbi vmalle1` itself, in `boot/uefi/aarch64/enter.S`.
+
+<!-- both -->
 
 ### Where the loader gets both numbers from
 
@@ -224,8 +352,8 @@ whole way, before we look at the parts:
    physical address.
 5. It copies the kernel there.
 6. It writes page tables that connect the two addresses.
-7. It leaves the firmware, puts the address of the first table into CR3 and
-   jumps to the virtual address.
+7. It leaves the firmware, puts the address of the first table into CR3 (on Arm:
+   of two first tables into TTBR0 and TTBR1) and jumps to the virtual address.
 
 ```mermaid Who does what until the kernel's first instruction. The numbers are from the log above.
 sequenceDiagram
@@ -317,6 +445,15 @@ physical address without any preparation. Our tables have no effect until the
 loader puts the address of the first one into CR3. The code is `map` in
 `boot/image.c`, and you write it in step 3.
 
+<!-- arm -->
+
+On Arm the specification leaves it open whether tables are in use while the
+firmware is there. If they are, they translate every address to itself as well
+([section 2.3.6](https://uefi.org/specs/UEFI/2.10/02_Overview.html#aarch64-platforms)).
+So the loader can write in the same way.
+
+<!-- both -->
+
 ### What the kernel sees
 
 The boot record's header file `boot/bootinfo.h` fixes what is where for the
@@ -342,6 +479,8 @@ quietly overwriting something else.
 
 ### The instruction after the switch
 
+<!-- x86 -->
+
 The loader's last act is to load CR3 with its new tables and jump into the
 kernel. Between those two instructions lies a trap. Look at the order:
 
@@ -354,6 +493,36 @@ jmp  *%2
 The loader itself runs at a low address, where the firmware put it. From the
 moment CR3 changes, that address too is translated with the new tables. If they
 do not contain it, the processor cannot fetch the next instruction.
+
+<!-- arm -->
+
+On Arm the same trap is there, and one more. Two registers say what the bits of an
+entry mean and how long an address is (MAIR and TCR). They must not change while
+tables are in use. So `boot/uefi/aarch64/enter.S` switches the translation off,
+writes all four registers, and switches it on again. This is the middle part,
+shortened:
+
+```asm
+	msr	sctlr_el1, x5		/* translation off */
+	isb
+	mov	x6, #0xff00
+	msr	mair_el1, x6		/* what the bits mean */
+	msr	tcr_el1, x2		/* how long an address is */
+	msr	ttbr0_el1, x0		/* firmware_tables */
+	msr	ttbr1_el1, x1		/* tables */
+```
+
+In between, every address is a physical one. The code goes on all the same, because
+its address means the same place in the firmware's tables, without tables, and in
+our `firmware_tables`.
+
+Without translation the processor does not use its cache for data either. What the
+loader has just written may still be only there. So it sends all of it to memory
+before (`clean` in `boot/uefi/aarch64.c`). **No test of ours can show whether this
+is right:** the simulator has no caches, and on the Arm computer that we use, a
+mistake there stayed without effect.
+
+<!-- both -->
 
 So the loader builds two sets of tables. Both contain everything the kernel
 sees. The first one, `firmware_tables`, also translates every low address to
@@ -396,6 +565,8 @@ the specification. Look things up in it when you need them.
 
 This is the state in which the loader hands over, whatever kernel it is:
 
+<!-- x86 -->
+
 | What | Value |
 |---|---|
 | RDI | the boot record's **physical** address |
@@ -403,6 +574,18 @@ This is the state in which the loader hands over, whatever kernel it is:
 | CR3 | the first set of page tables, `firmware_tables` |
 | interrupts | off |
 | the instruction to begin with | the entry address in the kernel's file |
+
+<!-- arm -->
+
+| What | Value |
+|---|---|
+| x0 | the boot record's **physical** address |
+| SP | nothing. The kernel's first instructions set it to `STACK_TOP` |
+| TTBR0, TTBR1 | `firmware_tables` for low addresses, `tables` for those of the kernel |
+| interrupts | off |
+| the instruction to begin with | the entry address in the kernel's file |
+
+<!-- both -->
 
 ### Step 1: The kernel
 
@@ -437,6 +620,8 @@ SECTIONS {
 }
 ```
 
+<!-- x86 -->
+
 `arch/x86_64/entry.S` has the first instructions. The loader leaves the boot
 record's address in the register RDI, which is where C code compiled for our
 kernel expects its first argument. So the assembly has nothing to do but call
@@ -453,6 +638,15 @@ start:
 	hlt
 	jmp	1b
 ```
+
+<!-- arm -->
+
+The version for Arm is `boot/uefi/aarch64/start.S`. The address arrives in x0, and
+that is also where C code for Arm expects its first argument. These instructions
+have a little more to do: they set the stack, and they empty TTBR0, so that a null
+pointer is noticed from the beginning.
+
+<!-- both -->
 
 `nucleus/main.c` is the kernel. Write `kernel_main(u64 record)` so that it
 
@@ -477,7 +671,11 @@ which lab 4 and the monitor will use.
 Where does `serial_write()` send the bytes? Not to the firmware. The loader has
 ended the firmware's services, so from here on the kernel talks to the devices
 itself. A **serial port** is about the simplest device there is: a chip that
-sends one byte after the other over a wire. On a PC the first one has been at
+sends one byte after the other over a wire.
+
+<!-- x86 -->
+
+On a PC the first one has been at
 the same place since 1981. Its registers are not in memory but in a second,
 small address space, the **I/O ports**, which only the instructions `in` and
 `out` reach ([Intel manual, volume 1, section
@@ -488,6 +686,22 @@ For each byte, `arch/x86_64/serial.c` does this:
 in  3fd      wait until bit 5 is set: the chip can take another byte
 out 3f8      the byte
 ```
+
+<!-- arm -->
+
+Arm has no I/O ports. The registers of a device are at addresses like memory. The
+chip is another one, a PL011, and the loader finds its address in a table of the
+firmware: `9000000` in QEMU. For each byte, `arch/aarch64/serial.c` does this:
+
+```text
+read  9000018    wait until bit 5 is 0: the chip can take another byte
+write 9000000    the byte
+```
+
+Again the same bit with the opposite meaning. There a 1 says "there is room", and
+here it says "I am full".
+
+<!-- both -->
 
 At the other end of the wire is the simulator. `tools/qemu.sh` starts it with
 `-serial file:out/run/main/serial.txt`, so each byte that our kernel writes to
@@ -632,9 +846,11 @@ allow bit 63 in page tables (register EFER, bit 11)
 load CR3, set the stack pointer, jump
 ```
 
-Two lines need an explanation. The map is read twice, because building the
+Some lines need an explanation. The map is read twice, because building the
 tables needs it, but allocating the tables changes it. That is harmless: an
 allocation changes how the memory is divided and not where memory exists.
+
+<!-- x86 -->
 
 And EFER ([section
 2.2.1](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215)):
@@ -642,6 +858,12 @@ a processor treats bit 63 of an entry as an error unless this register allows
 it. The simulator's firmware had already set it. We set it anyway. Devloop once
 relied on a register bit that the simulator's firmware sets and the laptop's
 does not, and that mistake shows only on the laptop.
+
+<!-- arm -->
+
+On Arm the bits 53 and 54 need no permission.
+
+<!-- both -->
 
 Build it, run it, then run the checks:
 
@@ -658,7 +880,11 @@ head -c 6000 out/card/nucleus.elf >out/half && cp out/half out/card/nucleus.elf
 tools/qemu.sh
 ```
 
-**2. Find your own build ID in memory.** Leave the machine standing and repeat
+**2. Find your own build ID in memory.**
+
+<!-- x86 -->
+
+Leave the machine standing and repeat
 the walk from above with your own numbers. Start with CR3:
 
 ```sh
@@ -671,6 +897,24 @@ tools/ask-qemu "xp /1xg 0x1bfddff8"     # CR3 + 511 * 8, eight bytes
 `xp` reads physical memory. `x` reads virtual memory with the machine's
 current tables, so you can check your result: `tools/ask-qemu "x /8xb
 0xffffffff80001218"`. End the machine with `tools/ask-qemu quit`.
+
+<!-- arm -->
+
+QEMU does not print TTBR1, so you cannot begin the walk by yourself on Arm. But it
+can do the walk for you. The number that `llvm-nm` prints is the beginning of the
+note, and the build ID is `10` bytes (16) behind it:
+
+```sh
+python3 tools/aarch64/build.py
+llvm-nm out/arm64/card/nucleus.elf | grep build_id_note
+UEFI=1 KEEP=1 WAIT=300 RUN=arm tools/aarch64/qemu.sh trial=tidy &
+RUN=arm tools/ask-qemu "gva2gpa 0xffffffff8000d458"      # where is it?
+RUN=arm tools/ask-qemu "x /8xb 0xffffffff8000d458"       # and what is there?
+```
+
+`RUN=arm tools/ask-qemu quit` ends the machine.
+
+<!-- both -->
 
 **3. Remove the low addresses.** In `build_tables`, delete the line that maps
 the first 4 GiB in `firmware_tables`. What will the log say? Decide before you
@@ -685,6 +929,8 @@ run it.
 3. Two builds have the same build ID. What do you know about them?
 4. In experiment 3 the machine went through an error, and nobody reported it.
    What would have to exist for that?
+5. Somebody writes only an address and the bits for "valid, a page" into the last
+   table: `7c1a6003` on Arm, `1c1dd001` on Intel. May the kernel change that page?
 
 ## How we know
 
@@ -692,6 +938,16 @@ run it.
   28 December 2026, in QEMU 8.2.2 with KVM and the firmware OVMF.
 - `tests/run.sh` starts the real kernel and three damaged ones: half a file, a
   text file and no file.
+
+<!-- arm -->
+
+- The log for Arm is from 28 December 2026, and the walk through its page tables from
+  the day after, with the same build, by KVM on a Cortex-X925 with QEMU 10.2.1. TTBR1
+  was read with a debugger. The bits are from the "Arm Architecture Reference Manual
+  for A-profile", "VMSAv8-64 translation table format descriptors".
+
+<!-- both -->
+
 - The format of page-table entries is from the *Intel 64 and IA-32
   Architectures Software Developer's Manual* (325462-093US), volume 3A,
   [section 5.5](https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3280),
@@ -752,3 +1008,6 @@ a row makes the processor give up and reset the machine.
 4. A table of our own that says which function to call for each kind of error,
    at an address that is always mapped. That is lab 3. But first the kernel
    needs to know which memory it may use.
+5. On Intel it may not: the bit that allows it is missing. On Arm nothing forbids
+   it. Still, the first use is an error there, because bit 10 is missing, too. A
+   forgotten bit takes a right away on one processor and gives it on the other.

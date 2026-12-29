@@ -20,6 +20,9 @@ and write comments. Only the source of devloop is not shown to them.
 - **Labs, reports, tickets, diaries and commits**, from the files of this
   repository. A page that is open follows when its file changes.
 - **The source**, as it is now or as it was at the end of each lab.
+- **A switch: x86, Arm or both.** Parts of a text can be for one processor. In the
+  Markdown file they begin with a line `<!-- x86 -->` or `<!-- arm -->` and end with
+  `<!-- both -->`. Elsewhere, such as on GitHub, everything is shown.
 - **Comments.** Click on the number of a line, or on the `+` beside a paragraph.
   Drag over several numbers for several lines.
 - **Notes** to yourself. They are private and nobody answers them.

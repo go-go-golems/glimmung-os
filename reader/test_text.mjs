@@ -44,6 +44,14 @@ known.files = [
 ];
 known.old = ['devloop/loader.c', 'devloop/kernel/main.c', 'devloop/build.sh'];
 
+// ---- text for one processor
+same(
+  blocks('a\n\n<!-- arm -->\n\nb\n\n```\nc\n```\n\n<!-- both -->\nd')
+    .map(b => b.kind + (b.only ? ':' + b.only : ''))
+    .join(' '),
+  'p p:arm code:arm p',
+);
+
 // ---- Markdown
 same(
   one('a **b `c` d** and *it* 2*3*4'),

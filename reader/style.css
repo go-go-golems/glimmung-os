@@ -262,6 +262,47 @@ details[open] > summary::before {
   font: 400 12px/1.5 var(--code);
 }
 
+/* ---- for one processor only ---- */
+[data-cpu='x86'] .only-arm,
+[data-cpu='arm'] .only-x86 {
+  display: none !important;
+}
+.blk:is(.only-arm, .only-x86) {
+  border-left: 2px solid var(--line);
+  padding-left: 14px;
+  margin-left: -16px;
+}
+.blk.begins::before {
+  content: 'Arm';
+  display: block;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--quiet);
+}
+.blk.only-x86.begins::before {
+  content: 'x86';
+}
+.switch {
+  flex: none;
+  display: flex;
+  margin-right: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  overflow: hidden;
+}
+.switch button {
+  padding: 3px 9px;
+  border: 0;
+  background: none;
+  color: var(--quiet);
+  font: inherit;
+  cursor: pointer;
+}
+.switch button[aria-pressed='true'] {
+  background: color-mix(in srgb, var(--link) 12%, transparent);
+  color: var(--link);
+}
+
 /* ---- tiles, placed by dock.js ---- */
 #dock {
   flex: 1;
