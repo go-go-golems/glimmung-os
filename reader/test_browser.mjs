@@ -150,6 +150,15 @@ async function reading() {
   await p.evaluate(() => (location.hash = 'tlb'));
   await p.locator('.blk h3', { hasText: 'TLB' }).waitFor();
   check((await inner.count()) === before, 'a link into it opens it');
+  // a register has a card, and leads to the manual
+  const cr3 = p.locator('.prose .reg[data-reg="CR3"]:visible').first();
+  await cr3.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(200);
+  await cr3.hover();
+  await p.locator('#card a', { hasText: 'Intel manual, page' }).waitFor();
+  check(/#page=\d+$/.test(await cr3.getAttribute('href')), 'CR3 has its page');
+  await p.mouse.move(5, 5);
+  await p.locator('#card').waitFor({ state: 'hidden' });
   // find a name, by the keyboard
   await p.keyboard.press('/');
   await p.keyboard.type('kernel_main');

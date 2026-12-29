@@ -19,6 +19,7 @@ PARTS = (
     "app.html",
     "colors.css",
     "style.css",
+    "manuals.js",
     "text.js",
     "diagrams.js",
     "vendor/mermaid.min.js",

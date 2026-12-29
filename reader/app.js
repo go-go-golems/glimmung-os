@@ -8,6 +8,7 @@ import {
   commitsHTML,
   diaryHTML,
   homeHTML,
+  manualHTML,
   nameHTML,
   reportsHTML,
   ticketHTML,
@@ -459,16 +460,16 @@ async function showCard(a) {
   const id = a.dataset.id,
     v = viewOf(a),
     at = a.dataset.at ?? v?.at ?? '',
-    q = new URLSearchParams({ id, ...(at && !id.startsWith(OLD) && { at }) });
+    q = new URLSearchParams({ id: id || '', ...(at && !id?.startsWith(OLD) && { at }) });
   let n;
   try {
-    n = await get('/api/name?' + q);
+    n = !a.dataset.reg && (await get('/api/name?' + q));
   } catch {
     return;
   }
   if (!a.isConnected) return;
   const r = a.getBoundingClientRect();
-  card.innerHTML = nameHTML(n, false);
+  card.innerHTML = n ? nameHTML(n, false) : manualHTML(a.dataset.reg);
   if (v) card.dataset.from = v.key;
   card.hidden = false;
   card.scrollTop = 0;
@@ -486,7 +487,7 @@ async function showCard(a) {
 }
 // The card of a name appears if the pointer rests on it, in a text and in source
 document.addEventListener('pointerover', e => {
-  const a = e.target.closest?.('[data-id]:is(a, .nm)'),
+  const a = e.target.closest?.('[data-id]:is(a, .nm), .reg'),
     here = a?.closest('.prose, .lines');
   if (card.contains(e.target)) return clearTimeout(soon);
   clearTimeout(soon);
@@ -503,6 +504,11 @@ document.addEventListener(
 
 // ---- the mouse and the keyboard
 document.addEventListener('click', e => {
+  const r = e.target.closest?.('.lines .reg');
+  if (r && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.button) {
+    e.preventDefault();
+    return showCard(r);
+  }
   const a = e.target.closest?.(LINK + ', .nm');
   if (!a) return card.contains(e.target) || hideCard();
   if (e.ctrlKey || e.metaKey || e.shiftKey || e.button) return;

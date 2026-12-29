@@ -639,6 +639,17 @@ details[open] > summary::before {
 :is(code, .lines) .c {
   color: var(--note);
 }
+/* a register or an instruction: quieter than other links, there are many */
+.prose .reg,
+.reg {
+  color: inherit;
+  text-decoration: underline dotted;
+  text-decoration-color: var(--quiet);
+  text-underline-offset: 3px;
+}
+.reg:hover {
+  color: var(--link);
+}
 .nm:hover {
   text-decoration: underline;
   text-decoration-color: var(--link);
@@ -1103,6 +1114,9 @@ mermaid-picture svg {
   border: 1px solid var(--line);
   border-radius: 6px;
   box-shadow: 0 6px 28px rgb(0 0 0 / 0.14);
+}
+#card p a {
+  color: var(--link);
 }
 #card h3,
 .name h3 {

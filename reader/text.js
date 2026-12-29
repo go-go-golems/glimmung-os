@@ -7,6 +7,7 @@
 //   at       the lab whose source it talks about, such as lab-01, or ''
 //   meaning  {word: {id, path, line, kind}} for names of our source
 //   old      the same for names that only devloop has
+import { instruction, manual, register } from './manuals.js';
 export const known = { files: [], old: [], tagged: {} };
 export const OLD = 'devloop/';
 
@@ -117,11 +118,25 @@ function refs(text, ctx, code, old) {
       n,
     );
   }
+  // registers, and instructions at the beginning of a piece of code
+  for (const m of text.matchAll(/\b[A-Z][A-Z\d_]+\b/g))
+    if (register(m[0]))
+      add(m.index, m.index + m[0].length, '', { manual: register(m[0]) });
+  if (code)
+    for (const m of text.matchAll(/(?<=^|; ?)[a-z]+\d?(?![\w(.\/-])/g))
+      if (instruction(m[0]))
+        add(m.index, m.index + m[0].length, '', { manual: m[0] });
   out.sort((x, y) => x[0] - y[0]);
   return out.filter((x, i) => !i || x[0] >= out[i - 1][1]);
 }
+// a register or an instruction: to the manual, in a window of its own
+const reg = name =>
+  `<a class="reg" data-reg="${name}" href="${esc(manual(name).url)}"` +
+  ' target="_blank" rel="noopener noreferrer">';
 const open = ([, , url, n], ctx, cls = '') =>
-  `<a data-in${cls} href="${esc(url)}"${
+  n?.manual
+    ? reg(n.manual)
+    : `<a data-in${cls} href="${esc(url)}"${
     n ? ` data-id="${esc(n.id)}" data-at="${esc(ctx.at || '')}"` : ''
   }>`;
 function linked(text, ctx, code, old) {
@@ -295,7 +310,27 @@ export function highlight(text, lang, ctx, f = {}) {
         w,
         '</a>',
       );
-    put('', w, '');
+    const before = text.slice(from, i),
+      r =
+        (lang === 'asm' || lang === 'c') && /_el\d$/i.test(w)
+          ? register(w)
+          : lang === 'asm' && /(^|[:;])\s*$/.test(before) && instruction(w);
+    put(r ? reg(r) : '', w, r ? '</a>' : '');
+  };
+  // the instructions in the strings of __asm__
+  const inAsm = (s, o) => {
+    let at = 0;
+    const NAMES =
+      /(?<=%%)cr\d\b|\b[a-z]\w*_el\d\b|(?<=^"|; ?|\\[nt])[a-z]+\d?(?![\w(])/g;
+    for (const m of s.matchAll(NAMES)) {
+      const r =
+        register(m[0]) || register(m[0].toUpperCase()) || instruction(m[0]);
+      if (!r) continue;
+      put(o, s.slice(at, m.index), '</span>');
+      put(o + reg(r), m[0], '</a></span>');
+      at = m.index + m[0].length;
+    }
+    put(o, s.slice(at), '</span>');
   };
   let i = 0,
     plain = '';
@@ -327,6 +362,14 @@ export function highlight(text, lang, ctx, f = {}) {
           m[0],
           '</a></span>',
         );
+      else if (
+        lang === 'c' &&
+        cls === 's' &&
+        text.lastIndexOf('__asm__', i) > text.lastIndexOf(');', i)
+      )
+        inAsm(m[0], o);
+      else if (lang === 'asm' && cls === 'k' && /^%cr\d$/.test(m[0]))
+        put(o + reg(register(m[0].slice(1).toUpperCase())), m[0], '</a></span>');
       else put(o, m[0], '</span>');
       step(m[0]);
       continue outer;

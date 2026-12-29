@@ -51,6 +51,28 @@ same(
 );
 same(one('> a'), '<blockquote><p>a</p></blockquote>');
 
+// ---- registers and instructions lead to the manuals
+const regs = h =>
+    [...h.matchAll(/data-reg="(\w+)"/g)].map(m => m[1]).join(' '),
+  regsIn = (text, lang) =>
+    regs(highlight(text, lang, { path: 'boot/image.c' }).join(''));
+same(
+  regs(one('CR3, TTBR1, `ttbr1`, `cli; hlt`, hlt, `EFER`')),
+  'CR3 TTBR1_EL1 cli hlt EFER',
+);
+same(regs(one('[CR3](https://example.org) and XCR3, `at`')), '');
+same(
+  regsIn('a:\tcli\n\tmov %rax, %cr3\n\tmsr vbar_el1, x0', 'asm'),
+  'cli CR3 VBAR_EL1',
+);
+same(
+  regsIn(
+    '__asm__ volatile("mov %0, %%cr2; hlt"); f("cli"); READ(esr_el1, x);',
+    'c',
+  ),
+  'CR2 hlt ESR_EL1',
+);
+
 // ---- text for one processor
 same(
   blocks('a\n\n<!-- arm -->\n\nb\n\n```\nc\n```\n\n<!-- both -->\nd')

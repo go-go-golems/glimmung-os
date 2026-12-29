@@ -1,5 +1,6 @@
 // pages.js — the pages about the work, as HTML made from what the server sends:
 // the labs, tickets, diaries, commits, and the page of a name.
+import { manual } from './manuals.js';
 import {
   esc,
   nameURL,
@@ -324,6 +325,19 @@ function byFile(uses) {
   return [...out];
 }
 // all: the page of the name; otherwise the card beside a word
+// the card of a register or an instruction
+export function manualHTML(name) {
+  const { url, what, from } = manual(name);
+  return (
+    tag('h3', {}, esc(name)) +
+    tag('p', {}, esc(what)) +
+    tag(
+      'p',
+      {},
+      tag('a', { href: url, target: '_blank', rel: 'noopener noreferrer' }, from),
+    )
+  );
+}
 export function nameHTML(n, all) {
   const at = n.at,
     here = (p, l, text) => link(srcURL(p, l, 0, at), text),
