@@ -135,7 +135,13 @@ EFI/BOOT/BOOTX64.EFI
 
 <!-- arm -->
 
-For an Arm processor the same section of the specification has another name:
+A computer with an Arm processor can have UEFI, too. Then everything here is the
+same: the partition, the folder and the way in which the file is started. Laptops and
+servers usually have it, and so does the firmware that QEMU uses for Arm. Phones and
+many small boards do not. They start in ways of their own, and our loader would not
+run there.
+
+Only the name of the file is another one. The same section of the specification says:
 
 ```text
 EFI/BOOT/BOOTAA64.EFI
