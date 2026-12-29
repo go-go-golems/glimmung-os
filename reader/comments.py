@@ -40,7 +40,8 @@ def show(t, context=6):
         print("--- on the words: " + t["sel"])
     for m in t["messages"]:
         at = time.strftime("%H:%M", time.localtime(m["ts"]))
-        print(f"--- {WHO.get(m['author'], m['author'])}, {at}\n{m['text']}")
+        name = f" ({m['name']})" if m["name"] else ""
+        print(f"--- {WHO.get(m['author'], m['author'])}{name}, {at}\n{m['text']}")
     print()
 
 

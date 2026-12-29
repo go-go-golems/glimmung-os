@@ -189,6 +189,58 @@ async function reading() {
   await p.close();
 }
 
+// ---- two people: names, and what each may change and see
+async function people() {
+  const [a, b] = await Promise.all(
+    [1300, 700].map(async width => {
+      const c = await browser.newContext({ viewport: { width, height: 800 } }),
+        p = watch(await c.newPage());
+      await p.goto(AT + '/lab/02-physical-memory');
+      await p.locator('.blk h2').first().waitFor();
+      return p;
+    }),
+  );
+  const write = async (p, text, name) => {
+    const k = p.locator('.blk.p').first();
+    await k.hover();
+    await k.locator('.add').click();
+    if (name) await p.locator('.write .name').fill(name);
+    await p.locator('.write textarea').fill(text);
+    await p.locator('.write .primary').click();
+    await p.locator('.msg', { hasText: text }).waitFor();
+  };
+  await write(a, 'Is this from Ann?', 'Ann');
+  const there = b.locator('.msg', { hasText: 'Is this from Ann?' });
+  await there.waitFor();
+  check(/^Ann /.test(await there.innerText()), 'a comment has a name');
+  check((await there.locator('.edit').count()) === 0, 'only Ann can change it');
+  const here = a.locator('.msg', { hasText: 'Is this from Ann?' });
+  check(/^You /.test(await here.innerText()), 'for Ann it is her own');
+  check((await here.locator('.edit').count()) === 1, 'and she can change it');
+  // the name, by the circle at the top
+  await b.locator('#people .me').click();
+  await b.locator('.menu.who input').fill('  Bob   B. ');
+  await b.locator('.menu.who .primary').click();
+  await b.locator('#people .me[title="You are Bob B."]').waitFor();
+  await write(b, 'And this from Bob?');
+  await a.locator('.msg', { hasText: /^Bob B\. / }).waitFor();
+  // a note is for its author only
+  const all = p => p.evaluate(() => fetch('/api/threads').then(r => r.json()));
+  await a.evaluate(() =>
+    fetch('/api/threads', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ kind: 'note', text: 'secret', path: 'README.md' }),
+    }),
+  );
+  const notes = async p =>
+    (await all(p)).filter(t => t.messages[0].text === 'secret').length;
+  check((await notes(a)) === 1, 'Ann has her note');
+  check((await notes(b)) === 0, 'and Bob has not');
+  await picture(a, 'people');
+  await Promise.all([a, b].map(p => p.context().close()));
+}
+
 // ---- comments: on lines, on a paragraph; an answer; notes; a draft
 async function talking() {
   const c = await browser.newContext({
@@ -321,7 +373,10 @@ async function pages() {
 
 const safely = f =>
   f().catch(e => bad.push(`${f.name}: ${e.message.slice(0, 500)}`));
-await Promise.all([reading, talking, pages].map(safely));
+// ONLY=people runs one of them. people comes last: it adds comments
+const only = f => !process.env.ONLY || process.env.ONLY === f.name;
+await Promise.all([reading, talking, pages].filter(only).map(safely));
+if (only(people)) await safely(people);
 await browser.close();
 server.kill();
 if (bad.length) console.log(bad.join('\n'));

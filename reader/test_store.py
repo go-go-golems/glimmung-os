@@ -69,6 +69,47 @@ assert not store.withdraw(i, only)  # of another thread
 assert store.withdraw(j, only) and g(j) is None
 assert store.withdraw(j, only, False) and g(j)["waiting"]
 
+# people: only the author changes a message; without a person, anybody does
+ann, bob = store.public("a" * 32), store.public("b" * 32)
+k = store.new_thread("mine", person=ann)
+m = g(k)["messages"][0]
+assert m["person"] == ann and m["name"] is None
+assert store.person(ann)["name"] == ""
+store.name_person(ann, "Ann", 3)
+assert g(k)["messages"][0]["name"] == "Ann"
+assert not store.edit(k, m["id"], "x", bob)
+assert not store.edit(k, m["id"], "x")
+assert not store.withdraw(k, m["id"], True, bob)
+assert store.edit(k, m["id"], "changed", ann)
+assert store.withdraw(k, m["id"], True, ann)
+assert store.edit(j, only, "y", bob)
+
+# a file from before keeps everything, and there is a copy of it
+import sqlite3
+old = os.path.join(os.environ["READER_PRIVATE"], "old")
+os.makedirs(old)
+one = sqlite3.connect(os.path.join(old, "comments.db"))
+one.executescript(store.SCHEMA.replace(
+    "DEFAULT 0,     -- taken back before an answer\n  person TEXT);",
+    "DEFAULT 0);") + "PRAGMA user_version = 1;")
+one.execute("INSERT INTO threads (id, kind, ts) VALUES ('t1', 'comment', 1)")
+one.execute("INSERT INTO messages (thread, author, text, ts)"
+            " VALUES ('t1', 'reader', 'kept', 1)")
+one.commit()
+one.close()
+new, store.FOLDER = store.FOLDER, old
+was, store.FILE = store.FILE, os.path.join(old, "comments.db")
+ts = [threading.Thread(target=store.threads) for _ in range(6)]
+[t.start() for t in ts]
+[t.join() for t in ts]
+assert store.threads()[0]["messages"][0]["text"] == "kept"
+store.message("t1", "again", "reader", ann)
+assert store.threads()[0]["messages"][1]["person"] == ann
+copy = sqlite3.connect(os.path.join(old, "comments-1.db"))
+assert copy.execute("SELECT text FROM messages").fetchall() == [("kept",)]
+assert copy.execute("PRAGMA user_version").fetchone()[0] == 1
+store.FOLDER, store.FILE = new, was
+
 # a comment follows its lines when others are added above them, and says so
 # when they are gone
 was = ["int a;", "int start(void) {", "    return 7;", "}", "int b;"]

@@ -9,7 +9,7 @@ With --network f.local, other computers can use it under that name, without a
 password: whoever is in this network can read and write comments. They do not
 see the source of devloop, which is private."""
 
-import argparse, json, os, re, threading, time
+import argparse, json, os, re, secrets, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, unquote, urlsplit
 import names, project, store, tree
@@ -28,6 +28,7 @@ PARTS = (
     "pages.js",
     "files.js",
     "threads.js",
+    "people.js",
     "views.js",
     "app.js",
 )
@@ -77,13 +78,13 @@ def located(path, lines, ts):
     return out
 
 
-def file(path, at, base):
+def file(path, at, base, who, local):
     if not tree.known(path, at):
         raise Wrong(404, "There is no such file.")
     old = path.startswith(tree.OLD)
     lines = tree.lines(path, at)
     text = "\n".join(lines)
-    ts = meant(located(path, lines, store.threads()))
+    ts = meant(located(path, lines, visible(store.threads(), who, local)))
     out = {
         "path": path,
         "at": at or "",
@@ -194,7 +195,35 @@ def work():
             "dirty": len(dirty)}
 
 
-def new_thread(d):
+def visible(ts, who, local):
+    """The threads that this person may see, with "mine" at their own messages.
+    A note belongs to its author. One without a person is from before, and stays on
+    this computer."""
+    return [
+        {**t, "messages": [
+            {**m, "mine": bool(who) and m["person"] == who}
+            for m in t["messages"]]}
+        for t in ts
+        if t["kind"] == "comment" or (
+            local if t["messages"][0]["person"] is None
+            else t["messages"][0]["person"] == who)
+    ]
+
+
+def new_name(who, d):
+    name = " ".join(str(d.get("name") or "").split())[:40]
+    colour = d.get("colour")
+    if not who:
+        raise Wrong(400, "Load the page again first.")
+    if not name:
+        raise Wrong(400, "A name needs at least one letter.")
+    if not isinstance(colour, int) or not 0 <= colour < store.COLOURS:
+        colour = store.person(who)["colour"]
+    store.name_person(who, name, colour)
+    return store.person(who)
+
+
+def new_thread(d, who):
     text, note = str(d.get("text") or "").strip(), d.get("kind") == "note"
     path, line, end = d.get("path") or None, d.get("line"), d.get("end")
     at, lines = d.get("at") or None, None
@@ -222,20 +251,22 @@ def new_thread(d):
     title = str(d.get("title") or "")[:200] if url else ""
     return {"id": store.new_thread(
         text, "reader", path, line, end, lines, at or tree.head(), sel,
-        "note" if note else "comment", url or None, title or None)}
+        "note" if note else "comment", url or None, title or None, who)}
 
 
-def on_thread(i, act, d):
+def on_thread(i, act, d, who, local):
     text = str(d.get("text") or "").strip()
-    kind = next((t["kind"] for t in store.threads() if t["id"] == i), "")
+    kind = next((t["kind"] for t in visible(store.threads(), who, local)
+                 if t["id"] == i), "")
     if act == "withdraw" and isinstance(d.get("id"), int):
-        if not store.withdraw(i, d["id"], bool(d.get("value", True))):
-            raise Wrong(409, "It has been answered meanwhile.")
+        if not store.withdraw(i, d["id"], bool(d.get("value", True)),
+                              who):
+            raise Wrong(409, "It is not yours, or has been answered.")
     elif kind == "comment" and act == "edit" and isinstance(d.get("id"), int):
         if not text:
             raise Wrong(400, "Nothing to save.")
-        if not store.edit(i, d["id"], text):
-            raise Wrong(409, "It has been answered meanwhile.")
+        if not store.edit(i, d["id"], text, who):
+            raise Wrong(409, "It is not yours, or has been answered.")
     elif kind == "note" and act == "edit":
         store.edit_note(i, text)
     elif kind == "note" and act == "delete":
@@ -243,7 +274,7 @@ def on_thread(i, act, d):
     elif kind == "comment" and act == "resolve":
         store.resolve(i, bool(d.get("value", True)))
     elif kind == "comment" and act == "message" and text:
-        store.message(i, text, "reader")
+        store.message(i, text, "reader", who)
     else:
         raise Wrong(400, "Nothing to save.")
     return {"ok": True}
@@ -266,6 +297,10 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-cache")
         self.send_header("X-Content-Type-Options", "nosniff")
+        if kind.startswith("text/html") and not self.who():
+            self.send_header(
+                "Set-Cookie", f"reader={secrets.token_hex(16)}; Path=/;"
+                " HttpOnly; SameSite=Strict; Max-Age=31536000")
         self.send_header("Content-Security-Policy", "default-src 'self';"
                          " img-src 'self' data:; frame-ancestors 'none';"
                          " style-src 'self' 'unsafe-inline'")
@@ -290,6 +325,12 @@ class Handler(BaseHTTPRequestHandler):
         """Anybody can write any name into a request, so the address counts."""
         return self.client_address[0] == "127.0.0.1" and self.asks_as(
             ("127.0.0.1", "localhost"))
+
+    def who(self):
+        """The public id of the person, from the cookie of their browser."""
+        m = re.search(r"(?:^|; )reader=([0-9a-f]{32})(?:;|$)",
+                      self.headers.get("Cookie") or "")
+        return m and store.public(m[1])
 
     def welcome(self):
         return self.local() or self.asks_as(self.network)
@@ -333,9 +374,12 @@ class Handler(BaseHTTPRequestHandler):
             if any(v.startswith(tree.OLD) for vs in q.values() for v in vs):
                 raise Wrong(403, "This is only shown on the computer itself.")
         if p == "/api/state":
-            return state(base, q.get("path", []))
+            who = self.who()
+            return {**state(base, q.get("path", [])),
+                    "me": store.person(who) if who else None}
         if p == "/api/file":
-            return file(one.get("path", ""), at, base)
+            return file(one.get("path", ""), at, base, self.who(),
+                        self.local())
         if p == "/api/name":
             return name(one.get("id", ""), at)
         if p == "/api/find":
@@ -347,7 +391,8 @@ class Handler(BaseHTTPRequestHandler):
         if p == "/api/files":
             return tree.files(at)
         if p == "/api/threads":
-            return meant(store.threads()[::-1])
+            return meant(visible(store.threads(), self.who(),
+                                 self.local())[::-1])
         if p == "/api/commit" and (c := tree.commit(one.get("id", ""))):
             return c
         raise Wrong(404, "There is no such thing.")
@@ -396,11 +441,13 @@ class Handler(BaseHTTPRequestHandler):
                 raise Wrong(403, "This is only shown on the computer itself.")
             p = urlsplit(self.path).path
             if p == "/api/threads":
-                return self.send(new_thread(d))
+                return self.send(new_thread(d, self.who()))
+            if p == "/api/me":
+                return self.send(new_name(self.who(), d))
             m = re.fullmatch(r"/api/threads/([0-9a-f]+)/(\w+)", p)
             if not m:
                 raise Wrong(404, "There is no such thing.")
-            self.send(on_thread(m[1], m[2], d))
+            self.send(on_thread(m[1], m[2], d, self.who(), self.local()))
         except Wrong as x:
             self.send({"error": x.args[1]}, code=x.args[0])
 

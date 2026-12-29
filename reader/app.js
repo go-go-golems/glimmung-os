@@ -14,6 +14,7 @@ import {
   ticketHTML,
   ticketsHTML,
 } from './pages.js';
+import { app as people, drawPeople, me } from './people.js';
 import { OLD, esc, known, rawURL, srcURL, tag } from './text.js';
 import {
   app as talk,
@@ -240,6 +241,7 @@ async function once() {
   const was = state;
   state = await get('/api/state?base=' + base());
   known.files = state.files;
+  drawPeople(state);
   bar();
   drawFiles();
   if (!was) return;
@@ -663,7 +665,9 @@ const dock = makeDock($('#dock'), {
     ),
 });
 
+people.refresh = refresh;
 Object.assign(talk, {
+  me: () => me,
   open,
   refresh,
   counts: () => state && bar(),

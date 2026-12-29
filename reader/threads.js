@@ -3,7 +3,7 @@
 import { $, $$, button, make, post, store, toast } from './dom.js';
 import { esc, rich, srcURL, tag, when } from './text.js';
 
-// app.js puts these in: open(url), refresh(), counts()
+// app.js puts these in: open(url), refresh(), counts(), me(): {id, name, colour}
 export const app = {};
 
 // ---- answers that have been read, kept in the browser
@@ -26,6 +26,8 @@ const eye = new IntersectionObserver(es => {
 
 // ---- one thread
 const claude = m => m.author === 'claude';
+const whose = m =>
+  claude(m) ? 'Claude' : m.mine ? 'You' : m.name || (m.person ? 'Guest' : 'Reader');
 const place = t => t.path.split('/').pop() + (t.line ? ':' + t.line : '');
 export const threadURL = t =>
   t.url ||
@@ -130,14 +132,14 @@ function fill(e, t, where) {
       .map((m, i) => {
         const id = t.id + ':' + m.id,
           fresh = claude(m) && isNew(id),
-          back = t.waiting && i > lastAnswer;
+          back = t.waiting && i > lastAnswer && (m.mine || !m.person);
         return tag(
           'div.msg.' + m.author,
           { 'data-u': fresh && id },
           tag(
             'span.who',
             {},
-            tag('b', {}, claude(m) ? 'Claude' : 'You'),
+            tag('b', { class: m.person && 'person-' + m.colour }, esc(whose(m))),
             ' ' + esc(when(m.ts)),
             fresh && ' ' + tag('b.wait', {}, 'New'),
             back &&
@@ -262,19 +264,27 @@ export function composer(host, key, name, send, gone) {
     name === 'Save note'
       ? 'A note to yourself'
       : 'Ask a question or leave a comment';
-  const w = make(
-    'form',
-    'write',
-    tag('textarea.field', { 'aria-label': name, placeholder: hint }) +
-      tag(
-        'div.act',
-        {},
-        tag('button.btn.primary', {}, esc(name)),
-        tag('button.btn', { type: 'button' }, 'Cancel'),
-        tag('span.dim', {}, 'Ctrl+Enter sends'),
-        tag('span.wait', { role: 'alert' }),
-      ),
-  );
+  // who has no name yet can say it here
+  const ask = name !== 'Save note' && app.me && !app.me()?.name,
+    w = make(
+      'form',
+      'write',
+      tag('textarea.field', { 'aria-label': name, placeholder: hint }) +
+        tag(
+          'div.act',
+          {},
+          ask &&
+            tag('input.field.name', {
+              'aria-label': 'Your name',
+              placeholder: 'Your name',
+              maxlength: 40,
+            }),
+          tag('button.btn.primary', {}, esc(name)),
+          tag('button.btn', { type: 'button' }, 'Cancel'),
+          tag('span.dim', {}, 'Ctrl+Enter sends'),
+          tag('span.wait', { role: 'alert' }),
+        ),
+    );
   const ta = $('textarea', w),
     [ok, no] = $$('button', w),
     end = () => {
@@ -295,6 +305,8 @@ export function composer(host, key, name, send, gone) {
     if (!ta.value.trim() || ok.disabled) return;
     ok.disabled = true;
     try {
+      const said = $('.name', w)?.value.trim();
+      if (said) await post('/api/me', { name: said });
       await send(ta.value.trim());
       end();
       app.refresh();
