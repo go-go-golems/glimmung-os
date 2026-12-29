@@ -337,6 +337,31 @@ export function drawDoc(v, f, labs) {
       ),
     );
   }
+  // a report says when it was written, about which state, and by whom
+  if (meta.commit)
+    box.append(
+      make(
+        'p',
+        'eyebrow',
+        [
+          esc((meta.written || meta.created || '').slice(0, 16).replace('T', ', ')),
+          tag(
+            'a',
+            { 'data-in': true, href: '/commit/' + encodeURIComponent(meta.commit) },
+            'commit ' + esc(meta.commit),
+          ),
+          esc(meta.model || ''),
+          meta.session &&
+            tag(
+              'span',
+              { title: `Session ${meta.session} in ${meta.worktree}` },
+              'session ' + esc(meta.session.slice(0, 8)),
+            ),
+        ]
+          .filter(Boolean)
+          .join(' · '),
+      ),
+    );
   sc.append(box);
   const all = paragraphs(v, box, f, ctx),
     heads = all.filter(b => /^h[23]$/.test(b.kind));

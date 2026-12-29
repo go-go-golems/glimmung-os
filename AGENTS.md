@@ -58,7 +58,10 @@ Manuel, 28 December 2026: "this is greenfield [...] Progress over caution, hones
 5. **When the ticket is closed**: `docmgr doctor --ticket GLIM-NAME`, and a project report for the Obsidian vault
    (`/home/manuel/code/wesen/go-go-golems/go-go-parc`, skill `obsidian-vault-writing`). Put an unchanged copy into `reports/`, as
    `NN-the-title-in-small-letters.md`, and its pictures into `reports/_assets/`. The reader shows it and finds it by this name when
-   another report links to it.
+   another report links to it. Its first lines say where it comes from: `written` (date, time and zone), `commit` (the state of
+   the code that it describes) and `code` (the address of that commit on GitHub), `branch`, `worktree`, `model` and `session` (the
+   ID of the Claude Code session, which is the name of its log). A report about a lab also links to the lab's tag. Manuel,
+   29 December 2026.
 
 Changes to a milestone's scope or order go into the roadmap guide in the same piece of work.
 
