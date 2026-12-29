@@ -93,6 +93,21 @@ u64 frame_take(struct frames *f) {
     return 0;
 }
 
+u64 frames_take(struct frames *f, u64 n) {
+    for (u64 first = n; first + n <= f->count; first += n) {
+        u64 i = 0;
+        while (i < n && !frame_is_taken(f, (first + i) * PAGE)) i++;
+        if (i < n) continue;
+        for (i = first; i < first + n; i++) {
+            f->taken[i / 64] |= 1ull << i % 64;
+            f->free--;
+            event(EVENT_TAKE, i * PAGE, f->free);
+        }
+        return first * PAGE;
+    }
+    return 0;
+}
+
 int frame_give(struct frames *f, u64 physical) {
     u64 n = physical / PAGE;
     if (!n || n >= f->count || !frame_is_taken(f, physical)) return 0;

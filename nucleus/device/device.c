@@ -1,6 +1,7 @@
 /* device.c — see device.h */
 #include "device.h"
 #include "../../arch/cpu.h"
+#include "../../arch/device.h"
 #include "../../arch/paging.h"
 #include "../../lib/kernel/log.h"
 #include "interrupt.h"
@@ -25,10 +26,10 @@ static struct device {
 static const struct boot_info *boot;
 
 static u32 read(volatile u8 *c, u32 field) {
-    return *(volatile u32 *)(c + field);
+    return device_read(c + field);
 }
 static void command(struct device *d, u32 bits) {
-    *(volatile u16 *)(d->configuration + COMMAND) = (u16)bits;
+    device_write16(d->configuration + COMMAND, (u16)bits);
     (void)read(d->configuration, COMMAND); /* and it has arrived there */
 }
 
@@ -58,14 +59,13 @@ static void all_quiet(void) {
         if ((u16)read(c, MAKER) == 0xffff || is_kept(n) || class == DISPLAY ||
             (class == BRIDGE && behind))
             continue;
-        volatile u16 *command = (volatile u16 *)(c + COMMAND);
-        *command = (u16)(*command & ~USES_MEMORY);
+        device_write16(c + COMMAND, (u16)(read(c, COMMAND) & ~USES_MEMORY));
         (void)read(c, COMMAND);
     }
 }
 
 static const char *limit_devices(void) {
-    if (!space_show_kernel(boot->iommu, boot->iommu, PAGE))
+    if (!space_show_kernel(boot->iommu, boot->iommu, iommu_bytes))
         return "the registers of the IOMMU cannot be shown";
     all_quiet();
     const char *wrong = iommu_start((void *)(DIRECT + boot->iommu));
@@ -117,11 +117,12 @@ i64 device_registers(struct process *p, struct object *o, u64 at) {
     /* how large they are: write ones, and see which bits stay */
     volatile u32 *base = (volatile u32 *)(d->configuration + BASE);
     command(d, 0);
-    u32 low = base[0], high = (low & 6) == 4 ? base[1] : 0;
+    u32 low = device_read(&base[0]),
+        high = (low & 6) == 4 ? device_read(&base[1]) : 0;
     if (low & 1) return WRONG_STATE; /* it has ports, not memory */
-    base[0] = ~0u;
-    u64 bytes = (u64)(~(base[0] & ~15u) + 1u);
-    base[0] = low;
+    device_write(&base[0], ~0u);
+    u64 bytes = (u64)(~(device_read(&base[0]) & ~15u) + 1u);
+    device_write(&base[0], low);
     command(d, ANSWERS | NO_OLD_INTERRUPTS);
     bytes = ROUND_UP(bytes, PAGE);
     return space_lend(&p->space, at, ((u64)high << 32 | low) & ~15ull, bytes,
@@ -170,18 +171,19 @@ static void messages(struct device *d, int on) {
     /* in the upper half of the first word (sections 6.8.1.3 and 6.8.2.3) */
     enum { MSI_ON = 1 << 16, HOW_MANY = 7 << 20 };
     const u32 on_bit = d->in_table ? 1u << 31 : MSI_ON;
-    u32 v = d->messages[0] & ~(on_bit | (d->in_table ? 1u << 30 : HOW_MANY));
-    d->messages[0] = v | (on ? on_bit : 0);
-    (void)d->messages[0]; /* and it has arrived there */
+    u32 v = device_read(d->messages) & ~(on_bit | (d->in_table ? 1u << 30 : HOW_MANY));
+    device_write(d->messages, v | (on ? on_bit : 0));
+    (void)device_read(d->messages); /* and it has arrived there */
 }
 
 /* the first entry of the table of MSI-X, or 0 */
 static volatile u32 *first_message(struct device *d) {
-    u32 where = d->messages[1];
+    u32 where = device_read(&d->messages[1]);
     volatile u32 *base =
         (volatile u32 *)(d->configuration + BASE) + (where & 7);
-    u64 high = (base[0] & 6) == 4 ? base[1] : 0;
-    u64 at = (high << 32 | (base[0] & ~15u)) + (where & ~7u);
+    u32 low = device_read(&base[0]);
+    u64 high = (low & 6) == 4 ? device_read(&base[1]) : 0;
+    u64 at = (high << 32 | (low & ~15u)) + (where & ~7u);
     /* It can be at any address, so it gets a place where the devices of bus 1
      * would be, which we do not look at. */
     u64 place = boot->pci + (256 + (u64)(d - devices)) * PAGE;
@@ -209,13 +211,15 @@ i64 device_interrupt(struct process *p, struct object *o) {
     if (d->in_table) {
         volatile u32 *entry = first_message(d);
         if (!entry) return NO_ROOM;
-        entry[0] = interrupt_address(n);
-        entry[1] = entry[2] = 0;
-        entry[3] &= ~1u; /* the others stay masked, as after a reset */
+        device_write(&entry[0], interrupt_address(n));
+        device_write(&entry[1], 0);
+        device_write(&entry[2], 0);
+        device_write(&entry[3], device_read(&entry[3]) & ~1u); /* the others stay masked, as after a reset */
     } else {
-        m[1] = interrupt_address(n);
-        if (m[0] & WIDE) m[2] = 0;
-        *(volatile u16 *)&m[m[0] & WIDE ? 3 : 2] = 0;
+        int wide = (device_read(m) & WIDE) != 0;
+        device_write(&m[1], interrupt_address(n));
+        if (wide) device_write(&m[2], 0);
+        device_write16(&m[wide ? 3 : 2], 0);
     }
     messages(d, 1);
     return interrupt_open(p, trap);

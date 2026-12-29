@@ -1,9 +1,12 @@
 /* iommu.c — see iommu.h. The section numbers are those of "Intel Virtualization
  * Technology for Directed I/O". The order of the steps is devloop's
  * (kernel/iommu.c at 945fc73), where it has worked on the laptop. */
-#include "iommu.h"
+#include "../device/iommu.h"
 #include "../../arch/cpu.h"
+#include "../../arch/device.h"
 #include "../memory/frames.h"
+
+const u64 iommu_bytes = PAGE;
 
 enum { /* chapter 11 */
     CAN = 0x08, MORE = 0x10, COMMAND = 0x18, STATUS = 0x1c, ROOT = 0x20,
@@ -21,10 +24,10 @@ static volatile u32 *answer; /* the unit writes here how far it is */
 static u32 tail, asked, command, flush_needed, stuck;
 static u32 levels; /* of tables: 3 or 4. The laptop's unit has only 4 */
 
-static u32 get(u32 at) { return *(volatile u32 *)(unit + at); }
-static u64 get64(u32 at) { return *(volatile u64 *)(unit + at); }
-static void set(u32 at, u32 v) { *(volatile u32 *)(unit + at) = v; }
-static void set64(u32 at, u64 v) { *(volatile u64 *)(unit + at) = v; }
+static u32 get(u32 at) { return device_read(unit + at); }
+static u64 get64(u32 at) { return device_read64(unit + at); }
+static void set(u32 at, u32 v) { device_write(unit + at, v); }
+static void set64(u32 at, u64 v) { device_write64(unit + at, v); }
 
 /* Some units do not look into the caches of the processor when they read their
  * tables (bit 0 of MORE). Then each change has to go to memory. */
@@ -139,6 +142,11 @@ const char *iommu_on(void) {
 int iommu_works(void) { return unit && command & TRANSLATE && !stuck; }
 
 /* ---- lines for interrupts (section 9.9) ---- */
+/* The tables of a device do not count for addresses from FEE00000 on. */
+u32 interrupt_address(u32 n) {
+    enum { BY_TABLE = 1 << 4, WITH_BYTES = 1 << 3 };
+    return 0xfee00000 | n << 5 | BY_TABLE | WITH_BYTES;
+}
 int interrupt_allow(u32 n, u16 device, u32 trap, u32 processor) {
     enum { VALID = 1, ONLY_THIS_DEVICE = 1 << 18 };
     if (n >= LINES) return 0;

@@ -29,6 +29,9 @@ int frames_agree(const struct frames *f, const struct boot_info *boot,
 /* The physical address of a frame that nobody else has, or 0: none is left.
  * Its contents are whatever they were. */
 u64 frame_take(struct frames *f);
+/* The first of n frames that lie together, at a multiple of their size, or 0. n is a
+ * power of 2. For tables of devices, which are larger than a page. */
+u64 frames_take(struct frames *f, u64 n);
 /* 0 if this frame is not taken: then somebody gave it back twice. */
 int frame_give(struct frames *f, u64 physical);
 int frame_is_taken(const struct frames *f, u64 physical);

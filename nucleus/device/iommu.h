@@ -1,11 +1,14 @@
-/* iommu.h — which memory a device can reach. The unit (Intel calls it VT-d)
- * stands between the devices and the memory and translates every address with
+/* iommu.h — which memory a device can reach. The unit (Intel calls it VT-d, and Arm
+ * SMMU) stands between the devices and the memory and translates every address with
  * tables of the device. A device without tables reaches nothing.
  *
  * A device gets each page at the address at which its driver sees it. So the
- * driver can give its own pointers to the device. */
+ * driver can give its own pointers to the device. The two kinds are in
+ * ../x86_64/iommu.c, and in smmu.c and its.c in ../aarch64. */
 #pragma once
 #include "../../boot/bootinfo.h"
+
+extern const u64 iommu_bytes; /* so many of its registers have to be shown */
 
 /* registers: of the unit, as the nucleus sees them. A nucleus before us may
  * have left it on. The devices of all programs have to be quiet now. 0, or why
@@ -14,9 +17,8 @@ const char *iommu_start(volatile u8 *registers);
 /* This device reaches everything, as without a unit: the monitor drives it.
  * After iommu_start and before iommu_on. 0: that is not possible. */
 int iommu_let_pass(u16 device);
-/* A device causes an interrupt by writing 4 bytes to an address from FEE00000
- * on. Its tables do not count there. So there is another table, with a line for
- * each interrupt that is allowed, and the unit refuses all others. Line n
+/* A device causes an interrupt by writing 4 bytes to an address. There is a table
+ * with a line for each interrupt that is allowed, and all others are refused. Line n
  * belongs to this device from now on and causes this trap on this processor. 0:
  * the unit has not said that it knows. */
 enum { LINES = 256 };
@@ -24,10 +26,7 @@ int interrupt_allow(u32 n, u16 device, u32 trap, u32 processor);
 /* When this returns 1, no interrupt of this line is on its way any more. */
 int interrupt_forbid(u32 n);
 /* What a device has to write to for line n. The bytes are 0. */
-static inline u32 interrupt_address(u32 n) {
-    enum { BY_TABLE = 1 << 4, WITH_BYTES = 1 << 3 };
-    return 0xfee00000 | n << 5 | BY_TABLE | WITH_BYTES;
-}
+u32 interrupt_address(u32 n);
 
 /* From here on it translates, and looks at interrupts. */
 const char *iommu_on(void);

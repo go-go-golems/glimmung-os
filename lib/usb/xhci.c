@@ -4,6 +4,7 @@
  * specification, are from devloop, where they have worked on the laptop. */
 #include "xhci.h"
 #include "../../arch/cpu.h"
+#include "../../arch/device.h"
 
 enum { SLOTS = 64, ENDPOINTS = 32 };
 
@@ -37,8 +38,8 @@ static u32 next_event, event_cycle;
 u32 usb_new_slot;
 u64 usb_difference;
 
-static u32 get(volatile u8 *at) { return *(volatile u32 *)at; }
-static void set(volatile u8 *at, u32 v) { *(volatile u32 *)at = v; }
+static u32 get(volatile u8 *at) { return device_read(at); }
+static void set(volatile u8 *at, u32 v) { device_write(at, v); }
 static void set_address(volatile u8 *at, u64 v) {
     set(at, (u32)v);
     set(at + 4, (u32)(v >> 32));
@@ -167,7 +168,9 @@ void usb_attach(u32 slot, void *contexts) {
 void usb_attach_ring(u32 slot, u32 endpoint, struct ring *r) {
     rings[slot][endpoint] = r;
 }
-void usb_ring_bell(u32 slot, u32 endpoint) { bells[slot] = endpoint; }
+void usb_ring_bell(u32 slot, u32 endpoint) {
+    device_write(&bells[slot], endpoint);
+}
 u32 usb_context_bytes(void) { return context_bytes; }
 
 /* ---- ports (section 5.4.8) ---- */
