@@ -60,7 +60,7 @@ if "lab-01" in tree.tags() and names.units("lab-01"):
     assert sum(i.endswith("/memcpy") for i in n.names) == 1
     # a symbol of the linker script, and a label that only C uses
     m = n.meaning("build_id_note and struct boot_info, with nonsense")
-    assert m["build_id_note"]["path"] == "arch/kernel.ld"
+    assert m["build_id_note"]["path"] == "arch/x86_64/kernel.ld"
     assert m["boot_info"]["kind"] == "type" and "nonsense" not in m
     files, beside = project.lab_files("lab-01")
     assert any(f[0] == "boot/image.c" for f in files), files
