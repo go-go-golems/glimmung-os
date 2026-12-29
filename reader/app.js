@@ -484,15 +484,16 @@ async function showCard(a) {
   card.style.left =
     Math.max(8, Math.min(r.left, innerWidth - card.offsetWidth - 12)) + 'px';
 }
-// In a text a name leads to its source. Its card appears if the pointer rests
+// The card of a name appears if the pointer rests on it, in a text and in source
 document.addEventListener('pointerover', e => {
-  const a = e.target.closest?.('a[data-id]');
+  const a = e.target.closest?.('[data-id]:is(a, .nm)'),
+    here = a?.closest('.prose, .lines');
   if (card.contains(e.target)) return clearTimeout(soon);
   clearTimeout(soon);
-  if (a && a.closest('.prose') && e.pointerType === 'mouse')
+  if (here && e.pointerType === 'mouse' && !e.buttons)
     soon = setTimeout(() => showCard(a), 550);
   else if (!card.hidden && card.dataset.rest) soon = setTimeout(hideCard, 350);
-  if (a) card.dataset.rest = a.closest('.prose') ? '1' : '';
+  if (a) card.dataset.rest = here ? '1' : '';
 });
 document.addEventListener(
   'scroll',

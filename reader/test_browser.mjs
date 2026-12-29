@@ -146,6 +146,14 @@ async function reading() {
   await p.locator('#tree a.fn', { hasText: 'kernel_main' }).first().click();
   await p.locator('.view.file:not(.off) h1', { hasText: 'main.c' }).waitFor();
   check((await p.locator('.ln.flash').count()) === 1, 'its line is shown');
+  const word = p.locator('.view.file:not(.off) .ln.flash .nm').first();
+  await word.scrollIntoViewIfNeeded();
+  await p.waitForTimeout(200); // scrolling closes a card
+  await word.hover();
+  await p.locator('#card:visible').waitFor();
+  check(true, 'in source, the card appears under the pointer');
+  await p.mouse.move(5, 5);
+  await p.locator('#card').waitFor({ state: 'hidden' });
   // the source of an earlier lab
   await p.goto(AT + '/src/nucleus/main.c?at=lab-01');
   await p

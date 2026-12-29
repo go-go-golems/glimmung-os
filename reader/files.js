@@ -41,7 +41,7 @@ function file(p, text) {
       'aria-current': p === app.current() && 'page',
     },
     tag('span', {}, esc(text)),
-    open &&
+    open > 0 &&
       tag(waiting ? 'small.wait' : 'small', { title: 'comments' }, `${open} ✎`),
     s.changed[p] && tag('small.good', {}, added(s.changed[p])),
   );
