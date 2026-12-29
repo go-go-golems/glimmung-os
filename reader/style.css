@@ -848,6 +848,42 @@ mermaid-picture svg {
   color: var(--link);
   opacity: 0;
 }
+/* a section that can be folded: the arrow is behind its heading */
+.away {
+  display: none !important;
+}
+.prose :is(h2, h3, h4):has(> .fold) {
+  cursor: pointer;
+}
+.fold {
+  width: 24px;
+  height: 24px;
+  margin-left: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  vertical-align: middle;
+  cursor: pointer;
+  opacity: 0.45;
+}
+.fold::before {
+  content: '';
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  margin-bottom: 3px;
+  border: solid var(--quiet);
+  border-width: 0 1.5px 1.5px 0;
+  transform: rotate(45deg);
+}
+.fold[aria-expanded='false']::before {
+  transform: rotate(-45deg);
+}
+:is(h2, h3, h4):hover > .fold,
+.fold:focus-visible,
+.fold[aria-expanded='false'] {
+  opacity: 1;
+}
 /* left of the line, and not on it */
 .callout .blk .add {
   left: -46px;

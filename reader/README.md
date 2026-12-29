@@ -41,6 +41,8 @@ the name of the file. For another section, add a line to `TEXTS` in `files.js`.
   `<!-- both -->`. Elsewhere, such as on GitHub, everything is shown.
 - **The card of a name**: where it is defined, its comment, who calls it. It appears
   when the pointer rests on the name, in a text and in source.
+- **Folding.** A click on a heading folds its section, up to the next heading of the same
+  level. A link into a folded section opens it.
 - **Comments.** Click on the number of a line, or on the `+` beside a paragraph.
   Drag over several numbers for several lines.
 - **A tracker** at the bottom right: what Claude works on (●), what comes next (○) and

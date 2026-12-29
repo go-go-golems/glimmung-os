@@ -27,6 +27,7 @@ export function scrollTo(v, e, room = 30) {
   // it may be in a part that is folded
   for (let c = e; (c = c?.parentElement.closest('details.callout')); )
     c.open = true;
+  v.unfold?.(e);
   if (e)
     v.sc.scrollTop +=
       e.getBoundingClientRect().top - v.sc.getBoundingClientRect().top - room;
@@ -352,6 +353,66 @@ function callout(only, id) {
   e.ontoggle = () => folded[e.open ? 'delete' : 'add'](id);
   return e;
 }
+// A section can be folded, too: all up to the next heading of its level or a
+// higher one. The comments on a heading stay with it. Gives back what opens
+// the sections around an element
+function sections(box, path) {
+  const id = d => `${path}#${d.dataset.slug}`,
+    over = new Map(), // the folded headings above an element
+    draw = () => {
+      let open = []; // the headings that we are under: [level, element]
+      const walk = parent => {
+        for (const e of parent.children) {
+          if (!e.matches('.blk, .callout, .thread, .fresh')) continue;
+          const level = +e.querySelector(':scope > :is(h2, h3, h4)')?.tagName[1];
+          if (level) open = open.filter(o => o[0] < level);
+          if (e.matches('.blk'))
+            over.set(
+              e,
+              open.map(o => o[1]).filter(d => folded.has(id(d))),
+            );
+          const last = e.matches('.blk, .callout')
+            ? e
+            : e.previousElementSibling;
+          e.classList.toggle(
+            'away',
+            e === last
+              ? open.some(o => folded.has(id(o[1])))
+              : last.classList.contains('away'),
+          );
+          if (level) {
+            open.push([level, e]);
+            $('.fold', e).setAttribute('aria-expanded', !folded.has(id(e)));
+          }
+          if (e.matches('.callout')) walk(e);
+        }
+      };
+      walk(box);
+    };
+  for (const d of $$('.blk[data-slug]', box)) {
+    const h = $(':scope > :is(h2, h3, h4)', d);
+    if (!h) continue;
+    const b = button('', 'fold', () => {});
+    b.setAttribute('aria-label', 'Fold this section');
+    h.append(b);
+    h.onclick = e => {
+      if (e.target.closest('a') || String(getSelection()).length) return;
+      folded[folded.has(id(d)) ? 'delete' : 'add'](id(d));
+      draw();
+    };
+  }
+  draw();
+  return {
+    draw,
+    unfold: e => {
+      let d = e;
+      while (d && !d.matches('.blk')) d = d.previousElementSibling;
+      const some = over.get(d) || [];
+      some.forEach(h => folded.delete(id(h)));
+      if (some.length) draw();
+    },
+  };
+}
 // Each paragraph has a + for a comment. v.ask(first, last, sel) starts one on
 // some paragraphs, or on words in them
 function paragraphs(v, box, f, ctx) {
@@ -402,8 +463,12 @@ function paragraphs(v, box, f, ctx) {
       },
     );
   };
-  v.put = t =>
+  const { draw, unfold } = sections(box, f.path);
+  v.unfold = unfold;
+  v.put = t => {
     under((els.findLast(([b]) => t.at && b.a <= t.to) || els.at(-1))[1], t);
+    draw();
+  };
   if (els.length) f.threads.forEach(v.put);
   for (const [b, d] of els)
     if (store.get(`draft:${key}:${b.a}`)) {

@@ -140,6 +140,16 @@ async function reading() {
   await piece.locator('summary').first().click();
   check(await piece.locator('.blk').first().isHidden(), 'it can be folded');
   await piece.locator('summary').first().click();
+  // and so can a section, up to the next heading of its level
+  const head = t => p.locator('.blk h2', { hasText: t }),
+    inner = p.locator('.blk h3:visible'),
+    before = await inner.count();
+  await head('Background').locator('.fold').click();
+  check((await inner.count()) < before, 'a section is folded with its parts');
+  check(await head('Implementation').isVisible(), 'the next one is not');
+  await p.evaluate(() => (location.hash = 'tlb'));
+  await p.locator('.blk h3', { hasText: 'TLB' }).waitFor();
+  check((await inner.count()) === before, 'a link into it opens it');
   // find a name, by the keyboard
   await p.keyboard.press('/');
   await p.keyboard.type('kernel_main');
