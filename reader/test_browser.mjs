@@ -182,6 +182,13 @@ async function talking() {
   await p.locator('.write .primary').click();
   await p.locator('.thread.waiting').waitFor();
   check((await p.locator('.ln.has').count()) === 3, 'it is on three lines');
+  // it can be changed until somebody has answered
+  await p.locator('.edit').click();
+  check((await box.inputValue()).startsWith('Why is'), 'its text can be edited');
+  await box.fill('Why is `map()` here, and not there?');
+  await p.locator('.write .primary').click();
+  await p.locator('.msg', { hasText: 'and not there?' }).waitFor();
+  check((await p.locator('.msg').count()) === 1, 'and stays one message');
   const list = await (await fetch(AT + '/api/threads')).json(),
     id = list[0].id;
   check(list[0].line === 3 && list[0].end === 5, 'from line 3 to 5');

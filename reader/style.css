@@ -1225,13 +1225,17 @@ dd .nm {
   overflow-x: auto;
   font-size: 12px;
 }
-.back {
+.mend {
   float: right;
+}
+.back,
+.edit {
   border: 0;
   background: none;
   color: var(--quiet);
   font-size: 12px;
   text-decoration: underline;
+  margin-left: 12px;
 }
 .act {
   display: flex;

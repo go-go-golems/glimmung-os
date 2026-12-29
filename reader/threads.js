@@ -140,14 +140,34 @@ function fill(e, t, where) {
             tag('b', {}, claude(m) ? 'Claude' : 'You'),
             ' ' + esc(when(m.ts)),
             fresh && ' ' + tag('b.wait', {}, 'New'),
-            back && tag('button.back', { 'data-m': m.id }, 'Take back'),
+            back &&
+              tag(
+                'span.mend',
+                {},
+                tag('button.edit', { 'data-m': m.id }, 'Edit'),
+                tag('button.back', { 'data-m': m.id }, 'Take back'),
+              ),
           ),
           text(t, m),
         );
       })
       .join('') +
     acts(t.waiting);
-  // what nobody has answered yet can be taken back
+  // what nobody has answered yet can be changed, or taken back
+  $$('.edit', said).forEach(b => {
+    b.onclick = () => {
+      const id = +b.dataset.m,
+        key = `edit:${t.id}:${id}`;
+      if ($('.write', e)) return $('textarea', e).focus();
+      store.set(
+        'draft:' + key,
+        store.get('draft:' + key) || t.messages.find(m => m.id === id).text,
+      );
+      composer(e, key, 'Save', text =>
+        post(`/api/threads/${t.id}/edit`, { id, text }),
+      ).focus();
+    };
+  });
   $$('.back', said).forEach(b => {
     const take = value =>
       post(`/api/threads/${t.id}/withdraw`, { id: +b.dataset.m, value })

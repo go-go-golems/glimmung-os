@@ -164,6 +164,21 @@ def withdraw(thread, message, value=True):
         )
 
 
+def edit(thread, message, text):
+    """Change a question that nobody has answered yet. True if it was done."""
+    with db() as c:
+        return (
+            c.execute(
+                "UPDATE messages SET text = ?1, ts = ?4 WHERE id = ?2"
+                " AND thread = ?3 AND author = 'reader' AND NOT withdrawn"
+                " AND id > (SELECT COALESCE(MAX(id), 0) FROM messages"
+                "           WHERE thread = ?3 AND author <> 'reader')",
+                (text, message, thread, time.time()),
+            ).rowcount
+            == 1
+        )
+
+
 def resolve(thread, value=True):
     with db() as c:
         c.execute(

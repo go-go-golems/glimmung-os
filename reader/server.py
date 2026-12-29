@@ -222,6 +222,11 @@ def on_thread(i, act, d):
     if act == "withdraw" and isinstance(d.get("id"), int):
         if not store.withdraw(i, d["id"], bool(d.get("value", True))):
             raise Wrong(409, "It has been answered meanwhile.")
+    elif kind == "comment" and act == "edit" and isinstance(d.get("id"), int):
+        if not text:
+            raise Wrong(400, "Nothing to save.")
+        if not store.edit(i, d["id"], text):
+            raise Wrong(409, "It has been answered meanwhile.")
     elif kind == "note" and act == "edit":
         store.edit_note(i, text)
     elif kind == "note" and act == "delete":

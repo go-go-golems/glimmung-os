@@ -59,8 +59,10 @@ first, answer, wrong = (m["id"] for m in g(i)["messages"])
 assert store.withdraw(i, wrong) and not g(i)["waiting"]
 assert [m["text"] for m in g(i)["messages"]] == ["one", "answer"]
 assert store.withdraw(i, wrong, False) and g(i)["waiting"]
+assert store.edit(i, wrong, "better") and "better" in [
+    m["text"] for m in g(i)["messages"]]
 for m in (first, answer):  # answered already, and not the reader's
-    assert not store.withdraw(i, m)
+    assert not store.withdraw(i, m) and not store.edit(i, m, "x")
 j = store.new_thread("alone")
 only = g(j)["messages"][0]["id"]
 assert not store.withdraw(i, only)  # of another thread
