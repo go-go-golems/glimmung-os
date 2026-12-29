@@ -142,7 +142,7 @@ ld.lld -static --gc-sections -T programs/program.ld -z max-page-size=4096 \
 llvm-objcopy --strip-all out/programs/js.elf out/obj/js.elf
 python3 tools/bundle.py out/card/programs.bin $bundled out/obj/js.elf js/*.js \
     services/*/service.js
-# how each file was compiled, for editors and for reader/
+# how each file was compiled, for editors and for Marginalia
 { echo "["; cat out/obj/*.json | sed '$ s/,$//'; echo "]"; } \
     >out/compile_commands.json
 # The card gets the kernels with the names of their functions, but without the

@@ -148,10 +148,12 @@ it, and what we would do again.
    (the monitor on AArch64: hold and replace without a message that stops a processor)
 
 **A local web page** shows labs, reports, diaries and source side by side. Every
-name in the source and in the texts is a link:
+name in the source and in the texts is a link. The page comes from
+[Marginalia](https://github.com/go-go-golems/marginalia), a program of its own:
 
 ```sh
-python3 reader/server.py        # then open http://127.0.0.1:8767/
+marginalia names allow          # once: clang may read the source
+marginalia serve                # then open http://127.0.0.1:8767/
 ```
 
 ## How it works
@@ -191,7 +193,7 @@ flowchart LR
 | [`tools/`](tools/README.md) | build it, start it, look into it |
 | `tests/` | `tests/run.sh` starts whole machines in the simulator and checks what they say |
 | `handbook/`, `reports/` | the labs and the reports |
-| [`reader/`](reader/README.md) | the local web page |
+| `reader/` | what the local web page knows about registers and instructions, and the readers' comments, which git ignores |
 | `ttmp/` | a folder for each piece of work: design, diary with every wrong turn, tasks |
 
 ## Where it stands

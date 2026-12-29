@@ -1,5 +1,5 @@
 /* colors.css — every colour, for light and for dark. The monitor's page uses
-   them, and the reader of the handbook (reader/). */
+   them. */
 :root {
   color-scheme: light dark;
   --paper: light-dark(#fbfcfb, #14191a);

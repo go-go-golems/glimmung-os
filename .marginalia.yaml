@@ -24,7 +24,6 @@ collections:
       and what we would do again. The originals are in the Obsidian vault.
 source:
   first: [boot, arch, nucleus, monitor, lib, user, services]
-  apart: [reader]
 facets:
   - {id: x86, label: x86}
   - {id: arm, label: Arm}
