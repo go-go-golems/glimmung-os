@@ -125,7 +125,7 @@ restart, the same tables show the runs on the card as well.
 | `history/history.c` | the tables, and how rows get into them |
 | `history/sql.c` | questions from outside, and what they may do |
 | `history/live.c` | `processors`, `frames`, `symbol()` |
-| `history/guard.S`, `guard.c` | come back if SQLite fails |
+| `history/guard.c`, and `guard.S` for each processor | come back if SQLite fails |
 | `history/save.c` | copy new rows to the card, and find those from before |
 | `history/card.c` | our part of the card |
 | `history/system.c` | what SQLite wants from an operating system |
