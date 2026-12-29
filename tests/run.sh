@@ -10,18 +10,22 @@ mkdir -p "$out"
 # The firmware lets processors spin that have nothing to do, and careful.sh
 # allows us two and a half. So one, unless a test needs more.
 export PROCESSORS=1
+# what on_arm changes, for the tests that serve both processors
+QEMU=tools/qemu.sh
+export NUCLEUS=out/nucleus.elf
+trials=nucleus/x86_64/trials.c
 
 # boots TEXT [key=value ...]: TEXT has to appear in the log of a run. The
 # firmware's variables are new, or a crash record from an earlier run would
 # change this one. boots_again keeps them.
 boots() {
-    rm -f "out/run/test-$name/variables.fd"
+    rm -f "out/run/test-$name/"*variables.fd
     boots_again "$@"
 }
 boots_again() {
     text=$1
     shift
-    RUN=test-$name tools/qemu.sh "$@" &&
+    RUN=test-$name $QEMU "$@" &&
         grep -qF "$text" "out/run/test-$name/serial.txt"
 }
 
@@ -74,9 +78,8 @@ test_frames() {
 # line of nucleus/x86_64/trials.c with "planted: TRIAL"
 planted() {
     grep -F "$2" "$3" || return 1
-    line=$(grep -n "planted: $1 " nucleus/x86_64/trials.c | cut -d: -f1)
-    tools/where "$3" | tee "out/run/test-$name/where.txt" |
-        grep "nucleus/x86_64/trials.c:$line\$"
+    line=$(line_of "$1")
+    tools/where "$3" | tee "out/run/test-$name/where.txt" | grep "$line\$"
 }
 # fails TRIAL TEXT: the nucleus reports it, just before the restart
 fails() {
@@ -294,6 +297,57 @@ test_arm_keeps() {
     UEFI=1 QEMU=tools/aarch64/qemu.sh python3 tests/keeps.py "$out/$name.img" \
         "test-$name"
 }
+# The full monitor. These are its tests for x86-64, further down in this file.
+on_arm() {
+    arm_ready || return 1
+    export UEFI=1 CARD=out/arm64/card NUCLEUS=out/arm64/card/nucleus.elf
+    QEMU=tools/aarch64/qemu.sh
+    trials="nucleus/aarch64/trials.c nucleus/aarch64/trials.S"
+    "$@"
+}
+test_arm_two() { on_arm test_two; }
+test_arm_two_frames() { on_arm test_two_frames; }
+test_arm_two_crash() { on_arm test_two_crash; }
+test_arm_neighbour() { on_arm test_neighbour; }
+test_arm_hang() { on_arm test_hang; }
+test_arm_restart() { on_arm test_restart; }
+test_arm_lossy() { on_arm test_lossy; }
+test_arm_large() { on_arm test_large; }
+test_arm_repair() { on_arm test_repair; }
+test_arm_history() { on_arm test_history; }
+test_arm_sql() { on_arm test_sql; }
+# with as much memory as on x86-64: a run has to be over before the next one begins
+test_arm_full() { MEMORY=512 on_arm test_full; }
+test_arm_kept() { on_arm test_kept; }
+test_arm_card_full() { on_arm test_card_full; }
+test_arm_layout() { on_arm test_layout; }
+test_arm_key() { on_arm test_key; }
+test_arm_plug() { on_arm test_plug; }
+test_arm_card_plug() { on_arm test_card_plug; }
+test_arm_busy() { on_arm test_busy; }
+test_arm_hold_two() { on_arm test_hold_two; }
+test_arm_monitor_iommu() { on_arm test_monitor_iommu; }
+test_arm_keeps_monitor() { on_arm keeps monitor; }
+test_arm_alone() { on_arm test_alone; }
+test_arm_page() { on_arm test_page; }
+# A processor that hears nothing cannot be taken away here. The monitor says so, and
+# the restart of the machine that it offers does work.
+test_arm_deaf() {
+    PROCESSORS=2 on_arm serves trial=deaf
+    log=out/run/test-$name/serial.txt
+    for try in $(seq 100); do
+        grep "no signal arrives here" "$log" && break
+        sleep 0.1
+    done
+    glim freeze | grep "processor 1 of the nucleus: does not answer" &&
+        glim start trial=tidy 2>&1 | grep "does not let go" || return 1
+    glim reset
+    for try in $(seq 200); do
+        [ "$(grep -c "no signal arrives here" "$log")" = 2 ] && return
+        sleep 0.1
+    done
+    return 1
+}
 # Only arch/*.h may ask which processor this is
 test_one_place() {
     ! grep -rnE '__(x86_64|aarch64|amd64|arm)__|_M_X64' --include='*.[chS]' \
@@ -349,15 +403,21 @@ test_neighbour() {
 serves() {
     rm -rf "out/run/test-$name"
     mkdir -p "out/run/test-$name"
-    KEEP=1 WAIT=60 RUN=test-$name tools/qemu.sh monitor=on "$@" >/dev/null &
+    KEEP=1 WAIT=60 RUN=test-$name $QEMU monitor=on "$@" >/dev/null &
     machine=$!
     trap 'kill $machine 2>/dev/null; wait $machine' EXIT
 }
 glim() { RUN=test-$name tools/glim "$@"; }
-# the line of nucleus/x86_64/trials.c with "planted: TRIAL", as glim prints it
+command -v sqlite3 >/dev/null || sqlite3() { # DATABASE STATEMENTS, for a computer without it
+    python3 -c 'import sqlite3, sys
+db = sqlite3.connect(sys.argv[1])
+for statement in sys.argv[2].split(";"):
+    for row in db.execute(statement):
+        print(*row, sep="|")' "$@"
+}
+# the line of the trials with "planted: TRIAL", as glim prints it
 line_of() {
-    echo "nucleus/x86_64/trials.c:$(grep -n "planted: $1 " nucleus/x86_64/trials.c |
-        cut -d: -f1)"
+    grep -Hn "planted: $1 " $trials | cut -d: -f1,2
 }
 
 # it hangs with interrupts off, and the monitor says where, more than once
@@ -416,7 +476,7 @@ test_restart() {
 # a nucleus that runs. With fewer losses, a file of some megabytes does.
 test_lossy() {
     PROCESSORS=2 serves "lose=${1:-10}"
-    { cat out/nucleus.elf; head -c "${2:-100000}" /dev/urandom; } \
+    { cat $NUCLEUS; head -c "${2:-100000}" /dev/urandom; } \
         >"$out/$name.elf"
     glim start "$out/$name.elf" | grep "start 2 of" &&
         glim file "$out/$name-back.elf" &&
@@ -456,7 +516,7 @@ test_history() {
             select substr(name, 1, 10) from places where depth = 0;
             select sum(lost), group_concat(settings) from runs" |
         tr '\n' ' ' | tee "$says" &&
-        grep "^ok 407 replaced,replaced,crashed trial_null 0|" "$says" &&
+        grep "^ok 407 replaced,replaced,crashed [a-z]*_null 0|" "$says" &&
         grep "|monitor=on trial=tidy,trial=leak monitor=on,trial=null " "$says"
 }
 # What a statement must not do, and what happens if SQLite itself fails
@@ -600,7 +660,7 @@ test_card_full() {
 # wrong fields.
 test_layout() {
     PROCESSORS=2 serves
-    python3 tests/other-layout.py out/nucleus.elf "$out/$name.elf"
+    python3 tests/other-layout.py $NUCLEUS "$out/$name.elf"
     glim start "$out/$name.elf" 2>&1 | grep "built with other headers" &&
         glim state | grep "start 1 of .*running"
 }
@@ -662,13 +722,13 @@ test_busy() {
     glim state || return 1
     key="Glimmung-Key: $(cat out/key)"
     at=http://$(cat "out/run/test-$name/address")/nucleus
-    { cat out/nucleus.elf; head -c 3000000 /dev/urandom; } >"$out/$name.elf"
+    { cat $NUCLEUS; head -c 3000000 /dev/urandom; } >"$out/$name.elf"
     curl -s -m 20 --limit-rate 1500k -H "$key" -o "$out/$name-first.txt" \
         --data-binary @"$out/$name.elf" "$at" &
     first=$!
     sleep 0.7
     [ "$(curl -s -m 5 -o /dev/null -w "%{http_code}" -H "$key" \
-        --data-binary @out/nucleus.elf "$at")" = 413 ] || return 1
+        --data-binary @$NUCLEUS "$at")" = 413 ] || return 1
     wait $first && grep '"start": 2' "$out/$name-first.txt" &&
         glim file "$out/$name-back.elf" &&
         cmp "$out/$name.elf" "$out/$name-back.elf"
@@ -808,7 +868,7 @@ test_driver_ends() {
 keeps() {
     rm -f "$out/$name.img"
     tools/make-card "$out/$name.img" || return 1
-    python3 tests/keeps.py "$out/$name.img" "test-$name" "$@"
+    QEMU=$QEMU python3 tests/keeps.py "$out/$name.img" "test-$name" "$@"
 }
 test_keeps() { keeps; }
 test_keeps_monitor() { keeps monitor; }

@@ -139,6 +139,7 @@ halt:	wfe
 	.text
 	.globl program_goes_on
 program_goes_on:
+	msr	daifset, #1		/* no FIQ until ERET: it would change ELR */
 	mov	sp, x0
 	dsb	ishst			/* its page tables are complete */
 	ldr	x1, [sp, #248]

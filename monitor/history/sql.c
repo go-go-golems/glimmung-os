@@ -1,7 +1,7 @@
 /* sql.c — see sql.h. A statement that comes over the network may only ask, and
  * only for a short time. */
 #include "sql.h"
-#include "../../arch/x86_64/cpu.h"
+#include "../../arch/cpu.h"
 #include "../../out/sqlite/sqlite3.h"
 #include "../json.h"
 #include "../../lib/net/tcp.h"

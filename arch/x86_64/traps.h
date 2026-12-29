@@ -43,6 +43,11 @@ static inline u64 trap_at(const struct trap *t) { return t->rip; }
 static inline u64 trap_stack(const struct trap *t) { return t->rsp; }
 /* where the last function has saved its caller's RBP, and beside it the address
  * to return to */
+/* Afterwards it goes on there, with interrupts off. */
+static inline void trap_goes_to(struct trap *t, u64 code, u64 stack) {
+    enum { FLAGS = 1 << 1 }; /* always 1; copy upwards */
+    t->rip = code, t->rsp = stack, t->flags = FLAGS;
+}
 static inline u64 trap_frame(const struct trap *t) { return t->rbp; }
 /* At once: the next fault of a page writes another address there. */
 static inline u64 trap_address(const struct trap *t) {

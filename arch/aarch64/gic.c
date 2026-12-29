@@ -1,11 +1,12 @@
 /* gic.c — see gic.h and alarm.h. The registers are from Arm's "GIC Architecture
- * Specification", version 3. Every interrupt of ours is in non-secure group 1.
- * Devices have none yet. */
+ * Specification", version 3. Every interrupt of ours is in group 1, except the
+ * signal of hold.h. */
 #include "gic.h"
 #include "alarm.h"
 #include "board.h"
 #include "cpu.h"
 #include "device.h"
+#include "hold.h"
 #include "processor.h"
 
 #define READ(reg, out) __asm__ volatile("mrs %0," #reg : "=r"(out))
@@ -52,20 +53,29 @@ u64 gic_part_of(u32 processor) {
     return 0;
 }
 
+/* GICD_CTLR.DS: there is no higher level that keeps group 0 for itself */
+static int group_0_is_ours(void) { return get(board.gicd, 0) >> 6 & 1; }
+
 int gic_start(u32 processor) {
-    if (processor == 0 && !distributor()) return 0;
+    /* Which processor is the first one of this kernel? Not always number 0. */
+    static u8 common, started[PROCESSORS];
+    if (started[processor]) return 1;
+    if (!common && !distributor()) return 0;
+    common = 1;
     u64 rd = gic_part_of(this_processor());
     if (!rd) return 0;
     set(rd, 0x14, get(rd, 0x14) & ~2u);  /* clear ProcessorSleep */
     if (!clear_by(rd + 0x14, 4)) return 0;  /* ChildrenAsleep */
 
     u64 local = rd + SGI_OFFSET;
-    u32 mask = (1u << board.ppi) | (1u << MAIL);
+    u32 mask = (1u << board.ppi) | (1u << MAIL) | (1u << AS_DEVICE);
     set(local, 0x180, ~0u);               /* disable before configuring */
     if (!clear_by(rd, 8)) return 0;
-    set(local, 0x80, ~0u);               /* SGIs and PPIs in Group 1 */
+    if (group_0_is_ours()) mask |= 1u << HOLD;
+    /* SGIs and PPIs in Group 1 */
+    set(local, 0x80, group_0_is_ours() ? ~(1u << HOLD) : ~0u);
     set(local, 0x280, mask);              /* clear stale pending bits */
-    set(local, 0x400, 0x80808080);
+    set(local, 0x400, 0x80408080);       /* HOLD comes before all others */
     set(local, 0x400 + (board.ppi & ~3u), 0x80808080);
     set(local, 0x100, mask);
     __asm__ volatile("dsb sy" ::: "memory");
@@ -78,6 +88,8 @@ int gic_start(u32 processor) {
     WRITE(icc_ctlr_el1, value & ~2ull);  /* EOIR also deactivates */
     WRITE(icc_pmr_el1, 0xff);
     WRITE(icc_igrpen1_el1, 1);
+    if (group_0_is_ours()) WRITE(icc_igrpen0_el1, 1);
+    started[processor] = 1;
     return 1;
 }
 
@@ -86,19 +98,35 @@ int signal_pending(void) {
     return rd && (get(rd + SGI_OFFSET, 0x200) & (1u << MAIL));
 }
 
-void signal_cpu(u32 processor) {
-    /* Aff3, Aff2, INTID, Aff1, TargetList. QEMU numbers its
-     * first 16 processors so that RS is 0. */
+/* Aff3, Aff2, INTID, Aff1, TargetList. QEMU numbers its first 16 processors so that
+ * RS is 0. */
+static u64 letter(u32 processor, u64 which) {
     u64 id = board.mpidr[processor];
-    u64 route = ((id & 0xff00000000ull) << 16) | ((id & 0xff0000) << 16) |
-                ((u64)MAIL << 24) | ((id & 0xff00) << 8) |
-                (1ull << (id & 15));
     __asm__ volatile("dsb ishst" ::: "memory");
-    WRITE(icc_sgi1r_el1, route);
+    return ((id & 0xff00000000ull) << 16) | ((id & 0xff0000) << 16) |
+           (which << 24) | ((id & 0xff00) << 8) | (1ull << (id & 15));
 }
-
+void signal_cpu(u32 processor) { WRITE(icc_sgi1r_el1, letter(processor, MAIL)); }
 void send_interrupt(u32 processor, u32 trap) {
     if (trap == TRAP_LOOK) signal_cpu(processor);
+    if (trap == TRAP_DEVICE) WRITE(icc_sgi1r_el1, letter(processor, AS_DEVICE));
+}
+
+/* ---- the signal that is no IRQ (hold.h) ---- */
+int hold_ready(void) {
+    /* The start without firmware is for the labs, whose monitor only observes. It does
+     * not know the GIC either. */
+    if (board.ram || !board.gicd || !gic_start(this_processor()) || !group_0_is_ours()) return 0;
+    hold_allowed();
+    return 1;
+}
+void hold_signal(u32 processor) { WRITE(icc_sgi0r_el1, letter(processor, HOLD)); }
+int hold_take(void) {
+    u64 id;
+    READ(icc_iar0_el1, id);
+    if (id >= 1020 && id <= 1023) return 0; /* there is none any more */
+    WRITE(icc_eoir0_el1, id);
+    return id == HOLD;
 }
 
 /* ---- taking one ---- */
@@ -126,7 +154,10 @@ u64 gic_take(const struct trap *t) {
     enum { FIRST_LPI = 8192 }; /* from here on they come from devices (its.c) */
     if (id >= FIRST_LPI && id < FIRST_LPI + DEVICES)
         return TRAP_DEVICE + id - FIRST_LPI;
-    return id == board.ppi ? TRAP_ALARM : id == MAIL ? TRAP_LOOK : TRAP_UNKNOWN;
+    return id == board.ppi    ? TRAP_ALARM
+           : id == MAIL       ? TRAP_LOOK
+           : id == AS_DEVICE  ? TRAP_DEVICE
+                              : TRAP_UNKNOWN;
 }
 
 /* ---- the alarm ---- */

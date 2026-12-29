@@ -51,12 +51,14 @@ u64 symbol_address(const struct image *image, const char *name) {
 
 /* Can this symbol be the name of the address? A label in assembly code has no
  * size and no kind. It counts for the code behind it, and not for data: there
- * it would give its name to everything up to the next variable. */
+ * it would give its name to everything up to the next variable. Compilers for
+ * AArch64 put $x and $d in between, for code and data. */
 static int may_name(const struct names *n, const struct symbol *s,
                     u64 address) {
     int kind = s->info & 15;
     if (!s->section || s->section >= n->section_count || !s->name ||
-        s->name >= n->text_bytes || s->value > address)
+        s->name >= n->text_bytes || s->value > address ||
+        n->text[s->name] == '$')
         return 0;
     const struct section *in = &n->sections[s->section];
     if (address < in->address || address - in->address >= in->bytes) return 0;

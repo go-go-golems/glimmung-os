@@ -1,6 +1,7 @@
 /* pci.c — see pci.h */
 #include "pci.h"
-#include "../arch/x86_64/paging.h"
+#include "../arch/device.h"
+#include "../arch/paging.h"
 
 /* where a field is in the configuration registers */
 enum { MAKER = 0x00, COMMAND = 0x04, KIND = 0x08, HEADER = 0x0e, BASE = 0x10 };
@@ -10,11 +11,12 @@ static volatile u8 *show(const struct boot_info *boot, struct region *r,
     if (!map(r, boot->tables, DIRECT + physical, physical, bytes,
              MAP_WRITE | MAP_NO_RUN | MAP_DEVICE))
         return 0;
+    tables_changed();
     return (volatile u8 *)(DIRECT + physical);
 }
 
 static u32 read(const struct pci_device *d, u32 field) {
-    return *(volatile u32 *)(d->configuration + field);
+    return device_read(d->configuration + field);
 }
 
 int pci_find(const struct boot_info *boot, struct region *r, u32 kind,
@@ -44,8 +46,8 @@ volatile u8 *pci_registers(const struct boot_info *boot, struct region *r,
                            const struct pci_device *device, u64 bytes) {
     /* bit 1: answer to memory addresses, 2: use memory itself, 10: no
      * interrupts over the old lines */
-    volatile u16 *command = (volatile u16 *)(device->configuration + COMMAND);
-    *command = (u16)(*command | 1 << 1 | 1 << 2 | 1 << 10);
+    device_write16(device->configuration + COMMAND,
+                   (u16)(read(device, COMMAND) | 1 << 1 | 1 << 2 | 1 << 10));
     u64 base = read(device, BASE);
     /* bits 1 and 2: the address has 64 bits */
     if ((base & 6) == 4) base |= (u64)read(device, BASE + 4) << 32;

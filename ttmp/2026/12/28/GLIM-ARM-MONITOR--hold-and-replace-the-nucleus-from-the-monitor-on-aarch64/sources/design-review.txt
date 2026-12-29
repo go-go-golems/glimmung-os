@@ -1,0 +1,102 @@
+## Certain
+
+**1. `GICR_CTLR.CES` is the wrong control for “switching off LPIs”.**
+
+Quote: “The part for LPIs can be switched off if the GIC says so (`GICR_CTLR.CES`), which both of ours do. Otherwise the new nucleus says that no program gets a device.”
+
+`CES` is a self-clearing “clear enable state” command, not a capability read and not the LPI enable switch. The switch is `GICR_CTLR.EnableLPIs`. Disabling the ITS is separate: clear `GITS_CTLR.Enabled`, then wait for `GITS_CTLR.Quiescent`. If this is not done, old ITS translations and pending or active LPIs can survive into the next nucleus. Do it on every redistributor belonging to the nucleus. The fallback “no program gets a device” also does not fix a stale pending LPI; it only removes devices.
+
+**2. Clearing the ITS enable bit is not enough before overwriting ITS tables.**
+
+Quote: “The monitor switches off ITS and LPIs after all processors are off and before it writes to the memory.”
+
+The order is right only if the monitor waits for quiescence. Clearing `GITS_CTLR.Enabled` does not prove that the ITS has stopped reading command queues, device tables, or pending tables. The monitor must also poll `GITS_CTLR.Quiescent` and the relevant `RWP` bits before overwriting the memory those tables point into. It should clear LPI enable/pending state after the ITS is quiescent, not merely before the memory write.
+
+**3. A core that calls PSCI `CPU_OFF` from the FIQ path never acknowledges the SGI.**
+
+Quote: “SGI of group 0 ------------------------> FIQ: stop_wait() / wanted is 2: PSCI CPU_OFF” and “put the new nucleus into the memory”.
+
+The core takes the Group 0 SGI, enters the FIQ handler, calls `CPU_OFF`, and never writes `ICC_EOIR0_EL1` or otherwise deactivates the interrupt. PSCI `CPU_OFF` does not promise to reset the GIC redistributor. The SGI can remain active or pending in that redistributor. When the new nucleus starts, its own hold SGI may be blocked or it may take a stale FIQ before its vectors and stack are ready. The monitor must clear its SGI pending/active state on every redistributor after all cores are off and before `CPU_ON`, or the new nucleus must explicitly reset that SGI state before enabling Group 0.
+
+**4. Priority masking cannot replace `PSTATE.I` while `interrupts_off()` still sets `I`.**
+
+Quote: “Linux reaches its goal there with priorities (`ICC_PMR_EL1`) instead of bit I. We do that when such a computer is there.” Compare: “FIQ and not priorities. Priorities would change `interrupts_off()` in the whole nucleus.”
+
+`ICC_PMR_EL1` does not allow an interrupt through `PSTATE.I`. If `interrupts_off()` continues to set `DAIF.I`, setting a priority mask changes nothing. If `interrupts_off()` is changed to use `PMR` instead of `I`, that is exactly the global change the Decisions section rejects, and the monitor must then send a high-priority Group 1 SGI delivered as IRQ, not a Group 0 FIQ. The document currently contains both designs without choosing one. Either drop the priority fallback or specify the conditional `PMR` implementation, the Group 1 SGI path, and the IRQ vector handling.
+
+**5. `GICD_CTLR.DS` alone does not establish that Group 0/FIQ reaches the nucleus.**
+
+Quote: “A real computer has a firmware at a higher level, and there group 0 may belong to it (`GICD_CTLR.DS` is 0).” Also: “`others_ready()` … group 0 is ours”.
+
+When `DS` is 0, Group 0 is Secure and a Non-secure EL1 nucleus cannot normally enable it or generate a Group 0 SGI with `ICC_SGI0R_EL1`. The document acknowledges this by saying the nucleus “cannot be held”, but then proposes the priority fallback. When `DS` is 1, FIQ can still be routed to EL3 or EL2 by `SCR_EL3.FIQ` or `HCR_EL2.FMO`; `DS=1` is not proof that EL1 receives Group 0 FIQs. `others_ready()` must check the actual routing and CPU-interface accessibility, not only `DS`. Under KVM this is especially important because the virtual GIC may report `DS=1` while not delivering Group 0 to the guest.
+
+**6. `hold_ready()` described only as “the GIC, its SGI in group 0, bit F” omits most of what makes the SGI deliverable.**
+
+Quote: “`hold_ready()` … the GIC, its SGI in group 0, bit F”.
+
+Clearing `PSTATE.F` is not enough. Each core needs `ICC_SRE_EL1.SRE`, Group 0 enabled at the CPU interface, the chosen SGI configured as Group 0 in `GICR_IGROUPR0`, enabled in `GICR_ISENABLER0`, given a priority that passes `ICC_PMR_EL1`, and an EOI/deactivate path for normal return. If the priority mask or Group 0 enable is wrong, the SGI remains pending without being delivered, and a `WFI` in `stop_here()` may not wake. The design should state these register writes, not just “the GIC” and “bit F”.
+
+**7. `CPU_ON` starts with the target MMU off; the nucleus page tables are not active yet.**
+
+Quote: “So it goes on at its physical address, which the nucleus's tables for the firmware show, and jumps from there to the entry of the nucleus.”
+
+PSCI `CPU_ON` enters the target at the supplied physical address with the target’s MMU disabled and caches disabled. The phrase “which the nucleus’s tables show” is irrelevant until the MMU is enabled. If the trampoline jumps directly to a high virtual nucleus entry, it faults. If it activates the nucleus page tables, the trampoline’s own physical page must also be mapped by those tables, or the next fetch faults. The trampoline must install the nucleus TTBR/TCR/MAIR, execute the required barriers, enable the MMU, and only then branch to the nucleus high address. The design also does not state what `x0`/`context_id` and boot information the replacement nucleus receives; PSCI does not reproduce UEFI’s DTB, System Table, or boot-services context.
+
+**8. “Clean the caches” is insufficient for replaced code.**
+
+Quote: “clean the caches for its memory, `CPU_ON`”.
+
+Cleaning the data cache to the point of unification makes the new bytes visible in memory, but does not invalidate stale instruction-cache lines in the cores that previously executed the old nucleus. CPU hotplug/`CPU_OFF` does not provide an architecture guarantee that every target core’s I-cache has been invalidated. The monitor must either invalidate I-cache on each target before it executes overwritten code or rely on a trampoline in unmodified memory that does `IC IALLUIS`/`IC IVAU`, `DSB`, `ISB` before jumping. The design should also specify the `DSB` after the data-cache clean and before `CPU_ON`.
+
+**9. Holding processors does not freeze memory if devices can still DMA.**
+
+Quote: “hold: all processors of the nucleus write down their registers and wait, so that memory does not change while somebody looks”.
+
+Stopping the CPUs stops CPU writes, not device writes. If the SMMU is bypassed or disabled without abort, a running device can still write into nucleus memory while the monitor examines it. The hold path must either quiesce the relevant devices and put the SMMU into an aborting state before declaring memory frozen, or the document must say that hold freezes processors only. The ITS/LPI cleanup described for replacement does not cover DMA during hold.
+
+**10. A disabled SMMU does not necessarily “refuse everything”.**
+
+Quote: “The SMMU is switched off and refuses everything while it is set up, as today.”
+
+For SMMUv3, traffic behavior while the SMMU is disabled is controlled by `SMMU_GBPA.ABORT`; “disabled” alone does not imply abort. The monitor must explicitly set the global bypass attribute to abort, ensure `SMMU_CR0.SMMUEN=0` and wait for `SMMU_CR0ACK`, and handle any outstanding translations or invalidations from the old nucleus before overwriting stream tables. It also cannot assume the old nucleus left the SMMU disabled.
+
+**11. Checking the vector table is not enough to claim a core “can be held”.**
+
+Quote: “`other_can_be_held(nucleus, processor)`: its 16 places for traps are those of its file”.
+
+Matching the 16 vector entries against the file does not prove that the core’s `VBAR_EL1` points there, that `PSTATE.F` is clear, that the Group 0 SGI is enabled and has sufficient priority, that the FIQ is routed to EL1 rather than EL2/EL3, or that the core is not inside a trap with F masked. A core can have an intact vector table and still be deaf. Either the function must check the per-core architectural state, which the monitor generally cannot do from outside, or the document must admit that this is only a weak sanity check and that “does not answer” is detected by timeout.
+
+## Needs checking
+
+**1. “All of it under KVM.”** KVM’s virtual GIC and PSCI emulation may not expose Group 0 FIQ to a Non-secure EL1 guest, and KVM may handle `CPU_OFF`, `AFFINITY_INFO`, and `CPU_ON` differently from bare-metal firmware. The earlier self-SGI experiment (“with interrupts off, seen 1 id 9”) tests one routing case with F clear; it does not test F-masked `WFI`, cross-core SGI, or `CPU_OFF` from the FIQ handler. Add an explicit KVM test for hold and replace before claiming step 7; otherwise exclude KVM or use the Group 1/PMR path there.
+
+**2. Cache state after `CPU_OFF`.** The monitor asks PSCI whether a core is off, but `AFFINITY_INFO` does not say whether that core’s dirty data-cache lines were cleaned or invalidated. If firmware leaves dirty lines, they can write back into memory after the monitor has written the new nucleus. Check the PSCI implementation; if there is no guarantee, the nucleus must clean its caches before `CPU_OFF`, or the monitor must prevent stale writeback.
+
+**3. The monitor’s own USB network adapter and ITS/LPIs.** The monitor has its own USB NIC, and it disables the ITS/LPIs globally. If that NIC uses MSI/MSI-X through the same ITS, the monitor will cut off its own network before it can serve the page and history. Check whether the monitor’s NIC uses SPIs, polling, or LPIs. If it uses LPIs, it cannot globally disable the ITS in the way described.
+
+**4. Shared GIC distributor ownership.** The nucleus is told to route device interrupts to processor 1. The GIC distributor and `GICD_CTLR` are global. Does the nucleus’s GIC initialization preserve the monitor’s own SPIs, the monitor’s SGI, and the Group 0 enable state? If the nucleus resets or clears distributor/redistributor state, the monitor’s network and hold mechanism can disappear when the nucleus boots. Define reserved SGIs/SPIs and verify both kernels’ GIC initialization.
+
+**5. The 100 ms timeout.** “If one does not leave within 100 ms” may be too short for real PSCI `CPU_OFF` plus `AFFINITY_INFO`, especially with cache maintenance or firmware power-down. Use a configurable, polled timeout and record the actual time; do not make 100 ms a fixed architectural assumption.
+
+**6. `stop_here()` and `wanted=1`.** The document says a crashed nucleus waits in `stop_here()` and the loop “looks at `wanted` each time it wakes up”. It describes `wanted=2` (leave) but not `wanted=1` (hold). If `stop_here()` only handles leave, a crashed nucleus can be replaced but not held for inspection. If it handles hold, specify how it reports registers while F is masked and how it is released.
+
+**7. `WFI` wake with F masked.** The claim “An SGI that waits ends the instruction WFI even then” depends on the SGI reaching the CPU interface as a pending Group 0 interrupt even though `PSTATE.F=1`, and on `stop_here()` actually executing `WFI` rather than a spin loop. Verify this on the target GIC and under KVM; an SGI that is only pending in the redistributor but not enabled or not routed may not wake the core.
+
+## Newcomer guesses
+
+1. “The nucleus gives devices' interrupts to its first processor. That is number 1 now, and not 0.” I do not know whether “number 1” means a logical CPU index, an MPIDR affinity value, or a GIC redistributor index, nor whether `PROCESSORS=3` counts the monitor’s processor.
+
+2. “write down their registers and wait” and “`the_stop.wanted`” leave the release protocol unclear: does a held core spin, or sleep in `WFI`? If it sleeps, who sends the second SGI after `wanted` is set back to 0?
+
+3. “A nucleus that has crashed waits in `stop_here()`” leaves unclear whether `stop_here()` is a `WFI` loop, where it stores the registers, and what it does for `wanted=1` versus `wanted=2`.
+
+4. “clean the caches” and “which the nucleus's tables for the firmware show” leave unclear which caches are meant, which page-table identity mapping the physical trampoline uses, and what registers/boot information the replacement nucleus receives.
+
+5. “its 16 places for traps are those of its file” leaves unclear whether this compares vector-table bytes, checks each core’s `VBAR_EL1`, or checks something else; and “the GIC says so” via `CES` sounds like reading a capability when it is actually writing a clear-enable command.
+
+<summary>
+This turn: Critiqued the AArch64 monitor design for GIC/PSCI/SMMU/ITS errors, missing steps, and untestable claims.
+Session so far: Single review response; no files or commands inspected.
+Issues: Identified CES misuse, missing ITS quiescence, stale SGI state, PMR/PSTATE conflict, DS-only Group0 check, CPU_ON MMU/cache gaps, DMA during hold, SMMU abort assumptions, and KVM/shared-GIC unknowns.
+Next steps: Decide which defects to fix in the design, then implement and test GIC Group0 routing, SGI cleanup, ITS quiescence, and CPU_ON trampoline behavior.
+</summary>

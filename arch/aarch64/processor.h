@@ -8,7 +8,7 @@
  *   8 and 0x10 SP has to be a multiple of 16, for kernel and programs,
  *   0x10000 and 0x40000 a program may execute WFI and WFE,
  *   0x80000 what can be written cannot be run.
- * boot/virt/entry.S and monitor/aarch64/entry.S have the same number. */
+ * boot/virt/entry.S and monitor/observer/entry.S have the same number. */
 #define SYSTEM_CONTROL 0x30dd181d
 
 struct boot_info;

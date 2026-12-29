@@ -186,9 +186,9 @@ and waits for readiness before the nucleus enters shared startup.
 Only the boot code has access to both regions in the physical view.
 The same nucleus binary runs with or without that second kernel.
 
-[The monitor](../../monitor/aarch64/main.c) has a separate TTBR1,
+[The monitor](../../monitor/observer/main.c) has a separate TTBR1,
 a private writable page and a read-only, execute-never window on the
-first 2 MiB of RAM. Its [reader](../../monitor/aarch64/look.c) accepts
+first 2 MiB of RAM. Its [reader](../../monitor/observer/look.c) accepts
 only the linked nucleus range. The [build](../../tools/aarch64/build.py)
 provides the expected symbol addresses and full build ID. A mismatched
 ID fails before startup. This check detects a stale observer layout.

@@ -116,7 +116,7 @@ the address of [a private record](../../boot/virt/partition.c) in x0.
 | `0x4fe5e000` | Monitor TTBR1 root |
 | `0x4ffff000` | Monitor's boot record |
 
-CPU 1 clears its own BSS. [Its mapper](../../monitor/aarch64/map.c)
+CPU 1 clears its own BSS. [Its mapper](../../monitor/observer/map.c)
 gives it a guarded stack, private code, data, vectors and log. It
 can also read the first 2 MiB of RAM. That window is read-only and
 execute-never. It contains every object this observer needs. The
@@ -136,8 +136,8 @@ table. Slot 0 there maps the word read-write and execute-never.
 
 After the abort the nucleus records its registers and event, prints
 its last line and publishes a terminal flag with a release store. Only
-after an acquire load does [the observer](../../monitor/aarch64/main.c)
-read those bytes. Its [C walker](../../monitor/aarch64/look.c) bounds
+after an acquire load does [the observer](../../monitor/observer/main.c)
+read those bytes. Its [C walker](../../monitor/observer/look.c) bounds
 every child to the nucleus table pool and checks each physical output
 against the linked layout. It rejects a cycle, an unexpected block or
 a redirected page. It reads the actual instruction at the saved PC.

@@ -1,7 +1,7 @@
 /* share.c — see share.h */
 #include "share.h"
 #include "../abi/blocks.h"
-#include "../arch/x86_64/apic.h"
+#include "../arch/processor.h"
 #include "../lib/net/frames.h"
 #include "../lib/usb/blocks.h"
 

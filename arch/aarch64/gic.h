@@ -4,7 +4,9 @@
 #include "../../lib/base/base.h"
 #include "traps.h"
 
-enum { MAIL = 1 }; /* the interrupt that one processor sends to another */
+/* The interrupts that one processor sends to another: "look what there is to do", the
+ * signal of hold.h, and one that stands for a device (monitor/share.c). */
+enum { MAIL = 1, HOLD = 2, AS_DEVICE = 3 };
 
 u64 counter_hz(void);
 /* 0: it does not behave as expected. Processor 0 comes first. */

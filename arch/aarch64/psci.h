@@ -28,3 +28,7 @@ static inline int psci(u64 what, u64 a, u64 b, u64 c) {
 static inline int cpu_on(u64 affinity, u64 entry, u64 argument) {
     return psci(0xc4000003, affinity, entry, argument);
 }
+/* AFFINITY_INFO: 1 if the processor is off, and has nothing in its caches */
+static inline int cpu_is_off(u64 affinity) {
+    return psci(0xc4000004, affinity, 0, 0) == 1;
+}

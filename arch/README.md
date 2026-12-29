@@ -33,7 +33,7 @@ processor has to provide would have said beforehand what was missing.
 | `arch/x86_64/`, `arch/aarch64/` | every kernel: nucleus and monitor |
 | `nucleus/x86_64/`, `nucleus/aarch64/` | only the nucleus: the unit that limits what devices reach (IOMMU), and the trials |
 | `boot/uefi/`, `boot/virt/` | what runs before the kernel: with firmware (`main.c` for both, and a file for each processor), and in QEMU's machine without |
-| `monitor/` and `monitor/aarch64/` | the full monitor for x86-64, and a small one that only observes |
+| `monitor/` and `monitor/observer/` | the full monitor for x86-64, and a small one that only observes |
 
 A build takes one folder of each pair. No file is compiled for both and then empty.
 

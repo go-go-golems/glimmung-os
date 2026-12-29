@@ -1,6 +1,6 @@
 /* look.c — see look.h */
 #include "look.h"
-#include "../arch/x86_64/paging.h"
+#include "../arch/paging.h"
 
 static const struct boot_info *boot;
 
@@ -26,7 +26,7 @@ u64 look_up(u64 tables, u64 address) {
         u64 entry = entries[address >> shift & (TABLE_ENTRIES - 1)];
         if (!(entry & PRESENT)) return 0;
         int last = shift == LAST_SHIFT ||
-                   (shift < FIRST_SHIFT && entry & LARGE);
+                   (shift < FIRST_SHIFT && entry_is_large(entry));
         if (last) {
             u64 inside = (1ull << shift) - 1;
             u64 physical = (entry & ENTRY_ADDRESS & ~inside) |

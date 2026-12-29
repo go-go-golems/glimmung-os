@@ -3,8 +3,8 @@
  * Every call into SQLite goes through history_with(). So there is one place
  * that knows what to do if SQLite fails. */
 #include "history.h"
-#include "../../arch/x86_64/cpu.h"
-#include "../../arch/x86_64/processor.h"
+#include "../../arch/cpu.h"
+#include "../../arch/processor.h"
 #include "../../lib/kernel/faults.h"
 #include "../../lib/kernel/log.h"
 #include "../../out/sqlite/sqlite3.h"

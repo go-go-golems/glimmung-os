@@ -4,7 +4,9 @@
 #include "../../boot/bootinfo.h"
 #include "board.h"
 #include "cpu.h"
+#include "hold.h"
 #include "psci.h"
+#include "../../lib/kernel/stop.h"
 #include "traps.h"
 
 #define READ(reg, v) __asm__ volatile("mrs %0, " #reg : "=r"(v))
@@ -82,6 +84,20 @@ __attribute__((noinline)) _Noreturn void wait_here(void) {
 _Noreturn void stop_here(void) {
     interrupts_off();
     __atomic_store_n(&terminal, 1, __ATOMIC_RELEASE);
+    if (board.ram || !board.gicd) wait_here(); /* the labs look for this function */
+    /* We may be in a trap, where FIQs are off. One that waits still ends the WFI, and
+     * whoever wants to hold us or our place gets it here. */
+    for (;;) {
+        struct trap t = { .pc = (u64)stop_here, .cpu = this_processor(),
+                          .vector = TRAP_NMI };
+        __asm__ volatile("mov %0, x29; mov %1, sp" : "=r"(t.x[29]), "=r"(t.sp));
+        __asm__ volatile("dsb sy; wfi" ::: "memory");
+        hold_take();
+        if (__atomic_load_n(&the_stop.wanted, __ATOMIC_ACQUIRE)) stop_wait(&t);
+    }
+}
+_Noreturn void processor_leave(void) {
+    psci(0x84000002, 0, 0, 0); /* CPU_OFF. It only comes back if that failed */
     wait_here();
 }
 _Noreturn void processor_reset(void) {

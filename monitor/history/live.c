@@ -182,7 +182,7 @@ static void process_column(struct place *p, sqlite3_context *c, int column) {
             c, (i64)(r.used / (nucleus->boot->ticks_per_ms / 1000)));
         return;
     case 6: put_process(c, r.creator); return;
-    case 7: sqlite3_result_int64(c, (i64)r.registers.rip); return;
+    case 7: sqlite3_result_int64(c, (i64)trap_at(&r.registers)); return;
     }
 }
 

@@ -2,8 +2,10 @@
 #include "traps.h"
 #include "../../lib/kernel/log.h"
 #include "../../lib/kernel/start.h"
+#include "../../lib/kernel/stop.h"
 #include "cpu.h"
 #include "gic.h"
+#include "hold.h"
 
 _Static_assert(sizeof(struct trap) == 320 && offsetof(struct trap, sp) == 248 &&
                    offsetof(struct trap, pc) == 256 &&
@@ -19,6 +21,9 @@ struct trap last_trap[PROCESSORS];
 static u64 number_of(const struct trap *t) {
     enum { SYNCHRONOUS, INTERRUPT, FAST_INTERRUPT, SYSTEM_ERROR };
     if (t->slot % 4 == INTERRUPT) return gic_take(t);
+    /* It can come late, when nobody wants us any more. */
+    if (t->slot % 4 == FAST_INTERRUPT)
+        return hold_take() && the_stop.wanted ? TRAP_NMI : TRAP_SPURIOUS;
     if (t->slot % 4 != SYNCHRONOUS) return TRAP_MACHINE_CHECK;
     switch (trap_class(t)) {
     case 0x00: case 0x0e: return TRAP_INVALID;
@@ -52,6 +57,11 @@ void kernel_interrupted(struct trap *t) {
 _Noreturn void program_interrupted(struct trap *t) {
     t->cpu = this_processor();
     t->vector = number_of(t);
+    if (t->slot == 10) { /* the FIQ: this is not about the program */
+        trap(t);
+        program_goes_on(t);
+    }
+    hold_allowed();
     program_stopped(t);
 }
 

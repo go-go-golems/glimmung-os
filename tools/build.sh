@@ -103,7 +103,7 @@ nucleus_objects=$(compile kernel \
     $(ls nucleus/*.c nucleus/*/*.c | grep -v ^nucleus/aarch64/) lib/program/*.c)
 program_objects=$(compile program programs/lib/*.c lib/program/*.c lib/base/base.c)
 runtime_objects=$(compile runtime runtimes/quickjs/*.c)
-monitor_objects="$(compile kernel monitor/*.c monitor/history/*.[cS] monitor/page/*.S \
+monitor_objects="$(compile kernel monitor/*.c monitor/history/*.c monitor/x86_64/*.[cS] monitor/page/*.S \
     lib/net/*.c lib/usb/*.c lib/store/*.c \
     boot/image.c boot/symbols.c) $sql/sqlite3.o"
 

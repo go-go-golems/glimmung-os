@@ -3,8 +3,7 @@
  * It needs nothing from the nucleus, so it still works when that one does not.
  *
  * It has no threads and no interrupts, only the loop at the end. */
-#include "../arch/x86_64/apic.h"
-#include "../arch/x86_64/cpu.h"
+#include "../arch/cpu.h"
 #include "../lib/kernel/log.h"
 #include "../lib/kernel/start.h"
 #include "history/history.h"
@@ -102,7 +101,6 @@ _Noreturn void kernel_main(u64 record) {
     boot = *kernel_start(record);
     const struct used_range *own = used_for(&boot, USE_OWN_MEMORY);
     if (!own) refuse("the loader has given me no memory");
-    if (!apic_start()) refuse("this processor's APIC is too old");
     look_start(&boot);
     log("monitor: processor %u is mine, and %llu MiB\n", boot.processors[0],
         own->pages * PAGE >> 20);

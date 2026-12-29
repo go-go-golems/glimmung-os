@@ -45,6 +45,11 @@ int nucleus_watch(struct nucleus *n);
 const char *nucleus_freeze(struct nucleus *n);
 void nucleus_continue(struct nucleus *n);
 
+/* Copies from what has this name in its file, offset bytes behind its beginning.
+ * 0: there is no such thing, or its page tables do not show it. */
+int nucleus_part(const struct nucleus *n, const char *name, u64 offset, void *to,
+                 u64 bytes);
+
 /* A processor of the nucleus: what it does, in a word. If it is held or has
  * crashed, also where, and from where that function was called. */
 struct standing {

@@ -150,18 +150,22 @@ check(await page.isVisible('#lines'), 'back to the log');
 // the same nucleus with another trial crashes, and the page says why
 await page.fill('#settings', 'trial=null');
 await page.click('#again');
-await now('The nucleus crashed in trial_null');
+// on AArch64 this line has a label of its own
+const place = process.env.NUCLEUS?.includes('arm64') ? 'fault_null' : 'trial_null';
+await now(`The nucleus crashed in ${place}`);
 check(
   (await page.textContent('#why')).includes('writing to 10'),
   'the reason of the crash',
 );
 check(
-  /rax [0-9a-f]{16}/.test(await page.textContent('#lines')),
+  /(rax|x0 ) [0-9a-f]{16}/.test(await page.textContent('#lines')),
   'the registers are in the log',
 );
 await page.click('.line.nucleus.bad .address');
-await page.waitForFunction(() =>
-  /trial_null \+ \d/.test(document.querySelector('#lines').textContent),
+await page.waitForFunction(
+  (place) =>
+    new RegExp(place + ' \\+ \\d').test(document.querySelector('#lines').textContent),
+  place,
 );
 await picture('crashed');
 await page.emulateMedia({ colorScheme: 'dark' });
@@ -180,7 +184,7 @@ await page.setViewportSize({ width: 1200, height: 760 });
 await page.setInputFiles('#file', 'tests/page.mjs');
 await said('Refused: this is not an ELF file');
 await page.fill('#settings', 'trial=none');
-await page.setInputFiles('#file', 'out/nucleus.elf');
+await page.setInputFiles('#file', process.env.NUCLEUS ?? 'out/nucleus.elf');
 await now('The nucleus is running');
 await said('Start 3 has begun');
 check(!(await page.isVisible('#why')), 'the old reason is gone');

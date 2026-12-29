@@ -2,7 +2,7 @@
  * its instructions fails. SQLite has 260,000 lines that we did not write. If it
  * fails, the history is lost, but not the monitor. */
 #pragma once
-#include "../../arch/x86_64/traps.h"
+#include "../../arch/traps.h"
 
 /* Calls work. 1 if it has returned, 0 if it has failed: then nothing in the
  * memory that it uses can be trusted any more. work must not call this again. */

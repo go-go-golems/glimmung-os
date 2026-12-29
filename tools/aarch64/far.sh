@@ -14,7 +14,9 @@ host=$1
 shift
 [ $# -gt 0 ] || set -- $(sed -n 's/^test_\(arm_[a-z_]*\)().*/\1/p' tests/run.sh)
 nice python3 tools/aarch64/build.py
-rsync -a -S -R tests tools js services out/arm64 "$host:glimmung-kvm/"
+rsync -a -S -R AGENTS.md tests tools js services nucleus out/arm64 \
+    $(ls -t out/symbols/*.elf | head -4) \
+    "$host:glimmung-kvm/"
 ssh "$host" "cd glimmung-kvm && umask 077
     for key in key web-key; do
         [ -s out/\$key ] || od -An -N16 -tx1 /dev/urandom | tr -d ' \n' >out/\$key

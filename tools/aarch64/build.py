@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
 """Build the Glimmung AArch64 lab alongside the default F12 build."""
+import functools
 import hashlib
 import json
 import os
@@ -31,7 +32,7 @@ def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
         print("#define N_ID {" + ",".join(map(str, identity)) + "}", file=f)
     objects = []
     for name in ("entry.S", "map.c", "look.c", "main.c"):
-        src = Path("monitor/aarch64") / name
+        src = Path("monitor/observer") / name
         obj = tmp / ("monitor-" + name + ".o")
         sp.run([cc, *flags, "-I", tmp, "-c", src, "-o", obj], check=True)
         objects.append(obj)
@@ -58,6 +59,16 @@ def build_monitor(tmp, cc, ld, flags, prefix, nucleus, shared):
     return result
 
 
+@functools.cache
+def layout():
+    """The structures that the monitor reads in the nucleus's memory, as one number,
+    as in tools/build.sh."""
+    text = sp.check_output([os.environ.get("CC", "clang"),
+                            "--target=aarch64-none-elf", "-I.", "-DLAYOUT=0", "-E",
+                            "-P", "lib/kernel/layout.c"])
+    return f"-DLAYOUT=0x{hashlib.sha1(text).hexdigest()[:16]}ull"
+
+
 def flags_for(what):
     """The same for everything, and what a kernel or a program needs."""
     common = ["--target=aarch64-none-elf", "-std=gnu11", "-O2", "-g",
@@ -71,7 +82,7 @@ def flags_for(what):
               "-I."]
     # Kernels leave the registers for fractions alone, and run without page tables
     # at first. Then every address has to be a multiple of the size.
-    return common + (["-mgeneral-regs-only", "-mstrict-align"]
+    return common + (["-mgeneral-regs-only", "-mstrict-align", layout()]
                      if what == "kernel" else [])
 
 
@@ -101,10 +112,22 @@ def build_for_uefi(tmp, cc, ld, prefix, made):
                          "nucleus/aarch64/its.c"], "kernel", tmp, cc)
     objects = [o for u, o in made.items() if not u.startswith("boot/virt/")
                and u != "nucleus/aarch64/walk.c"]
+    link = [ld, "-static", "--build-id=sha1", "-T", "arch/kernel.ld", "-z",
+            "max-page-size=4096", "-o"]
     elf = tmp / "nucleus.elf"
-    sp.run([ld, "-static", "--build-id=sha1", "-T", "arch/kernel.ld", "-z",
-            "max-page-size=4096", *apart.values(), *objects, "-o", elf],
-           check=True)
+    sp.run([*link, elf, *apart.values(), *objects], check=True)
+    # the full monitor. It has the same start and the same parts for the processor
+    own = compile_all(find("monitor/*.c", "monitor/history/*.c",
+                           "monitor/aarch64/*.[cS]", "monitor/page/*.S",
+                           "lib/net/*.c", "lib/usb/*.c", "lib/store/*.c",
+                           "boot/image.c", "boot/symbols.c"),
+                      "kernel", tmp, cc, "full")
+    full = tmp / "full-monitor.elf"
+    sp.run([*link, full, *(o for u, o in apart.items() if u.startswith("boot/")),
+            *(o for u, o in made.items()
+              if u.startswith(("arch/", "lib/kernel/", "lib/base/"))
+              or u == "boot/crash.c"),
+            *own.values(), sqlite(cc)], check=True)
     # the loader is a Windows program, as the firmware wants it
     flags = ["--target=aarch64-pc-windows-msvc", "-std=c11", "-O2", "-g",
              "-ffreestanding", "-fno-stack-protector", "-mno-stack-arg-probe",
@@ -121,13 +144,14 @@ def build_for_uefi(tmp, cc, ld, prefix, made):
             "/entry:efi_main", "/nodefaultlib", "/machine:arm64", "/Brepro",
             f"/out:{card}/EFI/BOOT/BOOTAA64.EFI", *units.values()], check=True)
     # without the numbers of source lines, which stay in out/symbols
-    sp.run([prefix + "objcopy", "--strip-debug", elf, card / "nucleus.elf"],
-           check=True)
-    shutil.copyfile(tmp / "all.bin", card / "programs.bin")
-    note = sp.check_output([prefix + "readelf", "-n", elf], text=True)
-    identity = note.split("Build ID: ")[1][:16]
     Path("out/symbols").mkdir(exist_ok=True)
-    shutil.copyfile(elf, f"out/symbols/{identity}.elf")
+    for kernel, name in ((elf, "nucleus.elf"), (full, "monitor.elf")):
+        sp.run([prefix + "objcopy", "--strip-debug", kernel, card / name],
+               check=True)
+        note = sp.check_output([prefix + "readelf", "-n", kernel], text=True)
+        identity = note.split("Build ID: ")[1][:16]
+        shutil.copyfile(kernel, f"out/symbols/{identity}.elf")
+    shutil.copyfile(tmp / "all.bin", card / "programs.bin")
 
 
 def check_early(objects, prefix):
@@ -269,8 +293,7 @@ def main():
         # both kernels: the processor and what each kernel does first
         both = [u for u in find("arch/aarch64/*.[cS]", "lib/kernel/*.c",
                                 "lib/base/base.c", "boot/crash.c",
-                                "boot/virt/tables.S")
-                if u != "lib/kernel/layout.c"]
+                                "boot/virt/tables.S")]
         # the nucleus: everything but what is only for the other processor
         units = both + [u for u in find(
             "nucleus/*.c", "nucleus/*/*.[cS]", "lib/program/*.c",

@@ -28,6 +28,7 @@ enum { FIRST_LPI = 8192, LPI_BITS = 14 };
 static u64 *orders;
 static u32 next, ready;     /* ready: 1 it works, 2 it does not */
 static u64 target;          /* how it names the processor */
+static u32 receiver;        /* which one that is */
 static u8 *kinds;           /* a byte for each LPI: is it on? */
 static u64 lines[LINES];    /* a page for the device's own table, or 0 */
 static u16 devices[LINES];
@@ -54,7 +55,7 @@ static int finish(void) {
     return 0;
 }
 
-/* The first processor's part of the GIC gets a byte for each LPI and a bit for each
+/* The receiver's part of the GIC gets a byte for each LPI and a bit for each
  * one that waits (section 12.11). */
 static int processor_ready(u64 part) {
     enum { CONTROL_LPI = 1, KINDS = 0x70, WAITING = 0x78 };
@@ -64,7 +65,8 @@ static int processor_ready(u64 part) {
     kinds = (u8 *)seen(k);
     memset(kinds, 0, 2 * PAGE);
     memset(seen(w), 0, ALIGNED * PAGE);
-    if (device_read(p) & CONTROL_LPI) return 0; /* somebody has fixed it already */
+    /* A nucleus before us may have used it. Bit 1: it can be switched off again */
+    if (device_read(p) & CONTROL_LPI) return 0; /* others.c could not do that */
     device_write64(p + KINDS, k | 7ull << 7 | 1 << 10 | (LPI_BITS - 1));
     device_write64(p + WAITING, w | 7ull << 7 | 1 << 10 | 1ull << 62);
     device_write(p, device_read(p) | CONTROL_LPI);
@@ -72,9 +74,9 @@ static int processor_ready(u64 part) {
     return (device_read(p) & CONTROL_LPI) != 0;
 }
 
-static int start(void) {
+static int start(u32 processor) {
     enum { FOR_DEVICES = 1, FOR_PROCESSORS = 4 };
-    u64 part = gic_part_of(0);
+    u64 part = gic_part_of(processor);
     if (!board.its || !part) return 0;
     volatile u8 *p = (volatile u8 *)(DIRECT + part);
     u64 kind = device_read64(at(KIND));
@@ -121,9 +123,10 @@ u32 interrupt_address(u32 n) {
 }
 
 int interrupt_allow(u32 n, u16 device, u32 trap, u32 processor) {
-    if (!ready) ready = start() ? 1 : 2;
-    /* All of them go to the first processor, as device.c wants it. */
-    if (ready != 1 || n >= LINES || lines[n] || processor) return 0;
+    if (!ready) ready = start(receiver = processor) ? 1 : 2;
+    /* All of them go to one processor, as device.c wants it. */
+    if (ready != 1 || n >= LINES || lines[n] || processor != receiver)
+        return 0;
     u64 t = frame_take(&the_frames), lpi = FIRST_LPI + trap - TRAP_DEVICE;
     if (!t) return 0;
     memset(seen(t), 0, PAGE);

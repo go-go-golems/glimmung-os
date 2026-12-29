@@ -68,16 +68,18 @@ launch_start:
 	movk	x6, #0x30d5, lsl #16
 	msr	sctlr_el1, x6
 	isb
-	ldr	x6, =high
-	br	x6
-high:	mov	sp, x4
-	mov	x21, x5
-	bl	ready
-	adrp	x1, the_order
-	add	x1, x1, :lo12:the_order
-	add	x1, x1, #48
 	mov	x2, #1
+	add	x1, x0, #48
 	stlr	x2, [x1]		/* the_order may be used for the next one */
+	mov	sp, x4
+	ldr	x2, [x0, #56]
+	cbz	x2, own
+	mov	x0, x19			/* another kernel: its own first instruction */
+	br	x5
+own:	ldr	x6, =high
+	br	x6
+high:	mov	x21, x5
+	bl	ready
 	mov	x0, x19
 	blr	x21
 2:	wfe

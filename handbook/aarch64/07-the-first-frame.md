@@ -40,7 +40,7 @@ To reach the first packet, the following work remains.
    destination, source and type of the Ethernet frame. Compare the bytes
    with a packet captured from an isolated QEMU test link.
 
-The [monitor](../../monitor/aarch64/main.c) already receives single
+The [monitor](../../monitor/observer/main.c) already receives single
 bytes by polling PL011. It needs neither interrupts nor a network
 driver to answer [lab 8](08-ask-from-another-computer.md). The
 nucleus uses the UART first. These trials arrange for only one

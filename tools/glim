@@ -8,7 +8,8 @@
   glim continue                let it go on
   glim start [FILE] [key=value ...]
                                another nucleus takes the place of this one. FILE
-                               is out/nucleus.elf if you leave it out. The words
+                               is $NUCLEUS or out/nucleus.elf if you leave it out.
+                               The words
                                are settings for it, as in glimmung.cfg.
   glim again [key=value ...]   the same nucleus once more
   glim file TO                 fetch the file of the nucleus that runs
@@ -35,6 +36,10 @@ another computer set GLIM to its address. The key is in out/key."""
 import http.client, json, os, subprocess, sys, time, urllib.parse
 
 os.chdir(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+# the nucleus and the programs that "start" takes. For another processor somebody has
+# to say which
+NUCLEUS = os.environ.get("NUCLEUS", "out/nucleus.elf")
+CARD = os.environ.get("CARD", "out/card")
 PATIENCE = 30  # seconds, for a machine that is just starting, or losses
 
 
@@ -209,12 +214,12 @@ def main(command="", *words):
             at = headers["Glimmung-Next"]
             time.sleep(0.2)
     elif command == "start":
-        with open(files[0] if files else "out/nucleus.elf", "rb") as f:
+        with open(files[0] if files else NUCLEUS, "rb") as f:
             body, border = f.read(), None
         if not files:  # and the programs of the same build
             body += bytes(-len(body) % 4096)
             border = len(body)
-            with open("out/card/programs.bin", "rb") as f:
+            with open(CARD + "/programs.bin", "rb") as f:
                 body += f.read()
         show(json.loads(ask("POST", "/nucleus", body, set=lines,
                             programs=border)[0]))

@@ -8,7 +8,7 @@
 #include "../../lib/base/base.h"
 
 enum {
-    TRAP_NMI = 2, /* never: there is none here */
+    TRAP_NMI = 2, /* an FIQ, see hold.h */
     TRAP_BREAKPOINT = 3,
     TRAP_INVALID = 6, /* no such instruction */
     TRAP_DOUBLE_FAULT = 8, /* never: see nested_fault() in traps.c */
@@ -36,6 +36,10 @@ struct trap {
 
 static inline u64 trap_at(const struct trap *t) { return t->pc; }
 static inline u64 trap_stack(const struct trap *t) { return t->sp; }
+/* Afterwards it goes on there, in the kernel and with interrupts off. */
+static inline void trap_goes_to(struct trap *t, u64 code, u64 stack) {
+    t->pc = code, t->sp = stack, t->pstate = 0x3c5;
+}
 static inline u64 trap_frame(const struct trap *t) { return t->x[29]; }
 /* bit 10 of ESR: the processor does not know the address */
 static inline u64 trap_address(const struct trap *t) {

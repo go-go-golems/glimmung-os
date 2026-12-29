@@ -2,8 +2,8 @@
  * that a page and a script can read the same one. Addresses in it are texts,
  * because JavaScript's numbers have only 53 bits. */
 #include "routes.h"
-#include "../arch/x86_64/cpu.h"
-#include "../arch/x86_64/processor.h"
+#include "../arch/cpu.h"
+#include "../arch/processor.h"
 #include "../boot/symbols.h"
 #include "../lib/kernel/build_id.h"
 #include "../lib/kernel/log.h"
@@ -72,7 +72,7 @@ static void put_crash(struct text *t, const struct crash *c) {
     put(t, "{\"milliseconds\": %llu, \"report\": ", c->milliseconds);
     put_quoted(t, report);
     put(t, ", ");
-    put_way(t, c->registers.rip, c->callers);
+    put_way(t, trap_at(&c->registers), c->callers);
     put(t, "}");
 }
 

@@ -11,7 +11,8 @@
 # UEFI=1 starts as a real computer does: the firmware, then our loader from a disk
 # with out/arm64/card, and MEMORY is 1024 MiB unless it is set. After a crash the
 # machine restarts and goes on. The firmware's variables stay in that folder from
-# one run to the next. network=on gives it a USB network adapter. DISK=FILE is a
+# one run to the next. network=on gives it a USB network adapter, and so
+# does monitor=on, where PORT leads to the monitor. DISK=FILE is a
 # card in a USB reader: CARD=out/arm64/card tools/make-card FILE. With KEEP=1 it
 # runs until WAIT is over, and tools/ask-qemu can look into it. CPU names the
 # processor to simulate, also on a computer that has one of that kind.
@@ -36,25 +37,34 @@ if [ -n "${UEFI:-}" ]; then
     memory=${MEMORY:-1024}
     : >"$run/glimmung.cfg"
     for line; do echo "$line" >>"$run/glimmung.cfg"; done
-    rm -f "$run/web-address"
+    rm -f "$run/web-address" "$run/address"
     # Only a timer, every 100 ms. The main loop of QEMU 10.2.1 can sleep through the
     # order to reset, until something else wakes it: 12 of 50 restarts on a
     # computer with an Arm processor, and none of 50 with this. With a network the
     # filter below does it.
     devices="-netdev user,id=quiet,restrict=on
         -object filter-buffer,id=awake,netdev=quiet,interval=100000"
-    case " $* " in *" network=on "*)
-        web=$(python3 -c 'import socket
-s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')
+    case " $* " in *" network=on "* | *" monitor=on "*)
+        # two free ports: to the monitor, and to the services of the nucleus
+        ports=$(python3 -c 'import socket
+s = [socket.create_server(("127.0.0.1", 0)) for i in range(2)]
+print(*(x.getsockname()[1] for x in s))')
+        port=${PORT:-${ports% *}} web=${ports#* }
         echo "127.0.0.1:$web" >"$run/web-address"
+        echo "127.0.0.1:$port" >"$run/address"
         echo "key=$(cat out/key)" >>"$run/glimmung.cfg"
         echo "web_key=$(cat out/web-key)" >>"$run/glimmung.cfg"
-        # an IOMMU, and behind it a USB controller, as in tools/qemu.sh
-        machine=$machine,iommu=smmuv3
-        devices="-global arm-smmuv3.stage=2 -device qemu-xhci,id=usb
-            -netdev user,id=net,restrict=on,hostfwd=tcp:127.0.0.1:$web-:8080
+        # an IOMMU, and behind it a USB controller, as in tools/qemu.sh. The monitor
+        # needs none, and gets one with iommu=on
+        case " $* " in *" network=on "* | *" iommu=on "*)
+            machine=$machine,iommu=smmuv3
+            MORE="-global arm-smmuv3.stage=2 ${MORE:-}" ;;
+        esac
+        devices="-device qemu-xhci,id=usb
+            -netdev user,id=net,restrict=on,hostfwd=tcp:127.0.0.1:$port-:80,hostfwd=tcp:127.0.0.1:$web-:8080
             -object filter-buffer,id=awake,netdev=net,interval=1000
-            -device usb-net,id=adapter,netdev=net,bus=usb.0" ;;
+            ${BEHIND_HUB:+-device usb-hub,bus=usb.0,port=1}
+            -device usb-net,id=adapter,netdev=net,bus=usb.0${BEHIND_HUB:+,port=1.3}" ;;
     esac
     rm -f "$run/card.img" "$run/crashes.txt"
     if [ -n "${DISK:-}" ]; then # as in tools/qemu.sh

@@ -12,9 +12,17 @@
 
 /* waits for something that never comes, and hears no ordinary interrupt */
 static void trial_hang(const struct boot_info *boot) {
-    __asm__ volatile("msr daifset, #15" ::: "memory");
+    interrupts_off();
     log("trial hang: interrupts masked\n");
-    wait_here();
+    if (board.ram) wait_here(); /* the labs look for this function */
+    static volatile u32 answer;
+    while (!answer) {} /* planted: hang */
+}
+/* the same, and it does not even hear the signal of arch/hold.h */
+static void trial_deaf(const struct boot_info *boot) {
+    __asm__ volatile("msr daifset, #15" ::: "memory");
+    log("trial deaf: no signal arrives here\n");
+    for (;;) relax(); /* planted: deaf */
 }
 
 static void trial_breakpoint(const struct boot_info *boot) {
@@ -24,11 +32,13 @@ static void trial_breakpoint(const struct boot_info *boot) {
 
 /* the memory of another kernel, if there is one */
 static void trial_neighbour(const struct boot_info *boot) {
-    if (!board.kept) {
+    const struct used_range *other = used_for(boot, USE_KEPT_BACK);
+    u64 at = other ? other->start : board.kept; /* the second one: in the labs */
+    if (!at) {
         log("trial neighbour: no memory is kept back from us\n");
         return;
     }
-    write_word(DIRECT + board.kept);
+    write_word(DIRECT + at);
 }
 
 static void trial_double(const struct boot_info *boot) {
@@ -112,5 +122,6 @@ const struct trial trials_that_fail[] = {
     { "stack", trial_stack },         { "data", trial_data },
     { "undefined", trial_undefined }, { "otherbrk", trial_otherbrk },
     { "neighbour", trial_neighbour }, { "late", trial_late },
+    { "deaf", trial_deaf },
     { 0, 0 },
 };

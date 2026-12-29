@@ -1,11 +1,14 @@
 """other-layout.py FROM TO: a copy of a nucleus whose the_layout has one bit
 changed, as if it had been built with other headers."""
-import subprocess, sys
+import shutil, subprocess, sys
 
 file = bytearray(open(sys.argv[1], "rb").read())
 
 
 def lines(*command):
+    # without LLVM, the tools of the computer itself do
+    if not shutil.which(command[0]):
+        command = (command[0].removeprefix("llvm-"), *command[1:])
     out = subprocess.run(command, capture_output=True, text=True).stdout
     return [line.split() for line in out.splitlines()]
 

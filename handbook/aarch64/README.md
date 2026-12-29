@@ -19,7 +19,7 @@ provide for that is written down once, in [arch/](../../arch/README.md). On Arm
 the [bootstrap](../../boot/virt) boots a raw Arm64 Image under QEMU. One CPU
 starts the nucleus, and up to three more run programs with it.
 The `smp` and `masked` trials bring up CPU 1 in the same address space.
-Four more trials use PSCI to start a [second kernel](../../monitor/aarch64)
+Four more trials use PSCI to start a [second kernel](../../monitor/observer)
 on CPU 1. It has its own address space, stack, boot record, log and
 exception vectors.
 
