@@ -62,7 +62,10 @@ static u32 interrupt_at; /* 0: it causes none */
  * SSD.
  *
  * usb=line: it writes to where line 7 of the table is named, which belongs to
- * nobody. The simulator refuses that as well. */
+ * nobody. The simulator refuses that as well.
+ *
+ * usb=bell: on AArch64 the register for interrupts is at FEE00040. The bytes are
+ * the number of a line, and this one the device does not have. */
 static int any(struct device *d) { return 1; }
 static void cause_interrupt(u32 address) {
     struct device *d = device_find(any);
@@ -92,16 +95,19 @@ static const char *begin(u64 ticks_per_ms) {
     return wrong;
 }
 
-/* With usb=count it says how often it was woken, once in 5 seconds. */
-static void count(u64 time) {
+/* With usb=count it says how often it was woken, once in 5 seconds, and how often
+ * by the controller. The others are signals from other programs, and the clock. */
+static void count(u64 time, int by_controller) {
     static u64 begun;
-    static u32 woken;
+    static u32 woken, interrupted;
     if (!begun) begun = time;
     woken++;
+    interrupted += (u32)by_controller;
     if (time - begun < 5000ull * MS) return;
-    say("woken %u times in %llu ms", woken, (time - begun) / MS);
+    say("woken %u times in %llu ms, %u by the controller", woken,
+        (time - begun) / MS, interrupted);
     begun = time;
-    woken = 0;
+    woken = interrupted = 0;
 }
 
 i64 program(u64 argument) {
@@ -119,6 +125,7 @@ i64 program(u64 argument) {
     foreign = same_text(how, "foreign");
     short_life = same_text(how, "short");
     interrupt_at = same_text(how, "interrupt") ? 0xfee00000
+                   : same_text(how, "bell")    ? 0xfee00040
                    : same_text(how, "line")    ? 0xfee00000 | 7 << 5 | 1 << 4
                                                : 0;
     int counts = same_text(how, "count");
@@ -158,9 +165,9 @@ i64 program(u64 argument) {
              * that frame each time. */
             wait(short_life ? MIN(n + 700 * MS + 1, checked + second + MS)
                             : checked + second + MS, &h);
-            if (counts) count(now());
-            if (h.kind == INTERRUPT_CAME && h.which == interrupt)
-                usb_interrupted();
+            int by_controller = h.kind == INTERRUPT_CAME && h.which == interrupt;
+            if (counts) count(now(), by_controller);
+            if (by_controller) usb_interrupted();
         }
         rest(100 * MS);
     }

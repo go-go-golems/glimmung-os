@@ -5,6 +5,8 @@
   sudo tools/make-card /dev/sdX        a card. EVERYTHING ON IT IS LOST
   tools/make-card --check /dev/sdX     only say whether it would be accepted
 
+CARD=out/arm64/card makes one for a computer with an Arm processor.
+
 Words like trial=null behind the name become lines of glimmung.cfg on the card,
 as for tools/qemu.sh.
 
@@ -120,7 +122,7 @@ size={STORE_SIZE // SECTOR}, type={STORE_TYPE}, name="GLIMMUNG STORE"
     run("mkfs.vfat", "-I", "-F", 32, "-n", "GLIMMUNG", "--offset",
         BOOT_AT // SECTOR, path, BOOT_SIZE // 1024)
     fat = f"{path}@@{BOOT_AT}"
-    card = os.path.join(here, "out/card")
+    card = os.path.join(here, os.environ.get("CARD", "out/card"))
     files = sorted(os.path.join(card, f) for f in os.listdir(card))
     run("mcopy", "-s", "-i", fat, *files, "::")
     # The monitor answers only to who has this key. tools/glim reads it here.

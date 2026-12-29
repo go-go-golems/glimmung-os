@@ -48,6 +48,38 @@ static void read_madt(const u8 *t, struct board *b) {
     if (ignored) say("loader: %u more processors are not used\n", ignored);
 }
 
+/* Arm's table IORT: how the numbers of devices pass from PCI to the SMMU and from
+ * there to the ITS. Its entries are of different kinds, and each can have a list that
+ * turns ranges of numbers into those of another entry. We accept only the case in
+ * which nothing is turned: a device has the same number everywhere. 0: no unit that
+ * we could use. */
+static int same_numbers(const u8 *entry, u64 to) {
+    u64 count = acpi_number(entry + 8, 4), at = acpi_number(entry + 12, 4);
+    for (u64 i = 0; i < count; i++) {
+        const u8 *m = entry + at + 20 * i;
+        if (acpi_number(m, 4) == 0 && acpi_number(m + 4, 4) >= 255 &&
+            acpi_number(m + 8, 4) == 0 && acpi_number(m + 12, 4) == to)
+            return 1;
+    }
+    return 0;
+}
+static u64 find_smmu(const u8 *t) {
+    enum { ITS_GROUP = 0, PCI_ROOT = 2, SMMU_3 = 4 };
+    u64 count = acpi_number(t + 36, 4), its = 0, unit = 0, root = 0;
+    u64 end = acpi_number(t + 4, 4);
+    for (u64 i = 0, at = acpi_number(t + 40, 4); i < count && at + 40 <= end;
+         i++, at += acpi_number(t + at + 1, 2)) {
+        if (t[at] == ITS_GROUP) its = at;
+        if (t[at] == SMMU_3) unit = at;
+        if (t[at] == PCI_ROOT) root = at;
+    }
+    /* the devices see the caches of the processors */
+    if (!its || !unit || !root || !(acpi_number(t + root + 16, 4) & 1)) return 0;
+    return same_numbers(t + root, unit) && same_numbers(t + unit, its)
+               ? acpi_number(t + unit + 16, 8)
+               : 0;
+}
+
 void machine_describe(struct boot_info *draft) {
     struct board *b = &board_draft;
     u64 level, root = draft->acpi_root;
@@ -76,12 +108,16 @@ void machine_describe(struct boot_info *draft) {
     show(draft, b->gicr, b->redist_bytes);
     show(draft, b->its, 0x10000);
     draft->pci = acpi_pci(root);
+    const u8 *iort = acpi_table(root, "IORT");
+    draft->iommu = iort ? find_smmu(iort) : 0;
     draft->processor_count = b->cpus;
     for (u32 i = 0; i < b->cpus; i++) draft->processors[i] = i;
     draft->board = (u64)b;
     draft->board_bytes = sizeof *b;
     say("loader: %u processors, GIC at %llx and %llx, timer %u, PSCI by %s\n",
         b->cpus, b->gicd, b->gicr, b->ppi, b->hvc ? "HVC" : "SMC");
+    say("loader: PCI at %llx, SMMU at %llx, ITS at %llx\n", draft->pci,
+        draft->iommu, b->its);
 }
 
 void machine_reserve(struct boot_info *draft) { (void)draft; }

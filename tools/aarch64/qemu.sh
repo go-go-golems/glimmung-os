@@ -11,8 +11,10 @@
 # UEFI=1 starts as a real computer does: the firmware, then our loader from a disk
 # with out/arm64/card, and MEMORY is 1024 MiB unless it is set. After a crash the
 # machine restarts and goes on. The firmware's variables stay in that folder from
-# one run to the next. network=on gives it a USB network adapter and DISK=FILE a
-# card reader, as in tools/qemu.sh. With KEEP=1 it runs until WAIT is over.
+# one run to the next. network=on gives it a USB network adapter. DISK=FILE is a
+# card in a USB reader: CARD=out/arm64/card tools/make-card FILE. With KEEP=1 it
+# runs until WAIT is over, and tools/ask-qemu can look into it. CPU names the
+# processor to simulate, also on a computer that has one of that kind.
 #
 # If no simulator for Arm is installed, the one of tools/aarch64/get-qemu.sh is
 # taken.
@@ -25,7 +27,8 @@ sim=$PWD/out/arm-sim
 mkdir -p "$run"
 : >"$log"
 accel="tcg -cpu ${CPU:-cortex-a72}"
-[ "$(uname -m)" = aarch64 ] && [ -w /dev/kvm ] && accel="kvm -cpu host"
+[ "$(uname -m)" = aarch64 ] && [ -w /dev/kvm ] && [ -z "${CPU:-}" ] &&
+    accel="kvm -cpu host"
 start="-kernel out/arm64/Image -initrd out/arm64/programs.bin"
 machine=virt,gic-version=3
 memory=256
@@ -33,11 +36,36 @@ if [ -n "${UEFI:-}" ]; then
     memory=${MEMORY:-1024}
     : >"$run/glimmung.cfg"
     for line; do echo "$line" >>"$run/glimmung.cfg"; done
-    fat=$run/card.img
-    rm -f "$fat" "$run/crashes.txt"
-    truncate -s 64M "$fat"
-    mformat -i "$fat" -F ::
-    mcopy -s -i "$fat" out/arm64/card/* "$run/glimmung.cfg" ::
+    rm -f "$run/web-address"
+    devices=
+    case " $* " in *" network=on "*)
+        web=$(python3 -c 'import socket
+s = socket.create_server(("127.0.0.1", 0)); print(s.getsockname()[1])')
+        echo "127.0.0.1:$web" >"$run/web-address"
+        echo "key=$(cat out/key)" >>"$run/glimmung.cfg"
+        echo "web_key=$(cat out/web-key)" >>"$run/glimmung.cfg"
+        # an IOMMU, and behind it a USB controller, as in tools/qemu.sh
+        machine=$machine,iommu=smmuv3
+        devices="-global arm-smmuv3.stage=2 -device qemu-xhci,id=usb
+            -netdev user,id=net,restrict=on,hostfwd=tcp:127.0.0.1:$web-:8080
+            -object filter-buffer,id=awake,netdev=net,interval=1000
+            -device usb-net,id=adapter,netdev=net,bus=usb.0" ;;
+    esac
+    rm -f "$run/card.img" "$run/crashes.txt"
+    if [ -n "${DISK:-}" ]; then # as in tools/qemu.sh
+        fat=$DISK@@1M
+        mcopy -o -i "$fat" "$run/glimmung.cfg" ::
+        drive="-drive if=none,id=card,format=raw,file=$DISK
+            -device usb-storage,id=reader,drive=card,removable=on,bootindex=1,bus=usb.0,port=4"
+        [ -n "$devices" ] || devices="-device qemu-xhci,id=usb"
+    else
+        fat=$run/card.img
+        truncate -s 64M "$fat"
+        mformat -i "$fat" -F ::
+        mcopy -s -i "$fat" out/arm64/card/* "$run/glimmung.cfg" ::
+        drive="-drive if=none,id=card,format=raw,file=$fat
+            -device virtio-blk-device,drive=card,bootindex=1"
+    fi
     firmware=/usr/share/AAVMF
     [ -e $firmware/AAVMF_CODE.no-secboot.fd ] ||
         firmware=$sim/usr/share/AAVMF
@@ -45,18 +73,19 @@ if [ -n "${UEFI:-}" ]; then
         cp --sparse=always "$firmware/AAVMF_VARS.fd" "$run/arm-variables.fd"
     start="-drive if=pflash,format=raw,unit=0,readonly=on,file=$firmware/AAVMF_CODE.no-secboot.fd
         -drive if=pflash,format=raw,unit=1,file=$run/arm-variables.fd
-        -drive if=none,id=card,format=raw,file=$fat
-        -device virtio-blk-device,drive=card,bootindex=1"
+        $devices $drive"
 fi
 # without quotes: the options are words
 [ -n "${UEFI:-}" ] && append= || append="-append"
 qemu-system-aarch64 -machine $machine -accel $accel \
     -m "$memory" -smp "${PROCESSORS:-1}" -display none -nodefaults -nic none \
-    -monitor none -serial "file:$log" $start $append ${append:+"$*"} \
+    -monitor unix:"$run/monitor",server=on,wait=off -serial "file:$log" \
+    $start $append ${append:+"$*"} \
     ${MORE:-} </dev/null 2>"$run/qemu.txt" &
 machine=$!
 # KILL, because a guest that faults in a loop keeps this simulator from hearing TERM
 trap 'kill -9 $machine 2>/dev/null || true; wait $machine 2>/dev/null || true' EXIT
+trap 'exit 1' INT TERM # and by that the line above
 tries=$((${WAIT:-20} * 20)) good=1
 until="${UNTIL:-end of run}"
 [ -z "${UEFI:-}" ] || until="$until|Nothing is started"

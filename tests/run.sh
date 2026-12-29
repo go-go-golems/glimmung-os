@@ -180,15 +180,17 @@ test_same_nucleus() {
 }
 
 # ---- the same nucleus on AArch64, in QEMU's machine "virt" without KVM ----
-# far.sh cannot run these: there is no simulator for Arm on that computer.
+# These run here, or with tools/aarch64/far.sh on a computer that has an Arm
+# processor. The other far.sh has no simulator for Arm.
 arm_ready() {
     PATH=$PATH:$PWD/out/arm-sim/usr/bin
     command -v qemu-system-aarch64 >/dev/null || {
         echo "no simulator for Arm: tools/aarch64/get-qemu.sh"
         return 1
     }
-    # several of these tests build at the same time, and one is enough
-    flock "$out/arm-build" python3 tools/aarch64/build.py
+    # several of these tests build at the same time, and one is enough. BUILT=1:
+    # tools/aarch64/far.sh has brought everything
+    [ -n "${BUILT:-}" ] || flock "$out/arm-build" python3 tools/aarch64/build.py
 }
 # arm_shows PROCESSORS DEMO: the same as shows, on the other processor
 arm_shows() {
@@ -245,6 +247,47 @@ test_arm_repeat() {
         arm_starts 1 trial=null repeat=yes &&
         grep "it crashed too often in a row" "$log" && arm_starts 1 trial=tidy &&
         grep "^nucleus: end of run" "$log"
+}
+# With a USB controller behind Arm's IOMMU: the same programs, and the same tests as
+# alone_services, foreign, keeps and driver_ends
+arm_alone() {
+    arm_ready || return 1
+    rm -rf "out/run/test-$name"
+    mkdir -p "out/run/test-$name"
+    UEFI=1 KEEP=1 WAIT=100 RUN=test-$name PROCESSORS=3 tools/aarch64/qemu.sh \
+        network=on "$@" >/dev/null &
+    machine=$!
+    trap 'kill $machine 2>/dev/null; wait $machine' EXIT
+    log=out/run/test-$name/serial.txt
+    for try in $(seq 400); do
+        grep -q "${ready:-the network is there}" "$log" 2>/dev/null && return
+        sleep 0.1
+    done
+    return 1
+}
+test_arm_services() { # the simulated processor needs 2 ms for each question
+    arm_alone && python3 tests/services.py \
+        "$(cat "out/run/test-$name/web-address")" 4000
+}
+test_arm_foreign() {
+    ready="was refused the address" arm_alone usb=foreign &&
+        grep "nucleus: device 0.* was refused the address" "$log"
+}
+# The device names a line that it does not have. Nothing happens, and it goes on.
+test_arm_bell() {
+    arm_alone usb=bell && grep "shall write to fee00040" "$log" &&
+        ! grep "fault\|machine check\|nobody asked" "$log"
+}
+test_arm_driver_ends() {
+    arm_alone usb=short; # it may end before it has said that
+    python3 tests/driver-ends.py "$(cat "out/run/test-$name/web-address")" "$log"
+}
+test_arm_keeps() {
+    arm_ready || return 1
+    rm -f "$out/$name.img"
+    CARD=out/arm64/card tools/make-card "$out/$name.img" || return 1
+    UEFI=1 QEMU=tools/aarch64/qemu.sh python3 tests/keeps.py "$out/$name.img" \
+        "test-$name"
 }
 # Only arch/*.h may ask which processor this is
 test_one_place() {

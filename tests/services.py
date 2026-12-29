@@ -1,9 +1,12 @@
-"""services.py ADDRESS — a developer's way through the running system: services in
-JavaScript are installed, used, replaced while somebody uses them, and broken in
-every way that we know. After each accident the others still have to answer."""
+"""services.py ADDRESS [QUESTIONS] — a developer's way through the running system:
+services in JavaScript are installed, used, replaced while somebody uses them, and
+broken in every way that we know. After each accident the others still have to
+answer."""
 import http.client, json, sys, threading, time
 
 ADDRESS = sys.argv[1]
+# asked without a pause, and all of them have to be done within 20 seconds
+QUESTIONS = int(sys.argv[2]) if len(sys.argv) > 2 else 20000
 KEY = open("out/web-key").read().strip()
 COUNTER = open("services/counter/service.js").read()
 END = "native.end()"  # its process ends in the middle of a question
@@ -90,7 +93,7 @@ check(install("asker", """service('asker').call('run', {
   } })""")[0] == 200, "asker")
 answer = []
 t = threading.Thread(target=lambda: answer.append(ask(
-    "POST", "/services/asker/call", '{"call": "run", "args": [20000]}')))
+    "POST", "/services/asker/call", f'{{"call": "run", "args": [{QUESTIONS}]}}')))
 t.start()
 times = 0
 while t.is_alive() and times < 100:
@@ -98,9 +101,9 @@ while t.is_alive() and times < 100:
     check(status == 200, "a replacement under load", body)
     times += 1
 t.join()
-check(answer[0][1] == '{"value":20041}', "nobody noticed", answer)
+check(answer[0][1] == f'{{"value":{QUESTIONS + 41}}}', "nobody noticed", answer)
 check(times >= 10, "enough replacements while it asked", times)
-print(f"{times} replacements during 20000 questions")
+print(f"{times} replacements during {QUESTIONS} questions")
 
 # accidents
 check(js("for (;;);") == "interrupted", "an endless loop")

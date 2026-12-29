@@ -97,7 +97,8 @@ def build_for_uefi(tmp, cc, ld, prefix, made):
     """The nucleus as a file that a loader starts, and that loader. All objects are
     those of the Image, except the first instructions and the check of the tables."""
     apart = compile_all(["boot/uefi/aarch64/start.S", "boot/uefi/aarch64/launch.c",
-                         "nucleus/memory/agree.c"], "kernel", tmp, cc)
+                         "nucleus/memory/agree.c", "nucleus/aarch64/smmu.c",
+                         "nucleus/aarch64/its.c"], "kernel", tmp, cc)
     objects = [o for u, o in made.items() if not u.startswith("boot/virt/")
                and u != "nucleus/aarch64/walk.c"]
     elf = tmp / "nucleus.elf"
@@ -122,7 +123,7 @@ def build_for_uefi(tmp, cc, ld, prefix, made):
     # without the numbers of source lines, which stay in out/symbols
     sp.run([prefix + "objcopy", "--strip-debug", elf, card / "nucleus.elf"],
            check=True)
-    shutil.copyfile(tmp / "programs.bin", card / "programs.bin")
+    shutil.copyfile(tmp / "all.bin", card / "programs.bin")
     note = sp.check_output([prefix + "readelf", "-n", elf], text=True)
     identity = note.split("Build ID: ")[1][:16]
     Path("out/symbols").mkdir(exist_ok=True)
@@ -171,9 +172,38 @@ def engine(cc):
     return flags, sorted(out.glob("*.o"))
 
 
+def sqlite(cc):
+    """SQLite for the store, as in tools/build.sh, compiled only if it changed."""
+    out = Path("out/arm-sqlite")
+    folder = Path("vendor/sqlite")
+    made_from = hashlib.sha256(sp.check_output([cc, "--version"]))
+    for path in find("vendor/sqlite/*.txt", "vendor/sqlite/include/**/*",
+                     "vendor/sqlite/SHA256SUMS"):
+        if Path(path).is_file():
+            made_from.update(Path(path).read_bytes())
+    mark = out / "made-from"
+    if not mark.is_file() or mark.read_text() != made_from.hexdigest():
+        print("Compiling SQLite", flush=True)
+        out.mkdir(parents=True, exist_ok=True)
+        sp.run(["sha256sum", "--quiet", "-c", "SHA256SUMS"], cwd=folder,
+               check=True)
+        archive = find("vendor/sqlite/sqlite-amalgamation-*.zip")[0]
+        sp.run(["unzip", "-q", "-j", "-o", archive, "*/sqlite3.[ch]", "-d", out],
+               check=True)
+        sp.run([cc, "--target=aarch64-none-elf", "-fno-pic",
+                "-fno-omit-frame-pointer", "-fno-stack-protector",
+                "-mno-outline-atomics", "-std=c11", "-Os", "-g1", "-w",
+                "-nostdlibinc", "-isystem", folder / "include",
+                f"@{folder}/options.txt", "-c", out / "sqlite3.c", "-o",
+                out / "sqlite3.o"], check=True)
+        mark.write_text(made_from.hexdigest())
+    return out / "sqlite3.o"
+
+
 def build_programs(tmp, cc, ld, prefix):
-    """The programs that need no device, in one file. init is the first. HTTP, the
-    USB driver and the store are not built for Arm yet."""
+    """The programs in two files, init first. programs.bin has those that need no
+    device, for a start without firmware. all.bin has HTTP, the USB driver and the
+    store as well."""
     lib = find("programs/lib/*.c", "lib/program/*.c", "lib/base/base.c")
     names = ["init", "client", "counter", "trouble"]
     own = {n: [f"programs/{n}.c", *find(f"programs/{n}/*.c")] for n in names}
@@ -193,8 +223,24 @@ def build_programs(tmp, cc, ld, prefix):
             "-z", "max-page-size=4096", "-o", elf, *runtime.values(),
             *objects, *(made[u] for u in lib)], check=True)
     sp.run([prefix + "objcopy", "--strip-all", elf], check=True)
-    sp.run(["python3", "tools/bundle.py", tmp / "programs.bin", *files, elf,
-            *find("js/*.js", "services/*/service.js")], check=True)
+    files.append(elf)
+    texts = find("js/*.js", "services/*/service.js")
+    sp.run(["python3", "tools/bundle.py", tmp / "programs.bin", *files, *texts],
+           check=True)
+    own = {"http": find("services/http/*.c", "lib/net/*.c"),
+           "usb": find("services/usb/*.c", "lib/usb/*.c", "boot/image.c"),
+           "store": find("services/store/*.c", "lib/store/*.c")}
+    more = compile_all(sum(own.values(), []), "program", tmp, cc)
+    for name, units in own.items():
+        elf = tmp / f"{name}.elf"
+        sp.run([ld, "-static", "--gc-sections", "-T", "programs/program.ld",
+                "-z", "max-page-size=4096", "-o", elf,
+                *(more[u] for u in units), *(made[u] for u in lib),
+                *([sqlite(cc)] if name == "store" else [])], check=True)
+        sp.run([prefix + "objcopy", "--strip-all", elf], check=True)
+        files.append(elf)
+    sp.run(["python3", "tools/bundle.py", tmp / "all.bin", *files, *texts],
+           check=True)
 
 
 def main():
@@ -202,6 +248,13 @@ def main():
     # Ubuntu names a server here, and addr2line would ask it about our kernels, for
     # seconds at every call (as in tools/where).
     os.environ.pop("DEBUGINFOD_URLS", None)
+    # as in tools/build.sh: who may ask the services everything
+    for name in ("key", "web-key"):
+        path = ROOT / "out" / name
+        if not path.is_file() or not path.stat().st_size:
+            path.parent.mkdir(exist_ok=True)
+            with open(os.open(path, os.O_WRONLY | os.O_CREAT, 0o600), "w") as f:
+                f.write(os.urandom(16).hex())
     prefix = os.environ.get("CROSS_COMPILE", "llvm-")
     cc = os.environ.get("CC", "clang")
     ld = os.environ.get("LD", "ld.lld")
@@ -223,13 +276,15 @@ def main():
             "nucleus/*.c", "nucleus/*/*.[cS]", "lib/program/*.c",
             "boot/virt/*.[cS]")
             if not u.startswith("nucleus/x86_64/") and u not in both
-            and u != "nucleus/memory/agree.c"]
+            and u not in ("nucleus/memory/agree.c", "nucleus/aarch64/smmu.c",
+                          "nucleus/aarch64/its.c")]
         made = compile_all(units, "kernel", t, cc)
         objects = list(made.values())
         shared = [made[u] for u in both]
         check_early([(u, o) for u, o in made.items()
                      if u.startswith("boot/virt/") and u.endswith(".c")
-                     and u != "boot/virt/launch.c"], prefix)
+                     and u not in ("boot/virt/launch.c",
+                                   "boot/virt/no_iommu.c")], prefix)
         build_programs(t, cc, ld, prefix)
         elf = t / "lab.elf"
         sp.run([ld, "-static", "--build-id=sha1", "--gc-sections", "-T",

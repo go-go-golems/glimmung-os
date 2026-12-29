@@ -15,5 +15,7 @@ u64 gic_take(const struct trap *t);
 /* The trials want to see each one, too, before it is served. Usually 0. */
 extern void (*interrupt_watcher)(const struct trap *t, u32 id);
 
+/* The physical address of this processor's own part of the GIC, or 0. */
+u64 gic_part_of(u32 processor);
 void signal_cpu(u32 processor);
 int signal_pending(void); /* for this processor, also while it is masked */

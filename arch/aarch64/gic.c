@@ -39,8 +39,8 @@ static int distributor(void) {
     return clear_by(d, 1u << 31);
 }
 
-static u64 redistributor(void) {
-    u64 id = affinity();
+u64 gic_part_of(u32 processor) {
+    u64 id = board.mpidr[processor];
     u32 target = (u32)(id >> 32) << 24 | (id & 0xffffff);
     for (u32 i = 0; (i + 1) * RD_SIZE <= board.redist_bytes; ++i) {
         u64 rd = board.gicr + i * RD_SIZE;
@@ -54,7 +54,7 @@ static u64 redistributor(void) {
 
 int gic_start(u32 processor) {
     if (processor == 0 && !distributor()) return 0;
-    u64 rd = redistributor();
+    u64 rd = gic_part_of(this_processor());
     if (!rd) return 0;
     set(rd, 0x14, get(rd, 0x14) & ~2u);  /* clear ProcessorSleep */
     if (!clear_by(rd + 0x14, 4)) return 0;  /* ChildrenAsleep */
@@ -82,7 +82,7 @@ int gic_start(u32 processor) {
 }
 
 int signal_pending(void) {
-    u64 rd = redistributor();
+    u64 rd = gic_part_of(this_processor());
     return rd && (get(rd + SGI_OFFSET, 0x200) & (1u << MAIL));
 }
 
@@ -114,6 +114,9 @@ u64 gic_take(const struct trap *t) {
     if (id == board.ppi) WRITE(cntv_ctl_el0, 0);
     served[t->cpu] = (u32)id;
     if (interrupt_watcher) interrupt_watcher(t, (u32)id);
+    enum { FIRST_LPI = 8192 }; /* from here on they come from devices (its.c) */
+    if (id >= FIRST_LPI && id < FIRST_LPI + DEVICES)
+        return TRAP_DEVICE + id - FIRST_LPI;
     return id == board.ppi ? TRAP_ALARM : id == MAIL ? TRAP_LOOK : TRAP_UNKNOWN;
 }
 

@@ -10,6 +10,7 @@ RUN = f"out/run/{NAME}"
 KEY = open("out/web-key").read().strip()
 HEATER = open("tests/heater.js").read()
 COUNTER = open("services/counter/service.js").read()
+QEMU = os.environ.get("QEMU", "tools/qemu.sh")  # or that for Arm
 bad = 0
 
 
@@ -25,7 +26,7 @@ class Machine:
         subprocess.run(["rm", "-rf", RUN])
         env = dict(os.environ, KEEP="1", WAIT="60", RUN=NAME, DISK=DISK,
                    PROCESSORS="3")
-        self.process = subprocess.Popen(["tools/qemu.sh", MONITOR, *more],
+        self.process = subprocess.Popen([QEMU, MONITOR, *more],
                                         env=env, stdout=subprocess.DEVNULL,
                                         start_new_session=True)
         for _ in range(100):
