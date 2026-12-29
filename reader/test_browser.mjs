@@ -107,6 +107,7 @@ async function reading() {
   await fold('Labs');
   await p.reload();
   await part('Reports').locator('a').first().waitFor();
+  await part('Labs').locator('a').nth(9).waitFor();
   check(
     (await part('Labs').locator('a').count()) > 9,
     'the section of the file in view opens by itself',
