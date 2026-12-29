@@ -57,7 +57,8 @@ u64 clock_ns(u64 ticks) { return ticks_ns(ticks - boot->loader_started); }
 u64 clock_day(void) { return boot->clock * 1000000000; }
 u64 clock_ticks(u64 ns) {
     u64 each = boot->ticks_per_ms;
-    if (ns / 1000000 > (1ull << 62) / each) return FOR_EVER;
+    /* With a slow counter the largest number would become a time in some centuries. */
+    if (ns == FOR_EVER || ns / 1000000 > (1ull << 62) / each) return FOR_EVER;
     return boot->loader_started + ns / 1000000 * each +
            ns % 1000000 * each / 1000000;
 }
