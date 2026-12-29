@@ -246,8 +246,9 @@ four entries. The processor sets it when it uses an entry.
 
 <!-- arm -->
 
-An Arm processor cuts the address into the same four pieces. This is the build ID
-from the log for Arm, at `ffffffff8000d458`:
+An Arm processor cuts the address into the same four pieces ([Arm, *AArch64 memory
+management*, chapter 5](https://documentation-service.arm.com/static/68e680a2587fd957f5efd742#page=21)).
+This is the build ID from the log for Arm, at `ffffffff8000d458`:
 
 ```text
  ffffffff8000d458
