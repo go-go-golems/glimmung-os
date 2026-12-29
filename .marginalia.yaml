@@ -1,0 +1,35 @@
+# What is special about this repository, for marginalia (go-go-golems/marginalia).
+title: Glimmung OS
+lead: >-
+  Each lab adds one ability to an operating system that begins as an empty folder.
+  The text is on one side, the source it talks about on the other.
+guide: handbook/README.md
+data: reader/private
+collections:
+  - name: Labs
+    one: Lab
+    files: handbook/[0-9][0-9]-*.md
+    milestone: lab-
+    home: true
+  - name: Additional documents
+    files: "{handbook/README.md,handbook/additional-documents/**/*.md}"
+  - name: Labs on Arm
+    files: handbook/aarch64/**/*.md
+    facet: arm
+  - name: Reports
+    one: Report
+    files: reports/*.md
+    about: >-
+      What the work has shown, told from the end: what we believed, what corrected it,
+      and what we would do again. The originals are in the Obsidian vault.
+source:
+  first: [boot, arch, nucleus, monitor, lib, user, services]
+  apart: [reader]
+facets:
+  - {id: x86, label: x86}
+  - {id: arm, label: Arm}
+earlier:
+  name: devloop
+  path: ~/code/wesen/2026-12-24--f12-os/book/kern/devloop
+glossary: reader/glossary.yaml
+compile_commands: out/compile_commands.json

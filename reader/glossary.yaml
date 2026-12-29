@@ -1,0 +1,280 @@
+# Registers and instructions of the processors: what each is for, and the place in the manual that
+# describes it. The page makes links of them.
+#
+# To add one, open the manual and check the address first. Intel's are pages of the PDF 325462-093.
+# Arm's pages answer 404 if the address is wrong.
+CR0:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3219"
+  from: Intel manual, page 3219
+  about: "Switches basic functions of the processor on, among them page tables (bit 31) and read-only pages for the kernel, too (bit 16)."
+CR2:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3219"
+  from: Intel manual, page 3219
+  about: "After a page fault: the address that was used."
+CR3:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3219"
+  from: Intel manual, page 3219
+  about: "The physical address of the first page table. Writing it also removes old translations from the TLB."
+CR4:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3220"
+  from: Intel manual, page 3220
+  about: "Switches later additions to the processor on."
+EFER:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3215"
+  from: Intel manual, page 3215
+  about: "Switches 64-bit mode on (bit 8), and allows bit 63 in page tables: no instructions may run there (bit 11)."
+GDT:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3250"
+  from: Intel manual, page 3250
+  about: "A table of segments. In 64-bit mode it still says whether code belongs to the kernel or to a program, and where the TSS is."
+IDT:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3370"
+  from: Intel manual, page 3370
+  about: "A table with the function that the processor calls for each exception and interrupt."
+TSS:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=3461"
+  from: Intel manual, page 3461
+  about: "In 64-bit mode: the addresses of the stacks that the processor changes to for an exception or interrupt."
+TTBR0_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR0-EL1--Translation-Table-Base-Register-0--EL1-"
+  from: Arm reference
+  about: "The physical address of the first page table for addresses that begin with zeros."
+  also: [ttbr0_el1, TTBR0]
+TTBR1_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TTBR1-EL1--Translation-Table-Base-Register-1--EL1-"
+  from: Arm reference
+  about: "The physical address of the first page table for addresses that begin with ones."
+  also: [ttbr1_el1, TTBR1]
+TCR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TCR-EL1--Translation-Control-Register--EL1-"
+  from: Arm reference
+  about: "Says how addresses are translated: how long they are, and how large a page is."
+  also: [tcr_el1, TCR]
+MAIR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/MAIR-EL1--Memory-Attribute-Indirection-Register--EL1-"
+  from: Arm reference
+  about: "A list of eight kinds of memory, with or without cache. An entry of a page table has a number in this list."
+  also: [mair_el1, MAIR]
+SCTLR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/SCTLR-EL1--System-Control-Register--EL1-"
+  from: Arm reference
+  about: "Switches page tables, caches and other basic functions on."
+  also: [sctlr_el1, SCTLR]
+VBAR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/VBAR-EL1--Vector-Base-Address-Register--EL1-"
+  from: Arm reference
+  about: "The address of the code that the processor continues with after an exception or interrupt."
+  also: [vbar_el1, VBAR]
+ESR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/ESR-EL1--Exception-Syndrome-Register--EL1-"
+  from: Arm reference
+  about: "After an exception: what kind it was, and details about it."
+  also: [esr_el1, ESR]
+FAR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/FAR-EL1--Fault-Address-Register--EL1-"
+  from: Arm reference
+  about: "After a page fault: the address that was used."
+  also: [far_el1, FAR]
+ELR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/ELR-EL1--Exception-Link-Register--EL1-"
+  from: Arm reference
+  about: "After an exception: the address where the interrupted code continues."
+  also: [elr_el1, ELR]
+SPSR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/SPSR-EL1--Saved-Program-Status-Register--EL1-"
+  from: Arm reference
+  about: "After an exception: the state of the processor before it."
+  also: [spsr_el1, SPSR]
+SP_EL0:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/SP-EL0--Stack-Pointer--EL0-"
+  from: Arm reference
+  about: "The stack of a program."
+  also: [sp_el0]
+SP_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/SP-EL1--Stack-Pointer--EL1-"
+  from: Arm reference
+  about: "The stack of the kernel."
+  also: [sp_el1, SP]
+MPIDR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/MPIDR-EL1--Multiprocessor-Affinity-Register"
+  from: Arm reference
+  about: "Says which processor this is."
+  also: [mpidr_el1, MPIDR]
+TPIDR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TPIDR-EL1--EL1-Software-Thread-ID-Register"
+  from: Arm reference
+  about: "A place for a number that only the kernel can read. The processor does not use it."
+  also: [tpidr_el1, TPIDR]
+TPIDRRO_EL0:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/TPIDRRO-EL0--EL0-Read-Only-Software-Thread-ID-Register"
+  from: Arm reference
+  about: "A place for a number that programs can read, but not change. The processor does not use it."
+  also: [tpidrro_el0]
+CTR_EL0:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/CTR-EL0--Cache-Type-Register"
+  from: Arm reference
+  about: "Says how the caches work, for example how long their lines are."
+  also: [ctr_el0]
+CPACR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/CPACR-EL1--Architectural-Feature-Access-Control-Register"
+  from: Arm reference
+  about: "Says who may use the registers for fractions and vectors: nobody, the kernel, or programs as well."
+  also: [cpacr_el1, CPACR]
+CNTFRQ_EL0:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/CNTFRQ-EL0--Counter-timer-Frequency-Register"
+  from: Arm reference
+  about: "How often per second the counter of the timer counts."
+  also: [cntfrq_el0]
+CNTVCT_EL0:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/CNTVCT-EL0--Counter-timer-Virtual-Count-Register"
+  from: Arm reference
+  about: "The counter of the timer."
+  also: [cntvct_el0]
+CNTKCTL_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/CNTKCTL-EL1--Counter-timer-Kernel-Control-Register"
+  from: Arm reference
+  about: "Says which parts of the timer programs may use."
+  also: [cntkctl_el1, CNTKCTL]
+MDSCR_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/MDSCR-EL1--Monitor-Debug-System-Control-Register"
+  from: Arm reference
+  about: "Switches functions for debugging on, for example single steps."
+  also: [mdscr_el1, MDSCR]
+DAIF:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/DAIF--Interrupt-Mask-Bits"
+  from: Arm reference
+  about: "Four bits that hold back debug exceptions, system errors and the two kinds of interrupts."
+ICC_IAR1_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/ICC-IAR1-EL1--Interrupt-Controller-Interrupt-Acknowledge-Register-1"
+  from: Arm reference
+  about: "Reading it accepts an interrupt, and gives its number."
+  also: [icc_iar1_el1, ICC_IAR1]
+ICC_EOIR1_EL1:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/AArch64-Registers/ICC-EOIR1-EL1--Interrupt-Controller-End-Of-Interrupt-Register-1"
+  from: Arm reference
+  about: "Writing the number of an interrupt here says that we have dealt with it."
+  also: [icc_eoir1_el1, ICC_EOIR1]
+GICR_TYPER:
+  url: "https://developer.arm.com/documentation/ddi0601/2025-09/External-Registers/GICR-TYPER--Redistributor-Type-Register"
+  from: Arm reference
+  about: "Says which processor this part of the interrupt controller belongs to."
+cld:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=845"
+  from: Intel manual, page 845
+  about: "Copying instructions go upwards in memory from now on."
+  instruction: true
+cli:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=852"
+  from: Intel manual, page 852
+  about: "Holds interrupts back."
+  instruction: true
+sti:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1963"
+  from: Intel manual, page 1963
+  about: "Allows interrupts again."
+  instruction: true
+hlt:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1143"
+  from: Intel manual, page 1143
+  about: "Stops the processor until the next interrupt."
+  instruction: true
+pause:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1515"
+  from: Intel manual, page 1515
+  about: "A short rest in a loop that waits for something."
+  instruction: true
+int3:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1171"
+  from: Intel manual, page 1171
+  about: "Causes a breakpoint exception."
+  instruction: true
+iretq:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1194"
+  from: Intel manual, page 1194
+  about: "Goes back to the code that was interrupted."
+  instruction: true
+invlpg:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1189"
+  from: Intel manual, page 1189
+  about: "Removes the translation of one page from the TLB."
+  instruction: true
+lgdt:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1257"
+  from: Intel manual, page 1257
+  about: "Tells the processor where the GDT is."
+  instruction: true
+lidt:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1257"
+  from: Intel manual, page 1257
+  about: "Tells the processor where the IDT is."
+  instruction: true
+ltr:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1280"
+  from: Intel manual, page 1280
+  about: "Tells the processor which entry of the GDT has the TSS."
+  instruction: true
+cpuid:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=907"
+  from: Intel manual, page 907
+  about: "Asks the processor what it is and what it can do."
+  instruction: true
+rdmsr:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1833"
+  from: Intel manual, page 1833
+  about: "Reads one of the many registers that have a number."
+  instruction: true
+wrmsr:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=2841"
+  from: Intel manual, page 2841
+  about: "Writes one of the many registers that have a number."
+  instruction: true
+rdtsc:
+  url: "https://cdrdv2-public.intel.com/929349/325462-093-sdm-vol-1-2abcd-3abcd-4.pdf#page=1850"
+  from: Intel manual, page 1850
+  about: "Reads the counter that serves as a clock."
+  instruction: true
+brk:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/BRK--Breakpoint-instruction-"
+  from: Arm reference
+  about: "Causes a breakpoint exception."
+  instruction: true
+svc:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/SVC--Supervisor-call-"
+  from: Arm reference
+  about: "A program calls the kernel."
+  instruction: true
+hvc:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/HVC--Hypervisor-call-"
+  from: Arm reference
+  about: "A kernel calls the hypervisor."
+  instruction: true
+eret:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/ERET--Exception-return-"
+  from: Arm reference
+  about: "Goes back to the code that was interrupted, or into a program."
+  instruction: true
+wfi:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/WFI--Wait-for-interrupt-"
+  from: Arm reference
+  about: "Stops the processor until the next interrupt."
+  instruction: true
+wfe:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/WFE--Wait-for-event-"
+  from: Arm reference
+  about: "Stops the processor until an interrupt, or until another processor sends an event."
+  instruction: true
+dsb:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/DSB--Data-synchronization-barrier-"
+  from: Arm reference
+  about: "Waits until all earlier accesses to memory are complete."
+  instruction: true
+isb:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/ISB--Instruction-synchronization-barrier-"
+  from: Arm reference
+  about: "The instructions after it are read again, with all changes to registers in effect."
+  instruction: true
+tlbi:
+  url: "https://developer.arm.com/documentation/ddi0602/2025-09/Base-Instructions/TLBI--TLB-invalidate-operation--an-alias-of-SYS-"
+  from: Arm reference
+  about: "Removes translations from the TLB."
+  instruction: true
