@@ -32,3 +32,5 @@ earlier:
   path: ~/code/wesen/2026-12-24--f12-os/book/kern/devloop
 glossary: reader/glossary.yaml
 compile_commands: out/compile_commands.json
+check:
+  without: ["reports/**"]   # dated: they name files as they were then
