@@ -170,6 +170,6 @@ because the program `store` uses them as well.
 
 - Labs [5](../handbook/05-monitor.md) to
   [9](../handbook/09-monitor-web-page.md) build it.
-- [A second kernel that answers over the network](../reports/03-a-second-kernel-that-answers-over-the-network.md)
-  and [Holding, reading and replacing a running kernel](../reports/04-holding-reading-and-replacing-a-running-kernel.md)
+- [The monitor: a second kernel with USB networking](../reports/03-a-second-kernel-that-answers-over-the-network.md)
+  and [Stopping, inspecting and replacing the nucleus](../reports/04-holding-reading-and-replacing-a-running-kernel.md)
   tell how it came about.

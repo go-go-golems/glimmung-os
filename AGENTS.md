@@ -124,6 +124,8 @@ END
 - **Pragmatic and boring names for sections and files.** A name says what is in there: "Initial boot" and not "The first line",
   "Additional documents" and not "More for the labs", "Virtual and physical addresses" and not "An address is not a place".
   No questions, no sentences. Manuel, 29 December 2026.
+  The same holds for the titles of guides and reports: "Crash records across a restart" and not "How a stopped kernel names its own
+  line after the restart". A reader, 1 January 2027.
 - Say what is known, what is a guess and what comes next.
 
 ## JavaScript APIs: Manuel's guidelines

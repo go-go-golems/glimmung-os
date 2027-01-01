@@ -113,6 +113,6 @@ puts the new nucleus into the place of the old one, in about two seconds.
 - Labs [2](../handbook/02-physical-memory.md),
   [3](../handbook/03-exceptions.md) and
   [4](../handbook/04-crash-record.md) build what is here.
-- [From the first instruction to memory that can be trusted](../reports/01-from-the-first-instruction-to-memory-that-can-be-trusted.md)
+- [Initial boot and physical memory](../reports/01-from-the-first-instruction-to-memory-that-can-be-trusted.md)
   tells how it came about.
 - `tests/memory.c` runs the code for free memory on your computer.
