@@ -76,8 +76,8 @@ Changes to a milestone's scope or order go into the roadmap guide in the same pi
 ## Marginalia: the page and its comments
 
 Manuel reads the labs, reports and source in the browser at <http://127.0.0.1:8767/> and asks questions there, as comments beside
-the text. [Marginalia](https://github.com/go-go-golems/marginalia) serves the page; its settings are in `.marginalia.yaml`. Run the
-commands from this repository. `marginalia help guidebook` explains all of them.
+the text. [Marginalia](https://github.com/go-go-golems/marginalia) serves the page; [.marginalia.d](.marginalia.d/README.md) says what
+it shows. Run the commands from this repository. `marginalia help guidebook` explains all of them.
 
 **The page.** It is usually running already, as the user unit `glimmung-marginalia`. Look first, and start it only if it is not:
 
@@ -88,7 +88,7 @@ systemd-run --user --unit=glimmung-marginalia --working-directory="$PWD" \
 ```
 
 - Port 8767 is ours. Other repositories have their pages on other ports: leave those alone.
-- The unit is gone after a restart of the computer. After a change in `.marginalia.yaml` or a new build of Marginalia, run
+- The unit is gone after a restart of the computer. After a change that the page itself asks a restart for, or a new build of Marginalia, run
   `systemctl --user stop glimmung-marginalia` and start it again.
 - `--network NAME,ADDRESS` opens the page to the local network, without a password. Manuel wants it for this page (29 December 2026),
   so keep the names that the running unit has: `systemctl --user cat glimmung-marginalia` shows them.
