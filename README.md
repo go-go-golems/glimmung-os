@@ -119,6 +119,9 @@ need to know C and what a pointer is, nothing about kernels.
 **[The Arm handbook](handbook/aarch64/README.md)** asks the same nine questions on the
 other processor, and has a chapter about [programs](handbook/aarch64/programs.md).
 
+**The patterns** describe methods that the source uses, for looking them up:
+[guarded call](docs/patterns/guarded-call.md).
+
 **The reports** tell the same work from its end: what we believed, what corrected
 it, and what we would do again.
 

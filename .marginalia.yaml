@@ -13,6 +13,12 @@ collections:
     home: true
   - name: Additional documents
     files: "{handbook/README.md,handbook/additional-documents/**/*.md}"
+  - name: Patterns
+    one: Pattern
+    files: docs/patterns/*.md
+    about: >-
+      Methods that the source uses: the problem, how it is solved, when to use it
+      and when not.
   - name: Labs on Arm
     files: handbook/aarch64/**/*.md
     facet: arm
