@@ -1,4 +1,4 @@
-# What the kernels share
+# Shared library
 
 The nucleus and the monitor are two kernels, and both have to start, write a log,
 and report a crash. That code is here once. Each kernel is linked with its own

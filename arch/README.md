@@ -1,4 +1,4 @@
-# Two processors, one nucleus
+# Arch-specific code
 
 Glimmung runs on x86-64, the processor of the Framework Laptop 12, and on AArch64, so
 far in virtual machines only. A program asks its nucleus for something with one
