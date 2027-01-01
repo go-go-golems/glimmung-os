@@ -1,0 +1,107 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 850 742" width="850" height="742" role="img">
+<title>How the monitor gets back from an instruction of SQLite that fails</title>
+<style>
+  text { font: 13px ui-monospace, "DejaVu Sans Mono", monospace; fill: #1c2624 }
+  .t { font: 13px system-ui, sans-serif }
+  .h { font: 600 13px system-ui, sans-serif }
+  .q { font: 12px system-ui, sans-serif; fill: #5f6c68 }
+  .m { text-anchor: middle }
+  .e { text-anchor: end }
+  .b { fill: #f2f5f3; stroke: #c3cec8 }
+  .n { fill: none; stroke: #c3cec8 }
+  .on { fill: #d5e8e6; stroke: #176b73 }
+  .warm { fill: #f6e6d3; stroke: #a35c12 }
+  .a { fill: none; stroke: #176b73; stroke-width: 1.5; marker-end: url(#tip) }
+  .w { fill: none; stroke: #a35c12; stroke-width: 1.5; stroke-dasharray: 5 4;
+       marker-end: url(#warm) }
+  .tip { fill: #176b73 }
+  .wtip { fill: #a35c12 }
+  @media (prefers-color-scheme: dark) {
+    text { fill: #d8dfdc }
+    .q { fill: #8f9c98 }
+    .b { fill: #1a2122; stroke: #3b484a }
+    .n { stroke: #3b484a }
+    .on { fill: #1d3f42; stroke: #7cbcc0 }
+    .warm { fill: #40311f; stroke: #dba65e }
+    .a { stroke: #7cbcc0 }
+    .w { stroke: #dba65e }
+    .tip { fill: #7cbcc0 }
+    .wtip { fill: #dba65e }
+  }
+</style>
+<defs>
+  <marker id="tip" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="tip" d="M0 0 8 4 0 8z"/></marker>
+  <marker id="warm" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path class="wtip" d="M0 0 8 4 0 8z"/></marker>
+</defs>
+<rect x="24" y="14" width="132" height="42" class="b"/>
+<text x="90" y="32" class="h m">the monitor</text>
+<text x="90" y="48" class="q m">history.c</text>
+<path d="M90 56V708" class="n"/>
+<rect x="189" y="14" width="132" height="42" class="b"/>
+<text x="255" y="32" class="h m">guarded()</text>
+<text x="255" y="48" class="q m">guard.S</text>
+<path d="M255 56V708" class="n"/>
+<rect x="344" y="14" width="132" height="42" class="b"/>
+<text x="410" y="32" class="h m">SQLite</text>
+<text x="410" y="48" class="q m">fail() in live.c</text>
+<path d="M410 56V708" class="n"/>
+<rect x="499" y="14" width="132" height="42" class="b"/>
+<text x="565" y="32" class="h m">the processor</text>
+<text x="565" y="48" class="q m">and traps.S</text>
+<path d="M565 56V708" class="n"/>
+<rect x="669" y="14" width="132" height="42" class="b"/>
+<text x="735" y="32" class="h m">trap()</text>
+<text x="735" y="48" class="q m">faults.c, guard.c</text>
+<path d="M735 56V708" class="n"/>
+<rect x="250" y="148" width="10" height="432" class="on"/>
+<text x="24" y="86" class="h">1</text>
+<path d="M97 92H248" class="a"/>
+<text x="172.5" y="86" class="t m">guarded(do_wanted)</text>
+<rect x="180.0" y="102" width="150" height="44" class="on"/>
+<text x="255" y="120" class="t m">push rbp, rbx, r12–r15</text>
+<text x="255" y="137" class="t m">guard_stack = rsp</text>
+<path d="M262 172H403" class="a"/>
+<text x="332.5" y="166" class="t m">call work</text>
+<text x="24" y="212" class="h">2</text>
+<rect x="344.0" y="190" width="132" height="44" class="warm"/>
+<text x="410" y="208" class="t m">*nowhere = 1</text>
+<text x="410" y="225" class="q m">writes to address 0</text>
+<path d="M417 252H558" class="w"/>
+<text x="487.5" y="246" class="t m">page fault</text>
+<rect x="488.0" y="262" width="154" height="61" class="b"/>
+<text x="565" y="280" class="t m">push rip, rsp, flags, …</text>
+<text x="565" y="297" class="t m">push 14, rax to r15</text>
+<text x="565" y="314" class="q m">= struct trap</text>
+<path d="M572 342H728" class="a"/>
+<text x="650.0" y="336" class="t m">call trap</text>
+<text x="24" y="374" class="h">3</text>
+<rect x="637.0" y="352" width="196" height="61" class="b"/>
+<text x="735" y="370" class="t m">fault_catcher(t)</text>
+<text x="735" y="387" class="q m">guard_stack is not 0:</text>
+<text x="735" y="404" class="q m">somebody is guarded</text>
+<text x="24" y="452" class="h">4</text>
+<rect x="637.0" y="430" width="196" height="61" class="on"/>
+<text x="735" y="448" class="t m">t-&gt;rip = guard_failed</text>
+<text x="735" y="465" class="t m">t-&gt;rsp = guard_stack</text>
+<text x="735" y="482" class="q m">no crash record is written</text>
+<path d="M728 510H572" class="a"/>
+<text x="650.0" y="504" class="t m">return</text>
+<rect x="488.0" y="520" width="154" height="44" class="b"/>
+<text x="565" y="538" class="t m">pop r15 to rax</text>
+<text x="565" y="555" class="t m">iretq loads rip and rsp</text>
+<text x="24" y="578" class="h">5</text>
+<path d="M558 576H262" class="a"/>
+<text x="332.5" y="570" class="q m">not back to SQLite</text>
+<rect x="180.0" y="586" width="150" height="61" class="on"/>
+<text x="255" y="604" class="t m">result = 0</text>
+<text x="255" y="621" class="t m">guard_stack = 0</text>
+<text x="255" y="638" class="t m">pop r15–r12, rbx, rbp</text>
+<path d="M248 668H97" class="a"/>
+<text x="172.5" y="662" class="t m">0: it has failed</text>
+<rect x="16.0" y="678" width="148" height="44" class="b"/>
+<text x="90" y="696" class="t m">begin_afresh():</text>
+<text x="90" y="713" class="q m">a new, empty database</text>
+<text x="269" y="300" class="q">guarded</text>
+<text x="269" y="316" class="q">meanwhile</text>
+<text x="830" y="730" class="q e">Time goes downwards. Without a fault, SQLite returns to guarded(), and the result is 1.</text>
+</svg>

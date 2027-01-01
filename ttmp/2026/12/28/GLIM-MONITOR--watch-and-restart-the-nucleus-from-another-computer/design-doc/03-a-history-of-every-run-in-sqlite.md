@@ -428,18 +428,7 @@ trap handler does not write a crash record. It changes the saved registers so
 that the "interrupted" program goes on at the end of `guarded()`, with the old
 stack pointer.
 
-```text
- history.c        guard.S              SQLite              trap()
- guarded(f) ----> save registers
-                  and stack pointer
-                  call f ------------> ...
-                                       writes to address 0
-                                       ------------------> somebody guards:
-                                                           set rip = "failed"
-                                                           set rsp = saved one
-                  failed: <------------------------------- return
- returns 0 <----- restore registers
-```
+![From the call of SQLite to the instruction that fails, and back to the end of guarded().](pictures/guard.svg)
 
 After that nothing in SQLite's memory can be trusted. We throw away the live
 database, and begin a new one. The events that the nucleus still has in its ring
