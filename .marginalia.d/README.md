@@ -24,7 +24,7 @@ A rule counts as soon as its file is saved. After another title, list or folder 
 the source, start the page again ([AGENTS.md](../AGENTS.md)).
 
 - **x86-64 leads.** If a name exists for both processors, a text means the one for
-  x86-64, unless it speaks more of files for AArch64. `marginalia config` says at
+  x86-64, unless its beginning says that it is about AArch64. `marginalia config` says at
   `choose` how many words this changes. Ask it here and not in a fresh clone: there
   clang may not run, and Marginalia finds other names first.
 - **"M2" is a link only in texts after 28 December 2026.** On that day M2 and M3

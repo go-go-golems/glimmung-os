@@ -48,8 +48,14 @@ if (both) {
   const orders = [[both.arm, both.x86], [both.x86, both.arm]];
   const means = text => [...new Set(orders.map(all =>
     inThisText(both.name, all, text).path.split('/')[1]))].join();
-  expect(means('no file') === 'x86_64', 'x86-64 does not lead');
-  expect(means('see a/aarch64/b.S') === 'aarch64', 'a text about Arm');
+  const arm = ['handbook/aarch64/01-the-first-line.md',
+    'reports/12-stopping-a-processor-that-only-stops-itself.md',
+    'ttmp/2026/12/28/GLIM-ARM64--run-glimmung-on-aarch64/index.md'];
+  const x86 = ['README.md', 'arch/README.md', 'monitor/README.md',
+    'handbook/01-initial-boot.md', 'docs/patterns/guarded-call.md'];
+  for (const [paths, folder] of [[arm, 'aarch64'], [x86, 'x86_64']])
+    for (const path of paths)
+      expect(means(m.read(path)) === folder, `${path} is not for ${folder}`);
   expect(other(both.x86, own).symbol.path === both.arm.path, 'other()');
 }
 

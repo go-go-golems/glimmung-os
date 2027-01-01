@@ -32,16 +32,23 @@ export function other({ name, path }, all) {
   return symbol ? { on, symbol } : null;
 }
 
-const count = (text, word) => text.split(word).length;
+/** Is this text about AArch64 alone? It says so at its beginning, and a text of
+ * a ticket by the name of the ticket. How often it names files for AArch64 is
+ * no sign: lab 1 does it more often than for x86-64, and is about both. */
+export function aboutArm(text) {
+  const beginning = text.slice(0, 600);
+  const about = /^Ticket: (.*)$/m.exec(beginning)?.[1] ?? beginning;
+  return /\b(arm|arm64|aarch64)\b/i.test(about) && !/\bx86/i.test(about);
+}
 
 /** Which symbol a word in a text means, if both processors have it: the one for
- * x86-64, which leads, unless the text speaks more of files for AArch64. Without
- * this, it is the first that Marginalia knows: for x86-64 with clang, which
- * reads that build, and without clang the first by path, for AArch64. */
+ * x86-64, which leads, unless the text is about AArch64. Without this, it is
+ * the first that Marginalia knows: for x86-64 with clang, which reads that
+ * build, and without clang the first by path, for AArch64. */
 export function inThisText(word, all, text) {
   const [first] = all;
   if (!inFolder(first)) return first;
-  const folder = count(text, ARM) > count(text, X86) ? ARM : X86;
+  const folder = aboutArm(text) ? ARM : X86;
   return all.find(s => s.path.includes(folder) && s.kind === first.kind) ??
     first;
 }
