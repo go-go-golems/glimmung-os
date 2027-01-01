@@ -8,19 +8,21 @@ export const inFolder = ({ path }) => path.includes(X86) || path.includes(ARM);
 /** "arch/x86_64/traps.h:47", which the page makes a link of */
 export const place = s => `\`${s.path}:${s.line}\``;
 
-/** The names that both have: [{ name, part: "arch", x86, arm }] */
+/** The names that both have: [{ name, part: "arch", x86, arm }]. With an index,
+ * since a page may take only half a second, also on a busy computer. */
 export function pairs(all) {
-  const find = (folder, name, part) => all.find(s => s.name === name &&
-    s.path.startsWith(part + folder));
-  const seen = new Set(), found = [];
-  for (const x86 of all) {
-    const [part, rest] = x86.path.split(X86), key = `${part} ${x86.name}`;
-    if (!rest || seen.has(key)) continue;
-    seen.add(key);
-    const arm = find(ARM, x86.name, part);
-    if (arm) found.push({ name: x86.name, part, x86, arm });
+  const arms = new Map(), found = new Map();
+  const keep = (map, key, value) => map.has(key) || map.set(key, value);
+  for (const s of all) {
+    const [part, rest] = s.path.split(ARM);
+    if (rest) keep(arms, `${part} ${s.name}`, s);
   }
-  return found;
+  for (const x86 of all) {
+    const { name, path } = x86, [part, rest] = path.split(X86);
+    const key = `${part} ${name}`, arm = arms.get(key);
+    if (rest && arm) keep(found, key, { name, part, x86, arm });
+  }
+  return [...found.values()];
 }
 
 /** The same name for the other processor: { on, symbol }, or null */
